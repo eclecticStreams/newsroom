@@ -99,7 +99,14 @@ details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-
 @media(max-width:1100px){.pulse{grid-template-columns:1fr!important}.pulse>.pv{position:static}}
 </style></head>
 <body><div id="app"><aside id="side"></aside><main id="main"></main></div><div id="toasts"></div>
-<script>/* PulsePoint — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
+<script>/* Cloud connection. The publishable key is designed to be public — security comes from the database rules in supabase/schema.sql.
+   Never put the secret / service_role key here. Leave url empty to run in local-only mode (v1.0 behaviour). */
+const CLOUD = window.PP_CLOUD_TEST || {
+  url: 'https://cxiwdmafwlojlebagsbx.supabase.co',
+  key: 'sb_publishable_CTuwZ22iDgyTqAOdHpMM9w_CDBL4BhL'
+};
+
+/* PulsePoint — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
    Returns a boolean matrix. Algorithm follows the QR Code Model 2 spec. */
 const QR = (function () {
   const ECC_PER_BLOCK = {
@@ -240,7 +247,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.0.0' };
+const PP = { VERSION: '1.1.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -315,7 +322,7 @@ const DEFAULT_BRAND = {
   socials: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   subMessage: 'Get real-time updates on the stories that matter to you.',
   footerHeadline: 'Stay Informed. Stay Ahead.',
-  readMoreLabel: 'READ MORE', qrDefault: 'https://bit.ly/pulsepointmedia',
+  readMoreLabel: 'READ MORE', qrDefault: 'https://bit.ly/pulsepointmedia', siteUrl: '',
   showBell: true, showFooter: true, showQR: true, showSocials: false,
   exportWidthIndividual: 1024, exportWidthPulse: 1149, exportQuality: 2, exportFormat: 'png'
 };
@@ -338,7 +345,7 @@ const Brand = {
     });
     return out;
   },
-  async save() { await DB.put('kv', { key: 'brand', value: this.current }); },
+  async save() { await DB.put('kv', { key: 'brand', value: this.current, updatedAt: Date.now() }); if (typeof Sync !== 'undefined') Sync.schedule(); },
   async reset() { this.current = clone(DEFAULT_BRAND); await this.save(); },
   /* Brand + per-graphic overrides (only keys the editor explicitly overrode). */
   effective(ov) { return Brand.merge(this.current, ov || {}); }
@@ -349,7 +356,7 @@ const IMG_CACHE = new Map();
 function loadImage(src) {
   if (!src) return Promise.resolve(null);
   if (IMG_CACHE.has(src)) return IMG_CACHE.get(src);
-  const p = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const p = new Promise(res => { const i = new Image(); if (/^https?:/i.test(src)) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
   IMG_CACHE.set(src, p); if (IMG_CACHE.size > 60) IMG_CACHE.delete(IMG_CACHE.keys().next().value);
   return p;
 }
@@ -388,17 +395,20 @@ const Stories = {
   async load() { this.list = (await DB.all('stories')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); return this.list; },
   get(id) { return this.list.find(s => s.id === id); },
   blank() {
-    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', byline: '', status: 'draft', includeInPulse: false, createdAt: Date.now(), updatedAt: Date.now() };
+    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: '', status: 'draft', includeInPulse: false, createdAt: Date.now(), updatedAt: Date.now() };
   },
   async save(s) {
     s.updatedAt = Date.now();
+    if (!s.slug) s.slug = (slug(s.headline).slice(0, 60) + '-' + s.id.slice(-5)).replace(/^-/, '');
+    if (!s.linkMode) s.linkMode = storyLinkMode(s);
     await DB.put('stories', s);
     const i = this.list.findIndex(x => x.id === s.id);
     if (i >= 0) this.list[i] = s; else this.list.unshift(s);
     this.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (typeof Sync !== 'undefined') Sync.schedule();
     return s;
   },
-  async remove(id) { await DB.del('stories', id); this.list = this.list.filter(s => s.id !== id); }
+  async remove(id) { const s = this.get(id); await DB.del('stories', id); this.list = this.list.filter(s => s.id !== id); if (s && s.rev && typeof Sync !== 'undefined') await Sync.queueDelete('stories', id); }
 };
 
 /* ---------- graphics store ---------- */
@@ -406,7 +416,7 @@ const Graphics = {
   list: [],
   async load() { this.list = (await DB.all('graphics')).sort((a, b) => b.createdAt - a.createdAt); return this.list; },
   get(id) { return this.list.find(g => g.id === id); },
-  async add(rec) { await DB.put('graphics', rec); this.list.unshift(rec); return rec; },
+  async add(rec) { await DB.put('graphics', rec); this.list.unshift(rec); if (typeof Sync !== 'undefined') Sync.schedule(); return rec; },
   async update(rec) { await DB.put('graphics', rec); const i = this.list.findIndex(x => x.id === rec.id); if (i >= 0) this.list[i] = rec; }
 };
 
@@ -429,7 +439,266 @@ function download(blob, name) {
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
+/* Where "Read More" and the QR code point for a story: its own article page on the public site, or an external link. */
+function storyLinkMode(s) { return s.linkMode || (s.url ? 'external' : 'site'); }
+function storyLink(s) {
+  if (storyLinkMode(s) === 'external') return s.url || '';
+  const base = (Brand.current.siteUrl || '').trim().replace(/\/+$/, '');
+  return base && s.slug ? (/^https?:\/\//i.test(base) ? base : 'https://' + base) + '/article/' + s.slug : '';
+}
 const slug = s => String(s || 'graphic').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'graphic';
+
+/* PulsePoint Newsroom v1.1 — Supabase client (plain fetch, no dependency), auth, and two-way sync.
+   Sync model: every synced record keeps `rev` = the updatedAt value last agreed with the cloud.
+   local changed  = updatedAt !== rev      remote changed = remote.updated_ms !== rev
+   Both changed -> last write wins. A synced record that disappears remotely is deleted locally;
+   a local delete is queued in `pendingDeletes` and applied remotely on the next sync. */
+
+const Cloud = {
+  enabled: () => !!(CLOUD.url && CLOUD.key),
+  pub: () => CLOUD.url + '/storage/v1/object/public/'
+};
+const isNetErr = e => e instanceof TypeError || (e && e.net);
+
+async function httpJson(url, opt, token) {
+  const headers = Object.assign({ apikey: CLOUD.key }, opt.headers || {});
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let res;
+  try { res = await fetch(url, Object.assign({}, opt, { headers })); } catch (e) { const er = new Error('You appear to be offline.'); er.net = true; throw er; }
+  let body = null; const txt = await res.text(); try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = txt; }
+  if (!res.ok) {
+    const er = new Error((body && (body.msg || body.error_description || body.message || body.error)) || ('Request failed (' + res.status + ')'));
+    er.status = res.status; er.body = body; throw er;
+  }
+  return body;
+}
+
+/* ---------- auth ---------- */
+const Auth = {
+  session: null, KEY: 'pp_session',
+  load() { try { this.session = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { this.session = null; } return this.session; },
+  persist() { try { if (this.session) localStorage.setItem(this.KEY, JSON.stringify(this.session)); else localStorage.removeItem(this.KEY); } catch (e) { } },
+  clear() { this.session = null; this.persist(); },
+  role() { return (this.session && this.session.profile && this.session.profile.role) || null; },
+  isStaff() { return ['staff', 'admin'].includes(this.role()); },
+  isAdmin() { return this.role() === 'admin'; },
+  setFrom(r, keepProfile) {
+    const prev = this.session;
+    this.session = { access_token: r.access_token, refresh_token: r.refresh_token, expires_at: r.expires_at || (Math.floor(Date.now() / 1000) + (r.expires_in || 3600)), user: { id: r.user.id, email: r.user.email, name: r.user.user_metadata && r.user.user_metadata.display_name }, profile: keepProfile && prev ? prev.profile : null };
+    this.persist();
+  },
+  async refresh() {
+    if (!this.session) throw new Error('Not signed in');
+    try {
+      const r = await httpJson(CLOUD.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: this.session.refresh_token }) });
+      this.setFrom(r, true);
+    } catch (e) { if (!isNetErr(e)) this.clear(); throw e; }
+  },
+  async token() {
+    if (!this.session) return null;
+    if (this.session.expires_at - Math.floor(Date.now() / 1000) < 60) await this.refresh();
+    return this.session.access_token;
+  },
+  async signIn(email, password) {
+    const r = await httpJson(CLOUD.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    this.setFrom(r, false); await this.loadProfile(); return this.session;
+  },
+  async signUp(email, password, name) {
+    const r = await httpJson(CLOUD.url + '/auth/v1/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, data: { display_name: name || '' } }) });
+    if (r && r.access_token) { this.setFrom(r, false); await this.loadProfile(); return { signedIn: true }; }
+    return { signedIn: false };
+  },
+  async signOut() {
+    try { if (this.session) await httpJson(CLOUD.url + '/auth/v1/logout', { method: 'POST' }, this.session.access_token); } catch (e) { }
+    this.clear();
+  },
+  recover(email) { return httpJson(CLOUD.url + '/auth/v1/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); },
+  async updatePassword(password) { return httpJson(CLOUD.url + '/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }, await this.token()); },
+  async loadProfile() {
+    try {
+      const rows = await Rest.get('profiles', 'select=id,email,display_name,role&id=eq.' + this.session.user.id);
+      this.session.profile = rows[0] || { role: 'reader' }; this.persist();
+    } catch (e) { if (!isNetErr(e) || !this.session.profile) throw e; } // offline: keep cached role
+  },
+  /* Email links (confirm / reset password) arrive as #access_token=…&type=… */
+  handleHash() {
+    const h = location.hash.slice(1); if (!/access_token=/.test(h)) return null;
+    const p = new URLSearchParams(h); history.replaceState(null, '', location.pathname + location.search);
+    const at = p.get('access_token'); if (!at) return null;
+    let user = {}; try { user = JSON.parse(atob(at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { }
+    this.setFrom({ access_token: at, refresh_token: p.get('refresh_token'), expires_in: +p.get('expires_in') || 3600, user: { id: user.sub, email: user.email } }, false);
+    return p.get('type') || 'signup';
+  }
+};
+
+/* ---------- REST (PostgREST) ---------- */
+const Rest = {
+  async call(path, opt) {
+    let t = await Auth.token();
+    try { return await httpJson(CLOUD.url + '/rest/v1/' + path, opt, t); }
+    catch (e) { if (e.status === 401 && Auth.session) { await Auth.refresh(); return httpJson(CLOUD.url + '/rest/v1/' + path, opt, Auth.session.access_token); } throw e; }
+  },
+  get: (table, q) => Rest.call(table + (q ? '?' + q : ''), { method: 'GET' }),
+  upsert: (table, rows) => Rest.call(table + '?on_conflict=' + (table === 'settings' ? 'key' : 'id'), { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }),
+  del: (table, col, val) => Rest.call(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
+  rpc: (fn, args) => Rest.call('rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
+};
+
+/* ---------- file helpers ---------- */
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function dataUrlToBlob(u) {
+  const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(u); const bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]); const a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: m[1] });
+}
+const URL_MEMO = new Map();
+function urlToDataUrl(url) {
+  if (URL_MEMO.has(url)) return URL_MEMO.get(url);
+  const p = fetch(url).then(r => { if (!r.ok) throw new Error('download failed'); return r.blob(); })
+    .then(b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); }))
+    .catch(() => url); // fall back to the plain URL (still displayable)
+  URL_MEMO.set(url, p); return p;
+}
+async function uploadDataUrl(dataUrl, folder) {
+  const hash = await sha256Hex(dataUrl), blob = dataUrlToBlob(dataUrl);
+  const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' })[blob.type] || 'bin';
+  const path = `${folder}/${hash}.${ext}`;
+  const put = async tok => httpJson(CLOUD.url + '/storage/v1/object/photos/' + path, { method: 'POST', headers: { 'Content-Type': blob.type, 'x-upsert': 'true' }, body: blob }, tok);
+  try { await put(await Auth.token()); } catch (e) { if (e.status === 401) { await Auth.refresh(); await put(Auth.session.access_token); } else throw e; }
+  return Cloud.pub() + 'photos/' + path;
+}
+async function mapStrings(node, test, fn, memo) {
+  memo = memo || new Map();
+  if (typeof node === 'string') { if (!test(node)) return node; if (!memo.has(node)) memo.set(node, fn(node)); return memo.get(node); }
+  if (Array.isArray(node)) return Promise.all(node.map(n => mapStrings(n, test, fn, memo)));
+  if (node && typeof node === 'object') { const out = {}; for (const k of Object.keys(node)) out[k] = await mapStrings(node[k], test, fn, memo); return out; }
+  return node;
+}
+const upImages = (obj, folder) => mapStrings(obj, s => s.startsWith('data:image/'), s => uploadDataUrl(s, folder));
+const downImages = obj => mapStrings(obj, s => s.startsWith(Cloud.pub()), s => urlToDataUrl(s));
+
+/* ---------- sync ---------- */
+const Sync = {
+  state: Cloud.enabled() ? 'idle' : 'off', msg: '', last: null, running: false, again: false, timer: null,
+  set(state, msg) { this.state = state; this.msg = msg || ''; if (typeof renderSyncBadge === 'function') renderSyncBadge(); },
+  async pendingDeletes() { const r = await DB.get('kv', 'pendingDeletes'); return r ? r.value : []; },
+  async queueDelete(table, id) { const l = await this.pendingDeletes(); l.push({ table, id }); await DB.put('kv', { key: 'pendingDeletes', value: l }); this.schedule(); },
+  schedule: debounce(() => Sync.run(), 2500),
+  async countPending() {
+    let n = (await this.pendingDeletes()).length;
+    n += Stories.list.filter(s => s.updatedAt !== s.rev).length + Graphics.list.filter(g => !g.rev).length;
+    for (const k of ['brand', 'pulseDraft']) { const l = await DB.get('kv', k), r = await DB.get('kv', 'rev:' + k); if (l && (l.updatedAt || 0) !== (r ? r.value : undefined)) n++; }
+    return n;
+  },
+  start() {
+    if (!Cloud.enabled() || !Auth.isStaff()) return;
+    window.addEventListener('online', () => this.run()); clearInterval(this.timer); this.timer = setInterval(() => this.run(), 60000); this.run();
+  },
+  async run() {
+    if (!Cloud.enabled() || !Auth.isStaff() || localStorage.getItem('pp_sync_paused') === '1') return;
+    if (this.running) { this.again = true; return; }
+    this.running = true; this.set('syncing'); let changed = false;
+    try {
+      changed = (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
+      this.last = Date.now(); this.set('ok');
+    } catch (e) {
+      if (isNetErr(e)) this.set('offline', `Offline — ${await this.countPending()} change(s) waiting`);
+      else if (e.status === 401 || e.status === 403) this.set('error', 'Your account is not allowed to sync (' + e.message + ')');
+      else { console.error(e); this.set('error', e.message); }
+    } finally {
+      this.running = false; if (this.again) { this.again = false; this.schedule(); }
+    }
+    if (changed) { Pulse.sanitize(false); if (/^#?(dashboard|library|team)?$|^#news$/.test(location.hash)) route(); }
+  },
+  async doDeletes() {
+    const list = await this.pendingDeletes(); if (!list.length) return 0;
+    const left = [];
+    for (const d of list) { try { await Rest.del(d.table, 'id', d.id); } catch (e) { if (isNetErr(e)) throw e; left.push(d); } }
+    await DB.put('kv', { key: 'pendingDeletes', value: left }); return 0;
+  },
+  async pendingIds(table) { return new Set((await this.pendingDeletes()).filter(d => d.table === table).map(d => d.id)); },
+
+  /* stories */
+  async storyRow(s) {
+    let photo_url = null;
+    if (s.photo) {
+      if (s.photo.startsWith('data:')) {
+        const h = await sha256Hex(s.photo);
+        if (s.photoRemote && s.photoRemote.hash === h) photo_url = s.photoRemote.url; else { photo_url = await uploadDataUrl(s.photo, 'stories'); s.photoRemote = { hash: h, url: photo_url }; }
+      } else photo_url = s.photo;
+    }
+    return { id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
+  },
+  async pushStory(s) { const row = await this.storyRow(s); await Rest.upsert('stories', [row]); s.rev = s.updatedAt; await DB.put('stories', s); },
+  async pullStory(r, l) {
+    let photo = null, photoRemote = null;
+    if (r.photo_url) {
+      if (l && l.photoRemote && l.photoRemote.url === r.photo_url && l.photo) { photo = l.photo; photoRemote = l.photoRemote; }
+      else { photo = await urlToDataUrl(r.photo_url); photoRemote = { hash: photo.startsWith('data:') ? await sha256Hex(photo) : '', url: r.photo_url }; }
+    }
+    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
+    await DB.put('stories', s); const i = Stories.list.findIndex(x => x.id === s.id); if (i >= 0) Stories.list[i] = s; else Stories.list.push(s);
+    Stories.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  },
+  async syncStories() {
+    const remote = await Rest.get('stories', 'select=*'), rmap = new Map(remote.map(r => [r.id, r])), pend = await this.pendingIds('stories'); let changed = 0;
+    for (const r of remote) {
+      if (pend.has(r.id)) continue; const l = Stories.get(r.id);
+      if (!l) { await this.pullStory(r); changed = 1; continue; }
+      const lc = l.updatedAt !== l.rev, rc = r.updated_ms !== l.rev;
+      if (rc && (!lc || r.updated_ms > l.updatedAt)) { await this.pullStory(r, l); changed = 1; } else if (lc) await this.pushStory(l);
+    }
+    for (const l of Stories.list.slice()) {
+      if (rmap.has(l.id)) continue;
+      if (l.rev) { await DB.del('stories', l.id); Stories.list = Stories.list.filter(x => x.id !== l.id); changed = 1; } else await this.pushStory(l);
+    }
+    return changed;
+  },
+
+  /* graphics (immutable once created) */
+  async pushGraphic(g) {
+    const record = await upImages(clone({ cfg: g.cfg, ov: g.ov || {}, brand: g.brand, compose: g.compose || null, parentId: g.parentId || null }), 'graphics');
+    await Rest.upsert('graphics', [{ id: g.id, kind: g.kind, story_id: g.storyId || null, style_id: g.styleId || 0, date_iso: g.dateISO || null, version: g.version || 1, title: g.title || null, created_ms: g.createdAt, created_by: Auth.session.user.id, thumb: g.thumb, record }]);
+    g.rev = g.createdAt; await DB.put('graphics', g);
+  },
+  async pullGraphic(row) {
+    const rec = await downImages(row.record);
+    const g = { id: row.id, kind: row.kind, storyId: row.story_id, title: row.title, styleId: row.style_id, createdAt: row.created_ms, dateISO: row.date_iso || '', version: row.version, thumb: row.thumb, cfg: rec.cfg, ov: rec.ov, brand: rec.brand, compose: rec.compose, parentId: rec.parentId, rev: row.created_ms };
+    await DB.put('graphics', g); Graphics.list.push(g); Graphics.list.sort((a, b) => b.createdAt - a.createdAt);
+  },
+  async syncGraphics() {
+    const remote = await Rest.get('graphics', 'select=id'), rset = new Set(remote.map(r => r.id)), pend = await this.pendingIds('graphics'); let changed = 0;
+    const missing = remote.map(r => r.id).filter(id => !Graphics.get(id) && !pend.has(id));
+    for (let i = 0; i < missing.length; i += 4) { const rows = await Rest.get('graphics', 'select=*&id=in.(' + missing.slice(i, i + 4).join(',') + ')'); for (const row of rows) { await this.pullGraphic(row); changed = 1; } }
+    for (const g of Graphics.list.slice()) {
+      if (rset.has(g.id)) { if (!g.rev) { g.rev = g.createdAt; await DB.put('graphics', g); } continue; }
+      if (g.rev) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); changed = 1; } else await this.pushGraphic(g);
+    }
+    return changed;
+  },
+
+  /* settings: brand + Morning Pulse draft */
+  async syncSettings() {
+    const remote = await Rest.get('settings', 'select=*'), rmap = new Map(remote.map(r => [r.key, r])); let changed = 0;
+    for (const key of ['brand', 'pulseDraft']) {
+      let local = await DB.get('kv', key); const rr = await DB.get('kv', 'rev:' + key), rev = rr ? rr.value : undefined, r = rmap.get(key);
+      if (local && !local.updatedAt) { local.updatedAt = Date.now(); await DB.put('kv', local); }
+      const lu = local ? local.updatedAt : 0, lc = !!local && lu !== rev, rc = !!r && r.updated_ms !== rev;
+      if (r && (!local || (rc && (!lc || r.updated_ms > lu)))) {
+        const value = await downImages(r.value);
+        await DB.put('kv', { key, value, updatedAt: r.updated_ms }); await DB.put('kv', { key: 'rev:' + key, value: r.updated_ms });
+        if (key === 'brand') Brand.current = Brand.merge(DEFAULT_BRAND, value); else Pulse.draft = Object.assign(Pulse.blank(), value);
+        changed = 1;
+      } else if (local && (lc || !r)) {
+        const value = await upImages(clone(local.value), 'brand');
+        await Rest.upsert('settings', [{ key, value, updated_ms: lu, updated_by: Auth.session.user.id }]); await DB.put('kv', { key: 'rev:' + key, value: lu });
+      }
+    }
+    return changed;
+  }
+};
 
 /* PulsePoint Newsroom — rendering engine.
    Templates are pure draw functions:  TEMPLATES[kind][styleId](d)
@@ -1178,9 +1447,11 @@ const ICONS = {
   news: '<svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></svg>',
   pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
   library: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
+  team: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c3 0 5 2 5 5"/></svg>',
   brand: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2 0-2 3-2 3-4"/></svg>'
 };
-const NAV = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['pulse', 'Morning Pulse'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
+const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['pulse', 'Morning Pulse'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
+const navItems = () => Auth.isAdmin() ? [...NAV_BASE, ['team', 'Team']] : NAV_BASE;
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const statusChip = s => el('span', { class: 'chip ' + (s === 'published' ? 'pub' : 'draft') }, s === 'published' ? 'Published' : 'Draft');
 const thumbImg = (src, cls) => src ? el('img', { class: cls || 'thumb', src, alt: '' }) : el('div', { class: cls || 'thumb', style: 'display:grid;place-items:center;color:#4f61a8;font-size:11px' }, 'No photo');
@@ -1191,11 +1462,12 @@ const App = {
 };
 
 function renderShell() {
-  const nav = el('nav', { class: 'nav' }, NAV.map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
+  const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
     el('div', { class: 'brandmark' }, el('div', { class: 'logo-dot', html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>' }),
       el('div', { html: 'Pulse<b>Point</b><small>NEWSROOM</small>' })),
-    nav, el('div', { class: 'sidefoot' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only')));
+    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('div', { style: 'margin-top:8px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
+  if (typeof renderSyncBadge === 'function') renderSyncBadge();
 }
 function setActiveNav(id) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id)); }
 function pageHead(title, sub, actions) {
@@ -1239,7 +1511,7 @@ function route() {
   const parts = (location.hash.slice(1) || 'dashboard').split('/');
   const main = $('#main'); main.replaceChildren(); window.scrollTo(0, 0);
   const page = parts[0];
-  const map = { dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, brand: viewBrand, editor: viewEditor };
+  const map = { dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, brand: viewBrand, editor: viewEditor, team: viewTeam };
   setActiveNav(page === 'editor' ? 'news' : page);
   try { (map[page] || viewDashboard)(main, parts.slice(1)); } catch (e) { console.error(e); main.append(el('div', { class: 'card' }, el('h3', {}, 'Something went wrong'), el('p', { class: 'muted' }, e.message))); }
 }
@@ -1300,10 +1572,19 @@ function viewNews(m, args) {
 function viewStoryForm(m, id) {
   const isNew = id === 'new', orig = isNew ? Stories.blank() : Stories.get(id);
   if (!orig) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Story not found'), el('a', { class: 'btn', href: '#news' }, 'Back to News Manager'))); return; }
-  const s = clone(orig); let errs = {};
+  const s = clone(orig); s.linkMode = storyLinkMode(s); let errs = {};
   m.append(pageHead(isNew ? 'New story' : 'Edit story', isNew ? 'Fill in what you have — only the headline is required.' : 'Changes here update the story record. Graphics keep their own copy of the text.', [
     el('a', { class: 'btn', href: '#news' }, '← Back')]));
   const form = el('div'); m.append(form);
+  function linkBlock() {
+    const seg = (v, label, hint) => el('button', { type: 'button', class: 'sty' + (s.linkMode === v ? ' on' : ''), onclick: () => { s.linkMode = v; draw(); } }, el('b', {}, label), el('span', {}, hint));
+    const base = (Brand.current.siteUrl || '').trim();
+    const box = el('div', { class: 'f' }, el('span', { style: 'display:block;font-weight:600;color:#c9d2f5;margin-bottom:5px;font-size:13px' }, 'Read More / QR code opens'),
+      el('div', { class: 'styles' }, seg('site', 'Our site article page', 'The full story on your PulsePoint website'), seg('external', 'An external link', 'Another website you choose')));
+    if (s.linkMode === 'external') box.append(el('div', { style: 'margin-top:10px' }, field('External link', el('input', { value: s.url, placeholder: 'https://…', oninput: e => { s.url = e.target.value; } }), 'required', errs.url)));
+    else box.append(el('div', { class: 'muted small', style: 'margin-top:8px' }, base ? ['Readers will land on: ', el('b', {}, storyLink(Object.assign({}, s, { slug: s.slug || '(set when saved)' })) || '—')] : ['No public site address is set yet — ', el('a', { href: '#brand' }, 'add it in Brand Settings'), ' so graphics can link to the story. Until then the default QR destination is used.']));
+    return box;
+  }
   function draw() {
     const hl = el('input', { value: s.headline, placeholder: 'e.g. FG launches digital portal to track hidden wealth', oninput: e => { s.headline = e.target.value; } });
     const catSel = el('select', { onchange: e => { s.category = e.target.value; } }, [...new Set([...CATEGORIES, s.category])].map(c => el('option', { value: c, selected: c === s.category }, c)));
@@ -1314,7 +1595,7 @@ function viewStoryForm(m, id) {
       field('News body / full article', el('textarea', { rows: 9, oninput: e => { s.body = e.target.value; } }, s.body), 'optional'),
       el('div', { class: 'cols2' }, field('Source / reference', el('input', { value: s.source, placeholder: 'e.g. Reuters, State House', oninput: e => { s.source = e.target.value; } }), 'optional'),
         field('Byline', el('input', { value: s.byline, placeholder: 'e.g. Ada Okafor', oninput: e => { s.byline = e.target.value; } }), 'optional')),
-      field('Article URL / Read More link', el('input', { value: s.url, placeholder: 'https://…', oninput: e => { s.url = e.target.value; } }), 'optional · also used for the QR code', errs.url));
+      linkBlock());
     const pbox = el('div', { class: 'photo-box' }, s.photo ? el('img', { src: s.photo, alt: '' }) : el('span', { class: 'muted' }, 'No photo yet'));
     const fileIn = el('input', { type: 'file', accept: 'image/*', class: 'hide', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { s.photo = await fileToDataURL(f, 1800); draw(); toast('Photo added', 's'); } catch (er) { toast(er.message, 'e'); } } });
     const togMP = el('div', { class: 'tog' + (s.includeInPulse ? ' on' : ''), role: 'switch', tabindex: 0, 'aria-checked': String(!!s.includeInPulse), onclick: () => { s.includeInPulse = !s.includeInPulse; draw(); }, onkeydown: e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); s.includeInPulse = !s.includeInPulse; draw(); } } },
@@ -1333,7 +1614,8 @@ function viewStoryForm(m, id) {
     errs = {};
     if (!s.headline.trim()) errs.headline = 'A headline is required.';
     let u = (s.url || '').trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; s.url = u;
-    if (u && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(u)) errs.url = 'That does not look like a valid link.';
+    if (s.linkMode === 'external' && !u) errs.url = 'Add the external link, or switch to “Our site article page”.';
+    else if (u && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(u)) errs.url = 'That does not look like a valid link.';
     if (Object.keys(errs).length) { draw(); toast('Please fix the highlighted fields.', 'w'); return; }
     s.headline = s.headline.trim();
     try { await Stories.save(s); } catch (e) { toast('Could not save: ' + e.message, 'e'); return; }
@@ -1352,7 +1634,7 @@ function viewEditor(m, args) {
     st = Stories.get(gr.storyId); cfg = clone(gr.cfg); ov = clone(gr.ov || {}); snapshot = gr.brand; useSnap = true;
   } else {
     st = Stories.get(id); if (!st) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Story not found'), el('a', { class: 'btn', href: '#news' }, 'Back to News Manager'))); return; }
-    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || 'PULSEPOINT UPDATE', dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: st.url || '', byline: st.byline || '', showByline: !!st.byline };
+    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || 'PULSEPOINT UPDATE', dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: storyLink(st), byline: st.byline || '', showByline: !!st.byline };
   }
   let dirty = !gr, savedOnce = false, busy = false, token = 0, lastWarn = [];
   const baseBrand = () => (useSnap && snapshot ? snapshot : Brand.current);
@@ -1430,7 +1712,7 @@ const Pulse = {
   draft: null,
   blank() { return { dateISO: todayISO(), styleId: 0, lead: null, supports: [], ov: {}, partial: false, brandOv: {} }; },
   async load() { const r = await DB.get('kv', 'pulseDraft'); this.draft = Object.assign(this.blank(), r ? r.value : {}); this.sanitize(true); },
-  save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft }).catch(() => { }); }, 250),
+  save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft, updatedAt: Date.now() }).then(() => { if (typeof Sync !== 'undefined') Sync.schedule(); }).catch(() => { }); }, 250),
   eligible() { return Stories.list.filter(s => s.includeInPulse); },
   sanitize(notify) { // drop selections whose story was deleted or switched off (records are never touched)
     const d = this.draft, ok = id => { const s = Stories.get(id); return s && s.includeInPulse; };
@@ -1442,7 +1724,7 @@ const Pulse = {
   },
   slot(id) {
     const st = Stories.get(id); if (!st) return null; const o = this.draft.ov[id] || {};
-    return { storyId: id, headline: (o.headline || '').trim() || st.headline, category: st.category, photo: { src: st.photo, zoom: o.zoom || 1, x: o.x || 0, y: o.y || 0 }, url: st.url };
+    return { storyId: id, headline: (o.headline || '').trim() || st.headline, category: st.category, photo: { src: st.photo, zoom: o.zoom || 1, x: o.x || 0, y: o.y || 0 }, url: storyLink(st) };
   },
   cfg() { const d = this.draft; return { styleId: d.styleId, dateISO: d.dateISO, slots: [d.lead ? this.slot(d.lead) : null, ...d.supports.map(i => this.slot(i))].map(s => s || null) }; },
   complete() { const d = this.draft; return !!d.lead && d.supports.length === 3; },
@@ -1585,7 +1867,7 @@ function viewLibrary(m) {
         el('div', { class: 'row', style: 'gap:6px' },
           el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : 'pulsepoint-' + slug(g.cfg.headline)}-style${g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
           el('button', { class: 'btn sm', onclick: () => { if (g.kind === 'pulse') { Pulse.draft = Object.assign(Pulse.blank(), clone(g.compose || {})); Pulse.sanitize(true); Pulse.save(); App.go('pulse'); } else App.go('editor/graphic/' + g.id); } }, 'Edit / regenerate'),
-          el('button', { class: 'btn sm danger', title: 'Delete this version', onclick: async () => { if (await confirmDialog('Delete this graphic?', 'Only this saved version is removed. The story and other versions are not affected.', 'Delete graphic')) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); toast('Graphic deleted', 's'); paint(); } } }, '🗑'))));
+          el('button', { class: 'btn sm danger', title: 'Delete this version', onclick: async () => { if (await confirmDialog('Delete this graphic?', 'Only this saved version is removed. The story and other versions are not affected.', 'Delete graphic')) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); if (g.rev) await Sync.queueDelete('graphics', g.id); toast('Graphic deleted', 's'); paint(); } } }, '🗑'))));
     })));
   }
   paint();
@@ -1622,6 +1904,7 @@ function viewBrand(m) {
       el('div', { class: 'cols3' }, ['facebook', 'x', 'instagram', 'youtube', 'tiktok'].map(k => field(k === 'x' ? 'X / Twitter' : k[0].toUpperCase() + k.slice(1), el('input', { value: B.socials[k] || '', placeholder: 'https://…', oninput: e => { B.socials[k] = e.target.value; persist(); } })))),
       chk('showSocials', 'Show social links in the graphic footer')),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), txt('qrDefault', 'Default QR code destination', 'used when a story has no link')),
+      txt('siteUrl', 'Public site address', 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),
       el('div', { class: 'cols3' }, txt('exportWidthIndividual', 'News graphic width (px)', 'height keeps 2:3', 'number'), txt('exportWidthPulse', 'Morning Pulse width (px)', 'height keeps original ratio', 'number'),
         selIn('exportQuality', 'Export quality', [[1, 'Standard (1×)'], [1.5, 'High (1.5×)'], [2, 'Ultra (2×)']], true)),
@@ -1660,13 +1943,112 @@ function storageCard() {
   return card;
 }
 
-/* ---------- boot ---------- */
+
+/* PulsePoint Newsroom v1.1 — sign-in gate, sync status badge, Team page, app start-up. */
+
+const OPTS = { migrated: 'cloudMigrated' };
+
+function renderSyncBadge() {
+  const box = $('#syncbox'); if (!box) return;
+  if (!Cloud.enabled()) { box.replaceChildren(el('div', { class: 'muted small' }, 'Local-only mode (no cloud)')); return; }
+  const s = Auth.session; if (!s) { box.replaceChildren(); return; }
+  const st = Sync.state, dot = { ok: '#26c281', syncing: '#f5b23c', offline: '#8e9ac9', error: '#ff5a67', idle: '#8e9ac9' }[st] || '#8e9ac9';
+  const label = { ok: 'Synced' + (Sync.last ? ' · ' + new Date(Sync.last).toTimeString().slice(0, 5) : ''), syncing: 'Syncing…', offline: Sync.msg || 'Offline', error: Sync.msg || 'Sync problem', idle: 'Ready' }[st];
+  box.replaceChildren(
+    el('div', { style: 'font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: s.user.email }, (s.profile && s.profile.display_name) || s.user.name || s.user.email),
+    el('div', { class: 'muted small', style: 'text-transform:capitalize' }, (Auth.role() || '') + ' · ' + s.user.email),
+    el('div', { style: 'display:flex;gap:7px;align-items:center;margin:7px 0', id: 'syncline' }, el('span', { style: `width:9px;height:9px;border-radius:50%;background:${dot};flex:none` }), el('span', { class: 'small' }, label)),
+    el('div', { class: 'row', style: 'gap:6px' }, el('button', { class: 'btn sm', onclick: () => { localStorage.removeItem('pp_sync_paused'); Sync.run(); } }, '⟳ Sync now'),
+      el('button', { class: 'btn sm ghost', onclick: async () => { await Sync.run(); await Auth.signOut(); toast('Signed out', 'i'); location.hash = ''; location.reload(); } }, 'Sign out')));
+}
+
+/* ---------- gate ---------- */
+function showGate(mode, note) {
+  let gate = $('#gate'); if (!gate) { gate = el('div', { id: 'gate', class: 'modal-ov', style: 'z-index:80;background:radial-gradient(900px 500px at 70% 0,#142257,#060b1f);overflow:auto' }); document.body.append(gate); }
+  const msg = el('div'), say = (t, kind) => msg.replaceChildren(t ? el('div', { class: kind === 'ok' ? 'okbox' : 'warnbox', style: 'margin:0 0 14px' }, t) : '');
+  if (note) say(note.text, note.kind);
+  const email = el('input', { type: 'email', autocomplete: 'email', placeholder: 'you@example.com' }), pw = el('input', { type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', placeholder: mode === 'signup' ? 'At least 8 characters' : 'Password' }), name = el('input', { placeholder: 'Your name', autocomplete: 'name' });
+  const go = (m, n) => showGate(m, n);
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { say(isNetErr(e) ? 'Cannot reach the server. Check your internet connection and try again.' : e.message); } finally { btn.disabled = false; } };
+  const submitBtn = el('button', { class: 'btn pri', style: 'width:100%;justify-content:center;padding:11px' });
+  let body;
+  if (mode === 'reader') {
+    body = [el('h2', {}, 'Staff access only'), el('p', { class: 'muted' }, `You are signed in as ${Auth.session.user.email}, a reader account. The newsroom is for PulsePoint staff. Ask an administrator to give your account staff access, then sign in again.`),
+      el('button', { class: 'btn', onclick: async () => { await Auth.signOut(); go('signin'); } }, 'Sign out'), ' ', el('button', { class: 'btn ghost', onclick: async () => { try { await Auth.loadProfile(); if (Auth.isStaff()) { $('#gate').remove(); startApp(); } else say('Still a reader account.'); } catch (e) { say(e.message); } } }, 'I have been upgraded — check again')];
+  } else if (mode === 'recovery') {
+    const np = el('input', { type: 'password', autocomplete: 'new-password', placeholder: 'New password (8+ characters)' }); submitBtn.textContent = 'Set new password';
+    submitBtn.onclick = () => busy(submitBtn, async () => { if (np.value.length < 8) throw new Error('Use at least 8 characters.'); await Auth.updatePassword(np.value); await Auth.loadProfile(); say('Password updated.', 'ok'); setTimeout(() => finishAuth(), 600); });
+    body = [el('h2', {}, 'Choose a new password'), msg, field('New password', np), submitBtn];
+  } else if (mode === 'forgot') {
+    submitBtn.textContent = 'Send reset link';
+    submitBtn.onclick = () => busy(submitBtn, async () => { if (!email.value.trim()) throw new Error('Enter your email.'); await Auth.recover(email.value.trim()); say('If that email has an account, a reset link is on its way.', 'ok'); });
+    body = [el('h2', {}, 'Reset password'), msg, field('Email', email), submitBtn, el('p', { class: 'small', style: 'text-align:center' }, el('a', { href: '#', onclick: e => { e.preventDefault(); go('signin'); } }, '← Back to sign in'))];
+  } else {
+    const up = mode === 'signup'; submitBtn.textContent = up ? 'Create account' : 'Sign in';
+    submitBtn.onclick = () => busy(submitBtn, async () => {
+      if (!email.value.trim() || !pw.value) throw new Error('Enter your email and password.');
+      if (up) {
+        if (pw.value.length < 8) throw new Error('Use a password with at least 8 characters.');
+        const r = await Auth.signUp(email.value.trim(), pw.value, name.value.trim());
+        if (!r.signedIn) { go('signin', { text: 'Account created. Check your email and click the confirmation link, then sign in.', kind: 'ok' }); return; }
+      } else await Auth.signIn(email.value.trim(), pw.value);
+      await finishAuth();
+    });
+    [email, pw, name].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') submitBtn.click(); }));
+    body = [el('h2', {}, up ? 'Create your account' : 'Sign in to the newsroom'), el('p', { class: 'muted small', style: 'margin-top:-4px' }, up ? 'The first account ever created becomes the administrator. Others start as readers until an admin gives them staff access.' : 'PulsePoint Media staff sign in here.'), msg,
+      up ? field('Name', name) : null, field('Email', email), field('Password', pw), submitBtn,
+      el('div', { class: 'row', style: 'justify-content:space-between;margin-top:14px' }, el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go(up ? 'signin' : 'signup'); } }, up ? 'Have an account? Sign in' : 'New here? Create account'), up ? null : el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go('forgot'); } }, 'Forgot password?'))];
+  }
+  gate.replaceChildren(el('div', { class: 'modal', style: 'max-width:420px;margin:auto' },
+    el('div', { class: 'brandmark', style: 'padding-bottom:12px' }, el('div', { class: 'logo-dot', html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>' }), el('div', { html: 'Pulse<b>Point</b><small>NEWSROOM</small>' })), ...body.filter(Boolean)));
+}
+async function finishAuth() {
+  await Auth.loadProfile();
+  const g = $('#gate');
+  if (!Auth.isStaff()) { showGate('reader'); return; }
+  if (g) g.remove(); startApp();
+}
+
+/* ---------- start-up ---------- */
+let appStarted = false;
+async function startApp() {
+  renderShell();
+  if (!appStarted) { appStarted = true; window.addEventListener('hashchange', route); }
+  route();
+  if (Cloud.enabled() && Auth.isStaff()) {
+    const done = await DB.get('kv', OPTS.migrated);
+    if (!done && (Stories.list.length || Graphics.list.length)) {
+      const ok = await confirmDialog('Upload your work to the cloud?', `This browser holds ${Stories.list.length} stories and ${Graphics.list.length} graphics. Upload them so your whole team can see them? Anything already in the cloud is kept and merged.`, 'Upload and sync');
+      if (!ok) { localStorage.setItem('pp_sync_paused', '1'); toast('Cloud sync is paused. Use “Sync now” when you are ready.', 'w'); }
+    }
+    await DB.put('kv', { key: OPTS.migrated, value: true });
+    Sync.start();
+  }
+}
 async function boot() {
   renderShell();
   await DB.open();
   try { await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
-  renderShell(); window.addEventListener('hashchange', route); route();
+  if (!Cloud.enabled()) { startApp(); return; }
+  const arrived = Auth.handleHash(); if (!arrived) Auth.load();
+  if (arrived === 'recovery') { showGate('recovery'); return; }
+  if (Auth.session) {
+    try { await Auth.token(); await Auth.loadProfile(); } catch (e) { if (!isNetErr(e)) Auth.clear(); }
+  }
+  if (!Auth.session) showGate('signin'); else if (!Auth.isStaff()) showGate('reader'); else startApp();
+}
+
+/* ---------- Team (admin) ---------- */
+async function viewTeam(m) {
+  if (!Auth.isAdmin()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Admins only'))); return; }
+  m.append(pageHead('Team & accounts', 'Give people staff access to the newsroom. Readers can only use the public site.', [el('button', { class: 'btn', onclick: () => route() }, '⟳ Refresh')]));
+  const box = el('div', { class: 'card', style: 'padding:6px 10px' }, el('div', { class: 'empty' }, 'Loading…')); m.append(box);
+  try {
+    const rows = (await Rest.get('profiles', 'select=id,email,display_name,role,created_at&order=created_at.asc'));
+    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Email'), el('th', {}, 'Role'))), el('tbody', {}, rows.map(r => el('tr', {}, el('td', {}, el('b', {}, r.display_name || '—')), el('td', { class: 'muted' }, r.email),
+      el('td', { style: 'width:200px' }, el('select', { onchange: async e => { try { await Rest.rpc('set_role', { target: r.id, new_role: e.target.value }); toast(`${r.email} is now ${e.target.value}`, 's'); if (r.id === Auth.session.user.id) { await Auth.loadProfile(); route(); } } catch (er) { toast(er.message, 'e'); e.target.value = r.role; } } }, ['reader', 'staff', 'admin'].map(x => el('option', { value: x, selected: x === r.role }, x[0].toUpperCase() + x.slice(1))))))))));
+  } catch (e) { box.replaceChildren(el('div', { class: 'empty' }, isNetErr(e) ? 'You are offline.' : e.message)); }
 }
 document.addEventListener('DOMContentLoaded', boot);
 </script></body></html>
