@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PulsePoint Newsroom</title>
+<title>Mediatry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Narrow:wght@400;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600;1,700;1,800&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Lato:wght@400;700;900&family=Open+Sans:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;0,800;1,700;1,800&family=Roboto+Condensed:wght@500;600;700&family=Roboto:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>:root{--bg:#060b1f;--bg2:#0a1330;--panel:#0e1838;--panel2:#121f48;--line:#243366;--tx:#e9edff;--mu:#93a0d0;--red:#ec1b2e;--red2:#ff4150;--ok:#26c281;--warn:#f5b23c;--r:12px;--sh:0 8px 28px rgba(0,0,0,.35)}
@@ -97,9 +97,17 @@ details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-
 
 .pulse{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:18px;align-items:start}.pl{display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px;align-items:start}.pulse>.pv{grid-column:auto}
 @media(max-width:1100px){.pulse{grid-template-columns:1fr!important}.pulse>.pv{position:static}}
+
+/* Mediatry v1.2: outlet chooser + switcher */
+.brandmark.big{justify-content:center;padding:6px 0 16px}
+.outlet-chip{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 12px 10px;padding:9px 11px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.04)}
+.outlet-row{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:11px 13px;margin:6px 0;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.04);color:inherit;font:inherit;cursor:pointer}
+.outlet-row:hover{border-color:var(--pri,#ff0a0a)}
+.outlet-row.inv{cursor:default}
 </style></head>
 <body><div id="app"><aside id="side"></aside><main id="main"></main></div><div id="toasts"></div>
-<script>/* Cloud connection. The publishable key is designed to be public — security comes from the database rules in supabase/schema.sql.
+<script>const MEDIATRY_LOGO=null;
+/* Cloud connection. The publishable key is designed to be public — security comes from the database rules in supabase/schema.sql.
    Never put the secret / service_role key here. Leave url empty to run in local-only mode (v1.0 behaviour). */
 const CLOUD = window.PP_CLOUD_TEST || {
   url: 'https://cxiwdmafwlojlebagsbx.supabase.co',
@@ -240,14 +248,14 @@ const QR = (function () {
   return { encode };
 })();
 
-/* PulsePoint Newsroom — core: storage (IndexedDB), brand model, utilities.
+/* Mediatry — core: storage (IndexedDB), brand model, utilities.
    Data is kept in four logically separate places:
      stories  : the news records (never touched by graphics)
      graphics : generated-graphic records (own config + brand snapshot + thumbnail)
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.1.0' };
+const PP = { VERSION: '1.2.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -284,10 +292,11 @@ const Dt = {
 const DB = (function () {
   let db = null, mem = null; // mem = in-memory fallback if IndexedDB is blocked
   const STORES = ['stories', 'graphics', 'kv'];
-  function open() {
+  function open(name) {
+    if (db) { db.close(); db = null; } mem = null;
     return new Promise(res => {
       try {
-        const rq = indexedDB.open('pulsepoint-newsroom', 1);
+        const rq = indexedDB.open(name || 'pulsepoint-newsroom', 1);
         rq.onupgradeneeded = () => { STORES.forEach(s => { if (!rq.result.objectStoreNames.contains(s)) rq.result.createObjectStore(s, { keyPath: s === 'kv' ? 'key' : 'id' }); }); };
         rq.onsuccess = () => { db = rq.result; res(true); };
         rq.onerror = rq.onblocked = () => { mem = { stories: {}, graphics: {}, kv: {} }; res(false); };
@@ -313,16 +322,16 @@ const DB = (function () {
 
 /* ---------- brand model ---------- */
 const DEFAULT_BRAND = {
-  logoPrimary: null, logoAlt: null, useAltLogo: false, logoScale: 100,
+  outletName: '', logoPrimary: null, logoAlt: null, useAltLogo: false, logoScale: 100,
   colors: { primary: '#ff0a0a', secondary: '#0a1330', accent: '#ffffff', background: '#050a1e' },
   fontHead: 'Barlow Condensed', fontBody: 'Barlow', headWeight: 700, bodyWeight: 500,
-  tagline: 'THE HEARTBEAT OF NEWS',
-  labelIndividual: 'PULSEPOINT UPDATE', mastheadText: 'THE MORNING PULSE', pulseLeadLabel: 'PULSE UPDATE', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
-  whatsapp: 'https://bit.ly/pulsepointmedia', email: 'pulsepointmedia14@gmail.com',
+  tagline: '',
+  labelIndividual: '', mastheadText: 'THE MORNING PULSE', pulseLeadLabel: 'PULSE UPDATE', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
+  whatsapp: '', email: '',
   socials: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   subMessage: 'Get real-time updates on the stories that matter to you.',
   footerHeadline: 'Stay Informed. Stay Ahead.',
-  readMoreLabel: 'READ MORE', qrDefault: 'https://bit.ly/pulsepointmedia', siteUrl: '',
+  readMoreLabel: 'READ MORE', qrDefault: '', siteUrl: '',
   showBell: true, showFooter: true, showQR: true, showSocials: false,
   exportWidthIndividual: 1024, exportWidthPulse: 1149, exportQuality: 2, exportFormat: 'png'
 };
@@ -335,6 +344,7 @@ const Brand = {
   async load() {
     const rec = await DB.get('kv', 'brand');
     this.current = rec ? Brand.merge(DEFAULT_BRAND, rec.value) : clone(DEFAULT_BRAND);
+    if (!this.current.outletName && typeof Org !== 'undefined' && Org.current) this.current.outletName = Org.current.name;
     return this.current;
   },
   merge(base, over) {
@@ -346,7 +356,7 @@ const Brand = {
     return out;
   },
   async save() { await DB.put('kv', { key: 'brand', value: this.current, updatedAt: Date.now() }); if (typeof Sync !== 'undefined') Sync.schedule(); },
-  async reset() { this.current = clone(DEFAULT_BRAND); await this.save(); },
+  async reset() { const n = this.current.outletName; this.current = clone(DEFAULT_BRAND); this.current.outletName = n; await this.save(); },
   /* Brand + per-graphic overrides (only keys the editor explicitly overrode). */
   effective(ov) { return Brand.merge(this.current, ov || {}); }
 };
@@ -448,7 +458,7 @@ function storyLink(s) {
 }
 const slug = s => String(s || 'graphic').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'graphic';
 
-/* PulsePoint Newsroom v1.1 — Supabase client (plain fetch, no dependency), auth, and two-way sync.
+/* Mediatry v1.2 — Supabase client (plain fetch, no dependency), auth, and two-way sync.
    Sync model: every synced record keeps `rev` = the updatedAt value last agreed with the cloud.
    local changed  = updatedAt !== rev      remote changed = remote.updated_ms !== rev
    Both changed -> last write wins. A synced record that disappears remotely is deleted locally;
@@ -479,9 +489,6 @@ const Auth = {
   load() { try { this.session = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { this.session = null; } return this.session; },
   persist() { try { if (this.session) localStorage.setItem(this.KEY, JSON.stringify(this.session)); else localStorage.removeItem(this.KEY); } catch (e) { } },
   clear() { this.session = null; this.persist(); },
-  role() { return (this.session && this.session.profile && this.session.profile.role) || null; },
-  isStaff() { return ['staff', 'admin'].includes(this.role()); },
-  isAdmin() { return this.role() === 'admin'; },
   setFrom(r, keepProfile) {
     const prev = this.session;
     this.session = { access_token: r.access_token, refresh_token: r.refresh_token, expires_at: r.expires_at || (Math.floor(Date.now() / 1000) + (r.expires_in || 3600)), user: { id: r.user.id, email: r.user.email, name: r.user.user_metadata && r.user.user_metadata.display_name }, profile: keepProfile && prev ? prev.profile : null };
@@ -516,8 +523,8 @@ const Auth = {
   async updatePassword(password) { return httpJson(CLOUD.url + '/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }, await this.token()); },
   async loadProfile() {
     try {
-      const rows = await Rest.get('profiles', 'select=id,email,display_name,role&id=eq.' + this.session.user.id);
-      this.session.profile = rows[0] || { role: 'reader' }; this.persist();
+      const rows = await Rest.get('profiles', 'select=id,email,display_name,is_platform_admin&id=eq.' + this.session.user.id);
+      this.session.profile = rows[0] || {}; this.persist();
     } catch (e) { if (!isNetErr(e) || !this.session.profile) throw e; } // offline: keep cached role
   },
   /* Email links (confirm / reset password) arrive as #access_token=…&type=… */
@@ -539,8 +546,8 @@ const Rest = {
     catch (e) { if (e.status === 401 && Auth.session) { await Auth.refresh(); return httpJson(CLOUD.url + '/rest/v1/' + path, opt, Auth.session.access_token); } throw e; }
   },
   get: (table, q) => Rest.call(table + (q ? '?' + q : ''), { method: 'GET' }),
-  upsert: (table, rows) => Rest.call(table + '?on_conflict=' + (table === 'settings' ? 'key' : 'id'), { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }),
-  del: (table, col, val) => Rest.call(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
+  upsert: (table, rows) => Rest.call(table + '?on_conflict=' + (table === 'settings' ? 'org_id,key' : table === 'stories' || table === 'graphics' ? 'org_id,id' : 'id'), { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }),
+  del: (table, col, val, extra) => Rest.call(table + '?' + col + '=eq.' + encodeURIComponent(val) + (extra || ''), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
   rpc: (fn, args) => Rest.call('rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
 };
 
@@ -592,12 +599,14 @@ const Sync = {
     for (const k of ['brand', 'pulseDraft']) { const l = await DB.get('kv', k), r = await DB.get('kv', 'rev:' + k); if (l && (l.updatedAt || 0) !== (r ? r.value : undefined)) n++; }
     return n;
   },
+  ready: () => Cloud.enabled() && !!Auth.session && !!Org.current && Org.current.id !== 'local',
+  reset() { clearInterval(Sync.timer); Sync.running = false; Sync.again = false; Sync.last = null; Sync.state = Cloud.enabled() ? 'idle' : 'off'; Sync.msg = ''; },
   start() {
-    if (!Cloud.enabled() || !Auth.isStaff()) return;
+    if (!Sync.ready()) return;
     window.addEventListener('online', () => this.run()); clearInterval(this.timer); this.timer = setInterval(() => this.run(), 60000); this.run();
   },
   async run() {
-    if (!Cloud.enabled() || !Auth.isStaff() || localStorage.getItem('pp_sync_paused') === '1') return;
+    if (!Sync.ready() || localStorage.getItem('pp_sync_paused_' + Org.current.id) === '1') return;
     if (this.running) { this.again = true; return; }
     this.running = true; this.set('syncing'); let changed = false;
     try {
@@ -605,7 +614,7 @@ const Sync = {
       this.last = Date.now(); this.set('ok');
     } catch (e) {
       if (isNetErr(e)) this.set('offline', `Offline — ${await this.countPending()} change(s) waiting`);
-      else if (e.status === 401 || e.status === 403) this.set('error', 'Your account is not allowed to sync (' + e.message + ')');
+      else if (e.status === 401 || e.status === 403) this.set('error', 'Your account is not allowed to sync this outlet (' + e.message + ')');
       else { console.error(e); this.set('error', e.message); }
     } finally {
       this.running = false; if (this.again) { this.again = false; this.schedule(); }
@@ -615,7 +624,7 @@ const Sync = {
   async doDeletes() {
     const list = await this.pendingDeletes(); if (!list.length) return 0;
     const left = [];
-    for (const d of list) { try { await Rest.del(d.table, 'id', d.id); } catch (e) { if (isNetErr(e)) throw e; left.push(d); } }
+    for (const d of list) { try { await Rest.del(d.table, 'id', d.id, '&org_id=eq.' + Org.current.id); } catch (e) { if (isNetErr(e)) throw e; left.push(d); } }
     await DB.put('kv', { key: 'pendingDeletes', value: left }); return 0;
   },
   async pendingIds(table) { return new Set((await this.pendingDeletes()).filter(d => d.table === table).map(d => d.id)); },
@@ -626,10 +635,10 @@ const Sync = {
     if (s.photo) {
       if (s.photo.startsWith('data:')) {
         const h = await sha256Hex(s.photo);
-        if (s.photoRemote && s.photoRemote.hash === h) photo_url = s.photoRemote.url; else { photo_url = await uploadDataUrl(s.photo, 'stories'); s.photoRemote = { hash: h, url: photo_url }; }
+        if (s.photoRemote && s.photoRemote.hash === h) photo_url = s.photoRemote.url; else { photo_url = await uploadDataUrl(s.photo, Org.current.id + '/stories'); s.photoRemote = { hash: h, url: photo_url }; }
       } else photo_url = s.photo;
     }
-    return { id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
+    return { org_id: Org.current.id, id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
   },
   async pushStory(s) { const row = await this.storyRow(s); await Rest.upsert('stories', [row]); s.rev = s.updatedAt; await DB.put('stories', s); },
   async pullStory(r, l) {
@@ -643,7 +652,7 @@ const Sync = {
     Stories.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   },
   async syncStories() {
-    const remote = await Rest.get('stories', 'select=*'), rmap = new Map(remote.map(r => [r.id, r])), pend = await this.pendingIds('stories'); let changed = 0;
+    const remote = await Rest.get('stories', 'select=*&org_id=eq.' + Org.current.id), rmap = new Map(remote.map(r => [r.id, r])), pend = await this.pendingIds('stories'); let changed = 0;
     for (const r of remote) {
       if (pend.has(r.id)) continue; const l = Stories.get(r.id);
       if (!l) { await this.pullStory(r); changed = 1; continue; }
@@ -659,8 +668,8 @@ const Sync = {
 
   /* graphics (immutable once created) */
   async pushGraphic(g) {
-    const record = await upImages(clone({ cfg: g.cfg, ov: g.ov || {}, brand: g.brand, compose: g.compose || null, parentId: g.parentId || null }), 'graphics');
-    await Rest.upsert('graphics', [{ id: g.id, kind: g.kind, story_id: g.storyId || null, style_id: g.styleId || 0, date_iso: g.dateISO || null, version: g.version || 1, title: g.title || null, created_ms: g.createdAt, created_by: Auth.session.user.id, thumb: g.thumb, record }]);
+    const record = await upImages(clone({ cfg: g.cfg, ov: g.ov || {}, brand: g.brand, compose: g.compose || null, parentId: g.parentId || null }), Org.current.id + '/graphics');
+    await Rest.upsert('graphics', [{ org_id: Org.current.id, id: g.id, kind: g.kind, story_id: g.storyId || null, style_id: g.styleId || 0, date_iso: g.dateISO || null, version: g.version || 1, title: g.title || null, created_ms: g.createdAt, created_by: Auth.session.user.id, thumb: g.thumb, record }]);
     g.rev = g.createdAt; await DB.put('graphics', g);
   },
   async pullGraphic(row) {
@@ -669,9 +678,9 @@ const Sync = {
     await DB.put('graphics', g); Graphics.list.push(g); Graphics.list.sort((a, b) => b.createdAt - a.createdAt);
   },
   async syncGraphics() {
-    const remote = await Rest.get('graphics', 'select=id'), rset = new Set(remote.map(r => r.id)), pend = await this.pendingIds('graphics'); let changed = 0;
+    const remote = await Rest.get('graphics', 'select=id&org_id=eq.' + Org.current.id), rset = new Set(remote.map(r => r.id)), pend = await this.pendingIds('graphics'); let changed = 0;
     const missing = remote.map(r => r.id).filter(id => !Graphics.get(id) && !pend.has(id));
-    for (let i = 0; i < missing.length; i += 4) { const rows = await Rest.get('graphics', 'select=*&id=in.(' + missing.slice(i, i + 4).join(',') + ')'); for (const row of rows) { await this.pullGraphic(row); changed = 1; } }
+    for (let i = 0; i < missing.length; i += 4) { const rows = await Rest.get('graphics', 'select=*&org_id=eq.' + Org.current.id + '&id=in.(' + missing.slice(i, i + 4).join(',') + ')'); for (const row of rows) { await this.pullGraphic(row); changed = 1; } }
     for (const g of Graphics.list.slice()) {
       if (rset.has(g.id)) { if (!g.rev) { g.rev = g.createdAt; await DB.put('graphics', g); } continue; }
       if (g.rev) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); changed = 1; } else await this.pushGraphic(g);
@@ -681,7 +690,7 @@ const Sync = {
 
   /* settings: brand + Morning Pulse draft */
   async syncSettings() {
-    const remote = await Rest.get('settings', 'select=*'), rmap = new Map(remote.map(r => [r.key, r])); let changed = 0;
+    const remote = await Rest.get('settings', 'select=*&org_id=eq.' + Org.current.id), rmap = new Map(remote.map(r => [r.key, r])); let changed = 0;
     for (const key of ['brand', 'pulseDraft']) {
       let local = await DB.get('kv', key); const rr = await DB.get('kv', 'rev:' + key), rev = rr ? rr.value : undefined, r = rmap.get(key);
       if (local && !local.updatedAt) { local.updatedAt = Date.now(); await DB.put('kv', local); }
@@ -692,12 +701,42 @@ const Sync = {
         if (key === 'brand') Brand.current = Brand.merge(DEFAULT_BRAND, value); else Pulse.draft = Object.assign(Pulse.blank(), value);
         changed = 1;
       } else if (local && (lc || !r)) {
-        const value = await upImages(clone(local.value), 'brand');
-        await Rest.upsert('settings', [{ key, value, updated_ms: lu, updated_by: Auth.session.user.id }]); await DB.put('kv', { key: 'rev:' + key, value: lu });
+        const value = await upImages(clone(local.value), Org.current.id + '/brand');
+        await Rest.upsert('settings', [{ org_id: Org.current.id, key, value, updated_ms: lu, updated_by: Auth.session.user.id }]); await DB.put('kv', { key: 'rev:' + key, value: lu });
       }
     }
     return changed;
   }
+};
+
+
+/* ---------- outlets (organisations) ---------- */
+const Org = {
+  current: null, list: [], invites: [],
+  localOutlet: { id: 'local', name: 'PulsePoint Media', slug: 'local', role: 'admin' },
+  isAdmin() { return !!this.current && this.current.role === 'admin'; },
+  dbName() { return !this.current || this.current.id === 'local' ? 'pulsepoint-newsroom' : 'mediatry-' + this.current.id; },
+  cacheKey() { return 'mt_orgs_' + (Auth.session ? Auth.session.user.id : ''); },
+  async load() {
+    const uid_ = Auth.session.user.id, email = (Auth.session.user.email || '').toLowerCase();
+    try {
+      const ms = await Rest.get('memberships', 'select=role,organizations(id,name,slug)&user_id=eq.' + uid_);
+      this.list = ms.filter(m => m.organizations).map(m => ({ id: m.organizations.id, name: m.organizations.name, slug: m.organizations.slug, role: m.role })).sort((a, b) => a.name.localeCompare(b.name));
+      const iv = await Rest.get('invites', 'select=id,role,organizations(id,name)&email=eq.' + encodeURIComponent(email));
+      this.invites = iv.filter(i => i.organizations).map(i => ({ id: i.id, role: i.role, orgId: i.organizations.id, name: i.organizations.name }));
+      try { localStorage.setItem(this.cacheKey(), JSON.stringify(this.list)); } catch (e) { }
+    } catch (e) {
+      if (!isNetErr(e)) throw e;
+      try { this.list = JSON.parse(localStorage.getItem(this.cacheKey()) || '[]'); } catch (e2) { this.list = []; } this.invites = [];
+    }
+    return this.list;
+  },
+  remembered() { try { return localStorage.getItem('mt_org_' + (Auth.session ? Auth.session.user.id : '')); } catch (e) { return null; } },
+  remember(id) { try { localStorage.setItem('mt_org_' + Auth.session.user.id, id); } catch (e) { } },
+  /* The outlet to open automatically: the last one used, or the only one. null = show the chooser. */
+  pick() { return this.list.find(o => o.id === this.remembered()) || (this.list.length === 1 ? this.list[0] : null); },
+  async create(name, slugText) { const o = await Rest.rpc('create_organization', { org_name: name, org_slug: slugText }); await this.load(); return this.list.find(x => x.id === o.id); },
+  async accept(inviteId) { const id = await Rest.rpc('accept_invite', { invite: inviteId }); await this.load(); return this.list.find(x => x.id === id); }
 };
 
 /* PulsePoint Newsroom — rendering engine.
@@ -706,7 +745,7 @@ const Sync = {
    so every template reads logos, colours, contacts and labels from Brand Settings. */
 
 const STYLES = [
-  { id: 0, name: 'PulsePoint Classic', blurb: 'The original PulsePoint layout (default).' },
+  { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
   { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
   { id: 2, name: 'Editorial Prime', blurb: 'Serif headlines, ruled columns, magazine feel.' },
   { id: 3, name: 'Global Desk', blurb: 'World-map backdrop, centred international desk look.' },
@@ -911,7 +950,21 @@ function bottomBar(d, h) {
 }
 
 /* ---------- logo ---------- */
-function drawDefaultLogo(d, x, y, h, dark) { // procedural PulsePoint wordmark; (x,y)=top-left, h=total height
+function defaultLabel(d) { return d.b.outletName === undefined ? 'PULSEPOINT UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
+/* Default wordmark for outlets that have not uploaded a logo: pulse line + the outlet's name. */
+function drawDefaultLogo(d, x, y, h, dark) {
+  if (d.b.outletName === undefined) return drawLegacyPulsePointLogo(d, x, y, h, dark); // graphics saved before v1.2
+  const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName || 'Your outlet').trim();
+  ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.04); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
+  const mid = y + h * 0.45; ctx.moveTo(x, mid); ctx.lineTo(x + h * 0.14, mid); ctx.lineTo(x + h * 0.22, mid + h * 0.1); ctx.lineTo(x + h * 0.3, mid - h * 0.4); ctx.lineTo(x + h * 0.38, mid + h * 0.4); ctx.lineTo(x + h * 0.46, mid - h * 0.04); ctx.lineTo(x + h * 0.54, mid); ctx.stroke();
+  const tx = x + h * 0.62, avail = 4.1 * h - h * 0.62; let fs = h * 0.7; ctx.font = d.font('head', fs, 800, false);
+  const w0 = ctx.measureText(name).width; if (w0 > avail) { fs = Math.max(h * 0.28, fs * avail / w0); ctx.font = d.font('head', fs, 800, false); }
+  ctx.fillStyle = ink; const base = y + h * 0.62; ctx.fillText(name, tx, base); const tw = Math.min(ctx.measureText(name).width, avail);
+  ctx.fillStyle = c.primary; ctx.fillRect(tx, base + h * 0.1, Math.min(tw, h * 1.2), Math.max(3, h * 0.06)); ctx.restore();
+  return { w: tx + tw - x, h };
+}
+function drawLegacyPulsePointLogo(d, x, y, h, dark) { // procedural PulsePoint wordmark (pre-1.2 graphics); (x,y)=top-left, h=total height
   const { ctx, c } = d; const fs = h * 0.7; ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   const base = y + h * 0.66; const ink = dark ? c.secondary : c.accent;
   // pulse line
@@ -1072,12 +1125,12 @@ async function makeThumb(kind, cfg, brandEff) {
   }
   function qrFor(d) { return d.cfg.url || d.b.qrDefault; }
 
-  /* 0 — PulsePoint Classic (matches the reference design) */
+  /* 0 — Classic (matches the reference design) */
   T[0] = function (d) {
     const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
     navyBg(d, false); radar(ctx, 975, 55, 20, 185, 9, '#ff3b3b'); worldDots(ctx, 250, 120, 620, '#4d6bc9', 0.2, 10);
     drawLogo(d, 24, 36, 300, 86, 'left'); tagline(d, W - 36, 84, 'right', 23);
-    labelTag(d, 55, 162, cfg.label || 'PULSEPOINT UPDATE', { h: 58, size: 34, slashes: true, maxW: 330 });
+    labelTag(d, 55, 162, cfg.label || defaultLabel(d), { h: 58, size: 34, slashes: true, maxW: 330 });
     // headline
     const hl = fitBlock(d, cfg.headline, { w: 495, h: 655, kind: 'head', weight: 700, start: 112, min: 50, lh: 0.93, upper: true, label: 'Headline' });
     ctx.fillStyle = '#fff'; drawLines(ctx, hl, 26, 222, 'left');
@@ -1136,7 +1189,7 @@ async function makeThumb(kind, cfg, brandEff) {
     drawLogo(d, 60, 34, 290, 82, 'left'); tagline(d, W - 60, 78, 'right', 20, 'rgba(255,255,255,.85)');
     ctx.fillStyle = c.primary; ctx.fillRect(0, 150, W, 6); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(60, 170, W - 120, 1.5);
     ctx.fillStyle = c.primary; ctx.font = d.font('body', 22, 800); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.fillText(fitOne(d, String(cfg.label || 'PULSEPOINT UPDATE').toUpperCase().split('').join(' ').replace(/ {2,}/g, '   '), 700, 'body', 800, 22, 12), 60, 204);
+    ctx.fillText(fitOne(d, String(cfg.label || defaultLabel(d)).toUpperCase().split('').join(' ').replace(/ {2,}/g, '   '), 700, 'body', 800, 22, 12), 60, 204);
     const hl = fitBlock(d, cfg.headline, { w: 904, h: 290, kind: 'serif', weight: 800, start: 86, min: 42, lh: 1.08, label: 'Headline' });
     ctx.fillStyle = '#fff'; drawLines(ctx, hl, 60, 226 + (290 - hl.lines.length * hl.lh) / 2, 'left');
     ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(60, 536, W - 120, 1.5);
@@ -1161,7 +1214,7 @@ async function makeThumb(kind, cfg, brandEff) {
     ctx.save(); ctx.shadowColor = hexA(c.primary, 0.6); ctx.shadowBlur = 40; ctx.fillStyle = '#000'; rr(ctx, px, py, pw, ph, 40); ctx.fill(); ctx.restore();
     photoIn(d, img(d), xf(d), px, py, pw, ph, () => rr(ctx, px, py, pw, ph, 40));
     ctx.strokeStyle = c.primary; ctx.lineWidth = 5; rr(ctx, px, py, pw, ph, 40); ctx.stroke();
-    labelTag(d, px + 30, py + 28, cfg.label || 'PULSEPOINT UPDATE', { h: 50, size: 28, padX: 28, maxW: 420 });
+    labelTag(d, px + 30, py + 28, cfg.label || defaultLabel(d), { h: 50, size: 28, padX: 28, maxW: 420 });
     ctx.fillStyle = 'rgba(4,8,24,.92)'; rr(ctx, px + pw - 330, py + ph - 30, 300, 56, 28); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
     dateRow(d, px + pw - 308, py + ph - 3, Dt.short(cfg.dateISO).toUpperCase(), { size: 21, icon: 26 });
     const hl = fitBlock(d, cfg.headline, { w: 880, h: 290, kind: 'head', weight: 700, start: 100, min: 48, lh: 0.98, upper: true, label: 'Headline' });
@@ -1180,7 +1233,7 @@ async function makeThumb(kind, cfg, brandEff) {
     const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
     navyBg(d, false); ctx.fillStyle = hexA('#5b86ff', 0.07); for (let x = 0; x < W; x += 64) ctx.fillRect(x, 0, 1, H); for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 1);
     drawLogo(d, 40, 30, 280, 80, 'left'); tagline(d, W - 40, 70, 'right', 21);
-    labelTag(d, 40, 140, cfg.label || 'PULSEPOINT UPDATE', { h: 48, size: 28, padX: 26, maxW: 420 });
+    labelTag(d, 40, 140, cfg.label || defaultLabel(d), { h: 48, size: 28, padX: 26, maxW: 420 });
     const hl = fitBlock(d, cfg.headline, { w: 944, h: 252, kind: 'head', weight: 800, start: 98, min: 46, lh: 0.96, upper: true, label: 'Headline' });
     ctx.fillStyle = '#fff'; drawLines(ctx, hl, 40, 204 + (252 - hl.lines.length * hl.lh) / 2, 'left');
     const top = 480, bh = 540;
@@ -1224,7 +1277,7 @@ async function makeThumb(kind, cfg, brandEff) {
     ctx.strokeStyle = c.primary; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(0, 1046); ctx.lineTo(W, 906); ctx.stroke();
     ctx.fillStyle = c.primary; ctx.fillRect(0, 0, 26, 1040);
     drawLogo(d, 60, 34, 280, 80, 'left'); tagline(d, W - 40, 72, 'right', 21);
-    labelTag(d, 60, 150, cfg.label || 'PULSEPOINT UPDATE', { h: 52, size: 30, padX: 28, slashes: true, maxW: 400 });
+    labelTag(d, 60, 150, cfg.label || defaultLabel(d), { h: 52, size: 30, padX: 28, slashes: true, maxW: 400 });
     // headline lines on black bars, anchored to the bottom of the photo
     const hl = fitBlock(d, cfg.headline, { w: 800, h: 500, kind: 'head', weight: 800, start: 96, min: 46, lh: 1.02, upper: true, label: 'Headline' });
     const startY = 880 - hl.lines.length * hl.lh + (cfg._k || 0); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
@@ -1286,7 +1339,7 @@ async function makeThumb(kind, cfg, brandEff) {
   function supLabel(d, x, y, size, col) { const { ctx, c } = d; ctx.save(); ctx.fillStyle = col || c.primary; ctx.font = d.font('body', size || 22, 800); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText(d.b.pulseSubLabel || 'Update', x, y); ctx.restore(); }
   function pulseFooter(d, y, h, o) { footer(d, 42, y, d.W - 84, h, Object.assign({ layout: 'two', panel: true, r: 18, bellW: h * 0.96, hs: 26, ss: 19, italicSub: true, textW: 400, followTitle: true, contactX: 640 }, o || {})); }
 
-  /* 0 — PulsePoint Classic (matches reference) */
+  /* 0 — Classic (matches reference) */
   T[0] = function (d) {
     const { ctx, W, H, c, b } = d; checkPhotos(d); navyBg(d, true);
     const bg = ctx.createRadialGradient(W, 250, 10, W, 250, 260); bg.addColorStop(0, hexA('#ff2a2a', 0.0)); ctx.fillStyle = bg; radar(ctx, W + 10, 215, 25, 190, 9, '#ff3b3b');
@@ -1440,7 +1493,7 @@ async function makeThumb(kind, cfg, brandEff) {
   };
 })();
 
-/* PulsePoint Newsroom — app shell, shared UI parts, Dashboard, News Manager, Graphic Editor. */
+/* Mediatry — app shell, shared UI parts, Dashboard, News Manager, Graphic Editor. */
 
 const ICONS = {
   dashboard: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
@@ -1451,7 +1504,7 @@ const ICONS = {
   brand: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2 0-2 3-2 3-4"/></svg>'
 };
 const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['pulse', 'Morning Pulse'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
-const navItems = () => Auth.isAdmin() ? [...NAV_BASE, ['team', 'Team']] : NAV_BASE;
+const navItems = () => Cloud.enabled() ? [...NAV_BASE, ['team', 'Team']] : NAV_BASE;
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const statusChip = s => el('span', { class: 'chip ' + (s === 'published' ? 'pub' : 'draft') }, s === 'published' ? 'Published' : 'Draft');
 const thumbImg = (src, cls) => src ? el('img', { class: cls || 'thumb', src, alt: '' }) : el('div', { class: cls || 'thumb', style: 'display:grid;place-items:center;color:#4f61a8;font-size:11px' }, 'No photo');
@@ -1464,10 +1517,10 @@ const App = {
 function renderShell() {
   const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
-    el('div', { class: 'brandmark' }, el('div', { class: 'logo-dot', html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>' }),
-      el('div', { html: 'Pulse<b>Point</b><small>NEWSROOM</small>' })),
+    mtBrandmark(false), el('div', { id: 'outletbox' }),
     nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('div', { style: 'margin-top:8px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
   if (typeof renderSyncBadge === 'function') renderSyncBadge();
+  if (typeof renderOutletChip === 'function') renderOutletChip();
 }
 function setActiveNav(id) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id)); }
 function pageHead(title, sub, actions) {
@@ -1519,7 +1572,7 @@ function route() {
 /* ---------- dashboard ---------- */
 function viewDashboard(m) {
   const S = Stories.list, pub = S.filter(s => s.status === 'published').length, mp = S.filter(s => s.includeInPulse).length;
-  m.append(pageHead('Dashboard', 'PulsePoint Media newsroom overview', [
+  m.append(pageHead('Dashboard', (Org.current ? Org.current.name : 'Your') + ' newsroom overview', [
     el('a', { class: 'btn', href: '#pulse' }, 'Generate Morning Pulse'), el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news')]));
   if (!DB.persistent) m.append(el('div', { class: 'banner' }, 'Browser storage is blocked, so nothing will be saved after you close this tab. Allow site data for this page, or use Brand Settings → Backup to export your work.'));
   m.append(el('div', { class: 'grid4' },
@@ -1580,7 +1633,7 @@ function viewStoryForm(m, id) {
     const seg = (v, label, hint) => el('button', { type: 'button', class: 'sty' + (s.linkMode === v ? ' on' : ''), onclick: () => { s.linkMode = v; draw(); } }, el('b', {}, label), el('span', {}, hint));
     const base = (Brand.current.siteUrl || '').trim();
     const box = el('div', { class: 'f' }, el('span', { style: 'display:block;font-weight:600;color:#c9d2f5;margin-bottom:5px;font-size:13px' }, 'Read More / QR code opens'),
-      el('div', { class: 'styles' }, seg('site', 'Our site article page', 'The full story on your PulsePoint website'), seg('external', 'An external link', 'Another website you choose')));
+      el('div', { class: 'styles' }, seg('site', 'Our site article page', 'The full story on your own website'), seg('external', 'An external link', 'Another website you choose')));
     if (s.linkMode === 'external') box.append(el('div', { style: 'margin-top:10px' }, field('External link', el('input', { value: s.url, placeholder: 'https://…', oninput: e => { s.url = e.target.value; } }), 'required', errs.url)));
     else box.append(el('div', { class: 'muted small', style: 'margin-top:8px' }, base ? ['Readers will land on: ', el('b', {}, storyLink(Object.assign({}, s, { slug: s.slug || '(set when saved)' })) || '—')] : ['No public site address is set yet — ', el('a', { href: '#brand' }, 'add it in Brand Settings'), ' so graphics can link to the story. Until then the default QR destination is used.']));
     return box;
@@ -1634,7 +1687,7 @@ function viewEditor(m, args) {
     st = Stories.get(gr.storyId); cfg = clone(gr.cfg); ov = clone(gr.ov || {}); snapshot = gr.brand; useSnap = true;
   } else {
     st = Stories.get(id); if (!st) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Story not found'), el('a', { class: 'btn', href: '#news' }, 'Back to News Manager'))); return; }
-    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || 'PULSEPOINT UPDATE', dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: storyLink(st), byline: st.byline || '', showByline: !!st.byline };
+    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || ((Brand.current.outletName || 'News') + ' update').toUpperCase(), dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: storyLink(st), byline: st.byline || '', showByline: !!st.byline };
   }
   let dirty = !gr, savedOnce = false, busy = false, token = 0, lastWarn = [];
   const baseBrand = () => (useSnap && snapshot ? snapshot : Brand.current);
@@ -1661,7 +1714,7 @@ function viewEditor(m, args) {
   const dateIn = el('input', { type: 'date', value: cfg.dateISO, oninput: e => { cfg.dateISO = e.target.value; touch(); } });
   const bylineIn = el('input', { value: cfg.byline, placeholder: 'Optional', oninput: e => { cfg.byline = e.target.value; touch(); } });
   const urlIn = el('input', { value: cfg.url, placeholder: 'Defaults to Brand Settings QR destination', oninput: e => { cfg.url = e.target.value.trim(); touch(); } });
-  content.append(field('Category label', labelIn, 'e.g. PULSEPOINT UPDATE'),
+  content.append(field('Category label', labelIn, 'e.g. BREAKING NEWS'),
     el('div', { class: 'row', style: 'margin:-6px 0 12px' }, el('button', { class: 'btn sm ghost', onclick: () => { cfg.label = (st ? st.category : 'News').toUpperCase(); labelIn.value = cfg.label; touch(); } }, 'Use story category'), el('button', { class: 'btn sm ghost', onclick: () => { cfg.label = Brand.current.labelIndividual; labelIn.value = cfg.label; touch(); } }, 'Reset label')),
     el('div', { class: 'cols2' }, field('Date shown', dateIn), field('Byline', bylineIn)),
     el('label', { style: 'display:flex;gap:8px;align-items:center;margin:-4px 0 12px' }, el('input', { type: 'checkbox', checked: cfg.showByline, onchange: e => { cfg.showByline = e.target.checked; touch(); } }), 'Show byline on graphic'),
@@ -1694,7 +1747,7 @@ function viewEditor(m, args) {
   async function doDownload() {
     if (!(cfg.headline || '').trim()) { toast('Add a headline before exporting.', 'w'); return; }
     if (dirty || !savedOnce) { const r = await saveRecord(); if (!r) return; }
-    try { const out = await exportBlob('individual', cfg, effBrand()); download(out.blob, `pulsepoint-${slug(cfg.headline)}-style${cfg.styleId}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); }
+    try { const out = await exportBlob('individual', cfg, effBrand()); download(out.blob, `${slug(Brand.current.outletName || 'news')}-${slug(cfg.headline)}-style${cfg.styleId}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); }
   }
   const actions = el('div', { class: 'row', style: 'margin-bottom:12px' },
     el('button', { class: 'btn pri', onclick: doDownload }, '⬇ Download image'), el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'),
@@ -1705,7 +1758,7 @@ function viewEditor(m, args) {
   refresh();
 }
 
-/* PulsePoint Newsroom — Morning Pulse generator, Graphics Library, Brand Settings, boot. */
+/* Mediatry — Morning Pulse generator, Graphics Library, Brand Settings, boot. */
 
 /* ---------- Morning Pulse ---------- */
 const Pulse = {
@@ -1865,7 +1918,7 @@ function viewLibrary(m) {
         el('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, el('span', { class: 'chip' }, g.kind === 'pulse' ? 'Morning Pulse' : 'News graphic'), el('span', { class: 'chip' }, styleName(g.styleId)), g.version > 1 ? el('span', { class: 'chip' }, 'v' + g.version) : null),
         el('div', { class: 'muted small', style: 'margin-bottom:10px' }, g.kind === 'pulse' ? `Bulletin date: ${Dt.weekday(g.dateISO)}, ${Dt.long(g.dateISO)}` : (st ? 'Story: ' + st.headline.slice(0, 50) + (st.headline.length > 50 ? '…' : '') : 'Story deleted (graphic kept)'), el('br'), 'Created ' + Dt.stamp(g.createdAt)),
         el('div', { class: 'row', style: 'gap:6px' },
-          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : 'pulsepoint-' + slug(g.cfg.headline)}-style${g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
+          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : slug((g.brand && g.brand.outletName) || 'news') + '-' + slug(g.cfg.headline)}-style${g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
           el('button', { class: 'btn sm', onclick: () => { if (g.kind === 'pulse') { Pulse.draft = Object.assign(Pulse.blank(), clone(g.compose || {})); Pulse.sanitize(true); Pulse.save(); App.go('pulse'); } else App.go('editor/graphic/' + g.id); } }, 'Edit / regenerate'),
           el('button', { class: 'btn sm danger', title: 'Delete this version', onclick: async () => { if (await confirmDialog('Delete this graphic?', 'Only this saved version is removed. The story and other versions are not affected.', 'Delete graphic')) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); if (g.rev) await Sync.queueDelete('graphics', g.id); toast('Graphic deleted', 's'); paint(); } } }, '🗑'))));
     })));
@@ -1877,13 +1930,13 @@ function viewLibrary(m) {
 function viewBrand(m) {
   const B = Brand.current; const ind = el('span', { class: 'saved-ind' }, '✓ Saved');
   m.append(pageHead('Brand Settings', 'Applies to every newly generated graphic. Saved graphics keep the branding they were made with.', [ind,
-    el('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Reset all brand settings?', 'Logos, colours, contact details and export options return to the PulsePoint defaults. Saved graphics are not changed.', 'Reset to default')) { await Brand.reset(); toast('Brand settings reset', 's'); route(); } } }, 'Reset to Default')]));
+    el('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Reset all brand settings?', 'Logos, colours, contact details and export options return to the defaults. Saved graphics are not changed.', 'Reset to default')) { await Brand.reset(); toast('Brand settings reset', 's'); route(); } } }, 'Reset to Default')]));
   let t; const persist = () => { clearTimeout(t); t = setTimeout(async () => { try { await Brand.save(); ind.classList.add('on'); setTimeout(() => ind.classList.remove('on'), 1500); } catch (e) { toast('Could not save settings: ' + e.message, 'e'); } preview(); }, 350); };
   const txt = (k, label, hint, type) => field(label, el('input', { type: type || 'text', value: B[k] == null ? '' : B[k], oninput: e => { B[k] = type === 'number' ? +e.target.value : e.target.value; persist(); } }), hint);
   const chk = (k, label) => el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: B[k], onchange: e => { B[k] = e.target.checked; persist(); } }), label);
   function logoBox(key, title, light) {
     const host = el('div');
-    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : el('span', { class: 'muted small' }, 'Default PulsePoint wordmark in use')),
+    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : el('span', { class: 'muted small' }, 'Default wordmark (your outlet name) in use')),
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B[key] = await fileToDataURL(f, 900, true); draw(); persist(); toast('Logo updated', 's'); } catch (er) { toast(er.message, 'e'); } } }).click() }, B[key] ? 'Replace logo' : 'Upload logo'), B[key] ? el('button', { class: 'btn sm ghost', onclick: () => { B[key] = null; draw(); persist(); } }, 'Remove') : null));
     draw(); return host;
   }
@@ -1894,7 +1947,7 @@ function viewBrand(m) {
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
       chk('useAltLogo', 'Use the alternative logo by default')),
-    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand identity'), el('div', { class: 'colorrow' }, colorIn('primary', 'Primary (red)'), colorIn('secondary', 'Secondary (navy)'), colorIn('accent', 'Accent'), colorIn('background', 'Background')),
+    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand identity'), txt('outletName', 'Outlet name', 'shown in the default logo and graphic labels'), el('div', { class: 'colorrow' }, colorIn('primary', 'Primary (red)'), colorIn('secondary', 'Secondary (navy)'), colorIn('accent', 'Accent'), colorIn('background', 'Background')),
       el('div', { class: 'cols2' }, selIn('fontHead', 'Headline font', FONT_CHOICES.head), selIn('headWeight', 'Headline weight', [[500, 'Medium 500'], [600, 'Semi-bold 600'], [700, 'Bold 700'], [800, 'Extra-bold 800']], true)),
       el('div', { class: 'cols2' }, selIn('fontBody', 'Body font', FONT_CHOICES.body), selIn('bodyWeight', 'Body weight', [[400, 'Regular 400'], [500, 'Medium 500'], [600, 'Semi-bold 600']], true)),
       txt('tagline', 'Default tagline'), el('div', { class: 'cols3' }, txt('labelIndividual', 'News graphic label'), txt('mastheadText', 'Morning Pulse masthead'), txt('pulseLeadLabel', 'Pulse lead label')),
@@ -1929,11 +1982,11 @@ function storageCard() {
   const use = el('p', { class: 'muted small' });
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { use.textContent = `Using about ${(e.usage / 1048576).toFixed(1)} MB. ` + ''; if (navigator.storage.persisted) navigator.storage.persisted().then(p => { use.textContent += p ? 'Browser has marked this storage as persistent.' : 'Storage may be cleared by the browser under disk pressure.'; }); }).catch(() => { });
   card.append(stat, use, note, el('div', { class: 'row' },
-    el('button', { class: 'btn', onclick: async () => { const data = { app: 'pulsepoint-newsroom', version: PP.VERSION, exportedAt: new Date().toISOString(), brand: Brand.current, stories: Stories.list, graphics: Graphics.list }; download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `pulsepoint-backup-${todayISO()}.json`); toast('Backup downloaded', 's'); } }, '⬇ Export backup'),
+    el('button', { class: 'btn', onclick: async () => { const data = { app: 'mediatry-newsroom', outlet: Org.current && Org.current.name, version: PP.VERSION, exportedAt: new Date().toISOString(), brand: Brand.current, stories: Stories.list, graphics: Graphics.list }; download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${slug(Brand.current.outletName || 'newsroom')}-backup-${todayISO()}.json`); toast('Backup downloaded', 's'); } }, '⬇ Export backup'),
     el('button', { class: 'btn', onclick: () => el('input', { type: 'file', accept: 'application/json,.json', onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
-        const data = JSON.parse(await f.text()); if (data.app !== 'pulsepoint-newsroom') throw new Error('This is not a PulsePoint backup file.');
+        const data = JSON.parse(await f.text()); if (data.app !== 'pulsepoint-newsroom' && data.app !== 'mediatry-newsroom') throw new Error('This is not a Mediatry backup file.');
         if (!await confirmDialog('Import backup?', `This adds ${(data.stories || []).length} stories and ${(data.graphics || []).length} graphics (items with the same ID are overwritten) and replaces your brand settings.`, 'Import')) return;
         for (const s of data.stories || []) await DB.put('stories', s); for (const g of data.graphics || []) await DB.put('graphics', g);
         if (data.brand) { Brand.current = Brand.merge(DEFAULT_BRAND, data.brand); await Brand.save(); }
@@ -1944,9 +1997,15 @@ function storageCard() {
 }
 
 
-/* PulsePoint Newsroom v1.1 — sign-in gate, sync status badge, Team page, app start-up. */
+/* Mediatry v1.2 — sign-in gate, outlet chooser, sync badge, Team page, app start-up. */
 
 const OPTS = { migrated: 'cloudMigrated' };
+const MT_MARK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>';
+/* MEDIATRY_LOGO is injected by build.js from src/assets/mediatry-logo.* when that file exists. */
+function mtBrandmark(big) {
+  if (typeof MEDIATRY_LOGO === 'string' && MEDIATRY_LOGO) return el('div', { class: 'brandmark' + (big ? ' big' : '') }, el('img', { src: MEDIATRY_LOGO, alt: 'Mediatry', style: `max-width:${big ? 220 : 170}px;max-height:${big ? 70 : 44}px;display:block` }));
+  return el('div', { class: 'brandmark' + (big ? ' big' : '') }, el('div', { class: 'logo-dot', html: MT_MARK }), el('div', { html: 'Media<b>try</b><small>FOR MEDIA OUTLETS</small>' }));
+}
 
 function renderSyncBadge() {
   const box = $('#syncbox'); if (!box) return;
@@ -1956,26 +2015,35 @@ function renderSyncBadge() {
   const label = { ok: 'Synced' + (Sync.last ? ' · ' + new Date(Sync.last).toTimeString().slice(0, 5) : ''), syncing: 'Syncing…', offline: Sync.msg || 'Offline', error: Sync.msg || 'Sync problem', idle: 'Ready' }[st];
   box.replaceChildren(
     el('div', { style: 'font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: s.user.email }, (s.profile && s.profile.display_name) || s.user.name || s.user.email),
-    el('div', { class: 'muted small', style: 'text-transform:capitalize' }, (Auth.role() || '') + ' · ' + s.user.email),
+    el('div', { class: 'muted small', style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, s.user.email),
     el('div', { style: 'display:flex;gap:7px;align-items:center;margin:7px 0', id: 'syncline' }, el('span', { style: `width:9px;height:9px;border-radius:50%;background:${dot};flex:none` }), el('span', { class: 'small' }, label)),
-    el('div', { class: 'row', style: 'gap:6px' }, el('button', { class: 'btn sm', onclick: () => { localStorage.removeItem('pp_sync_paused'); Sync.run(); } }, '⟳ Sync now'),
+    el('div', { class: 'row', style: 'gap:6px' }, el('button', { class: 'btn sm', onclick: () => { if (Org.current) localStorage.removeItem('pp_sync_paused_' + Org.current.id); Sync.run(); } }, '⟳ Sync now'),
       el('button', { class: 'btn sm ghost', onclick: async () => { await Sync.run(); await Auth.signOut(); toast('Signed out', 'i'); location.hash = ''; location.reload(); } }, 'Sign out')));
+}
+function renderOutletChip() {
+  const box = $('#outletbox'); if (!box) return;
+  if (!Org.current) { box.replaceChildren(); return; }
+  box.replaceChildren(el('div', { class: 'outlet-chip' }, el('div', { style: 'min-width:0' }, el('div', { class: 'small muted' }, 'Outlet'), el('b', { style: 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, Org.current.name),
+    Cloud.enabled() ? el('span', { class: 'small muted', style: 'text-transform:capitalize' }, Org.current.role) : null),
+    Cloud.enabled() ? el('button', { class: 'btn sm', title: 'Switch or create an outlet', onclick: async () => { await Sync.run(); try { await Org.load(); } catch (e) { } showOutlets(); } }, '⇄') : null));
 }
 
 /* ---------- gate ---------- */
-function showGate(mode, note) {
+function gateShell(...body) {
   let gate = $('#gate'); if (!gate) { gate = el('div', { id: 'gate', class: 'modal-ov', style: 'z-index:80;background:radial-gradient(900px 500px at 70% 0,#142257,#060b1f);overflow:auto' }); document.body.append(gate); }
+  gate.replaceChildren(el('div', { class: 'modal', style: 'max-width:440px;margin:auto' }, mtBrandmark(true), ...body.filter(Boolean)));
+  return gate;
+}
+const busyRun = (say) => async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { say(isNetErr(e) ? 'Cannot reach the server. Check your internet connection and try again.' : e.message); } finally { btn.disabled = false; } };
+
+function showGate(mode, note) {
   const msg = el('div'), say = (t, kind) => msg.replaceChildren(t ? el('div', { class: kind === 'ok' ? 'okbox' : 'warnbox', style: 'margin:0 0 14px' }, t) : '');
   if (note) say(note.text, note.kind);
   const email = el('input', { type: 'email', autocomplete: 'email', placeholder: 'you@example.com' }), pw = el('input', { type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', placeholder: mode === 'signup' ? 'At least 8 characters' : 'Password' }), name = el('input', { placeholder: 'Your name', autocomplete: 'name' });
-  const go = (m, n) => showGate(m, n);
-  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { say(isNetErr(e) ? 'Cannot reach the server. Check your internet connection and try again.' : e.message); } finally { btn.disabled = false; } };
+  const go = (m, n) => showGate(m, n), busy = busyRun(say);
   const submitBtn = el('button', { class: 'btn pri', style: 'width:100%;justify-content:center;padding:11px' });
   let body;
-  if (mode === 'reader') {
-    body = [el('h2', {}, 'Staff access only'), el('p', { class: 'muted' }, `You are signed in as ${Auth.session.user.email}, a reader account. The newsroom is for PulsePoint staff. Ask an administrator to give your account staff access, then sign in again.`),
-      el('button', { class: 'btn', onclick: async () => { await Auth.signOut(); go('signin'); } }, 'Sign out'), ' ', el('button', { class: 'btn ghost', onclick: async () => { try { await Auth.loadProfile(); if (Auth.isStaff()) { $('#gate').remove(); startApp(); } else say('Still a reader account.'); } catch (e) { say(e.message); } } }, 'I have been upgraded — check again')];
-  } else if (mode === 'recovery') {
+  if (mode === 'recovery') {
     const np = el('input', { type: 'password', autocomplete: 'new-password', placeholder: 'New password (8+ characters)' }); submitBtn.textContent = 'Set new password';
     submitBtn.onclick = () => busy(submitBtn, async () => { if (np.value.length < 8) throw new Error('Use at least 8 characters.'); await Auth.updatePassword(np.value); await Auth.loadProfile(); say('Password updated.', 'ok'); setTimeout(() => finishAuth(), 600); });
     body = [el('h2', {}, 'Choose a new password'), msg, field('New password', np), submitBtn];
@@ -1995,31 +2063,85 @@ function showGate(mode, note) {
       await finishAuth();
     });
     [email, pw, name].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') submitBtn.click(); }));
-    body = [el('h2', {}, up ? 'Create your account' : 'Sign in to the newsroom'), el('p', { class: 'muted small', style: 'margin-top:-4px' }, up ? 'The first account ever created becomes the administrator. Others start as readers until an admin gives them staff access.' : 'PulsePoint Media staff sign in here.'), msg,
+    body = [el('h2', {}, up ? 'Create your Mediatry account' : 'Sign in to Mediatry'), el('p', { class: 'muted small', style: 'margin-top:-4px' }, up ? 'Next you will create your media outlet, or join one you were invited to.' : 'Run your newsroom, team and graphics in one place.'), msg,
       up ? field('Name', name) : null, field('Email', email), field('Password', pw), submitBtn,
       el('div', { class: 'row', style: 'justify-content:space-between;margin-top:14px' }, el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go(up ? 'signin' : 'signup'); } }, up ? 'Have an account? Sign in' : 'New here? Create account'), up ? null : el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go('forgot'); } }, 'Forgot password?'))];
   }
-  gate.replaceChildren(el('div', { class: 'modal', style: 'max-width:420px;margin:auto' },
-    el('div', { class: 'brandmark', style: 'padding-bottom:12px' }, el('div', { class: 'logo-dot', html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>' }), el('div', { html: 'Pulse<b>Point</b><small>NEWSROOM</small>' })), ...body.filter(Boolean)));
+  gateShell(...body);
 }
+
+/* ---------- outlet chooser / creator ---------- */
+function readLegacyDb() { // old single-newsroom data (v1.0/v1.1) saved in this browser, read without creating anything
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('pulsepoint-newsroom'); rq.onupgradeneeded = () => rq.transaction.abort(); rq.onerror = () => res(null);
+      rq.onsuccess = async () => {
+        const db = rq.result, get = s => new Promise(r => { try { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); } catch (e) { r([]); } });
+        const out = { stories: await get('stories'), graphics: await get('graphics'), kv: await get('kv') }; db.close(); res(out.stories.length || out.graphics.length ? out : null);
+      };
+    } catch (e) { res(null); }
+  });
+}
+async function copyLegacyInto(legacy) {
+  for (const s of legacy.stories) { delete s.rev; delete s.photoRemote; await DB.put('stories', s); }
+  for (const g of legacy.graphics) { delete g.rev; await DB.put('graphics', g); }
+  for (const k of legacy.kv) if (k.key === 'brand' || k.key === 'pulseDraft') await DB.put('kv', { key: k.key, value: k.value, updatedAt: Date.now() });
+}
+async function showOutlets(note) {
+  const msg = el('div'), say = (t, kind) => msg.replaceChildren(t ? el('div', { class: kind === 'ok' ? 'okbox' : 'warnbox', style: 'margin:0 0 14px' }, t) : ''), busy = busyRun(say);
+  if (note) say(note.text, note.kind);
+  const legacy = await readLegacyDb(); // offered only when creating
+  const nameIn = el('input', { placeholder: 'e.g. The Daily Courier' }), slugIn = el('input', { placeholder: 'daily-courier' }); let slugTouched = false;
+  nameIn.addEventListener('input', () => { if (!slugTouched) slugIn.value = slug(nameIn.value).replace(/^graphic$/, ''); });
+  slugIn.addEventListener('input', () => { slugTouched = true; });
+  const copyBox = legacy ? el('input', { type: 'checkbox', id: 'copylegacy' }) : null;
+  const createBtn = el('button', { class: 'btn pri', style: 'width:100%;justify-content:center;padding:11px' }, 'Create outlet');
+  createBtn.onclick = () => busy(createBtn, async () => {
+    const n = nameIn.value.trim(), sl = slugIn.value.trim().toLowerCase();
+    if (n.length < 2) throw new Error('Give your outlet a name.'); if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(sl)) throw new Error('The outlet address needs 2–41 letters, numbers or dashes.');
+    const o = await Org.create(n, sl); await openOutlet(o, copyBox && copyBox.checked ? legacy : null);
+  });
+  const rows = Org.list.map(o => el('button', { class: 'outlet-row', onclick: () => openOutlet(o) }, el('b', {}, o.name), el('span', { class: 'muted small', style: 'text-transform:capitalize' }, o.role + ' · /' + o.slug)));
+  const inv = Org.invites.map(i => el('div', { class: 'outlet-row inv' }, el('div', {}, el('b', {}, i.name), el('div', { class: 'muted small' }, 'Invited as ' + i.role)),
+    el('button', { class: 'btn sm pri', onclick: e => busy(e.target, async () => { const o = await Org.accept(i.id); await openOutlet(o); }) }, 'Join')));
+  gateShell(el('h2', {}, Org.list.length ? 'Choose your outlet' : 'Set up your media outlet'),
+    el('p', { class: 'muted small', style: 'margin-top:-4px' }, Auth.session.user.email), msg,
+    Org.invites.length ? el('div', { style: 'margin-bottom:16px' }, el('h3', {}, 'Invitations'), ...inv) : null,
+    Org.list.length ? el('div', { style: 'margin-bottom:16px' }, el('h3', {}, 'Your outlets'), ...rows) : null,
+    el('div', { class: 'card', style: 'padding:14px' }, el('h3', { style: 'margin-top:0' }, 'Create a new outlet'), el('p', { class: 'muted small' }, 'Each outlet has its own newsroom, team, brand and graphics, kept separate from every other outlet.'),
+      field('Outlet name', nameIn), field('Outlet address', slugIn, 'letters, numbers, dashes'),
+      legacy ? el('label', { style: 'display:flex;gap:9px;align-items:flex-start;margin:4px 0 12px' }, copyBox, el('span', { class: 'small' }, `Copy the ${legacy.stories.length} stories and ${legacy.graphics.length} graphics already saved in this browser into this outlet`)) : null, createBtn),
+    el('p', { style: 'text-align:center;margin-top:12px' }, el('a', { href: '#', class: 'small', onclick: async e => { e.preventDefault(); await Auth.signOut(); location.reload(); } }, 'Sign out')));
+}
+
 async function finishAuth() {
-  await Auth.loadProfile();
-  const g = $('#gate');
-  if (!Auth.isStaff()) { showGate('reader'); return; }
-  if (g) g.remove(); startApp();
+  await Auth.loadProfile(); await Org.load();
+  const o = Org.pick();
+  if (o) await openOutlet(o); else await showOutlets();
 }
 
 /* ---------- start-up ---------- */
 let appStarted = false;
+async function openOutlet(org, legacyToCopy, keepHash) {
+  Org.current = org; if (Auth.session) Org.remember(org.id);
+  Sync.reset(); await DB.open(Org.dbName());
+  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
+  try { if (legacyToCopy) await copyLegacyInto(legacyToCopy); await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
+  const g = $('#gate'); if (g) g.remove();
+  if (typeof URL_MEMO !== 'undefined') URL_MEMO.clear();
+  document.title = org.name + ' · Mediatry';
+  if (!keepHash) history.replaceState(null, '', location.pathname + location.search);
+  startApp();
+}
 async function startApp() {
   renderShell();
   if (!appStarted) { appStarted = true; window.addEventListener('hashchange', route); }
   route();
-  if (Cloud.enabled() && Auth.isStaff()) {
+  if (Sync.ready()) {
     const done = await DB.get('kv', OPTS.migrated);
     if (!done && (Stories.list.length || Graphics.list.length)) {
-      const ok = await confirmDialog('Upload your work to the cloud?', `This browser holds ${Stories.list.length} stories and ${Graphics.list.length} graphics. Upload them so your whole team can see them? Anything already in the cloud is kept and merged.`, 'Upload and sync');
-      if (!ok) { localStorage.setItem('pp_sync_paused', '1'); toast('Cloud sync is paused. Use “Sync now” when you are ready.', 'w'); }
+      const ok = await confirmDialog('Upload this outlet’s work to the cloud?', `This browser holds ${Stories.list.length} stories and ${Graphics.list.length} graphics for ${Org.current.name}. Upload them so your whole team can see them? Anything already in the cloud is kept and merged.`, 'Upload and sync');
+      if (!ok) { localStorage.setItem('pp_sync_paused_' + Org.current.id, '1'); toast('Cloud sync is paused. Use “Sync now” when you are ready.', 'w'); }
     }
     await DB.put('kv', { key: OPTS.migrated, value: true });
     Sync.start();
@@ -2027,28 +2149,40 @@ async function startApp() {
 }
 async function boot() {
   renderShell();
-  await DB.open();
-  try { await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
-  if (!Cloud.enabled()) { startApp(); return; }
+  if (!Cloud.enabled()) { await openOutlet(Org.localOutlet, null, true); return; }
   const arrived = Auth.handleHash(); if (!arrived) Auth.load();
   if (arrived === 'recovery') { showGate('recovery'); return; }
   if (Auth.session) {
-    try { await Auth.token(); await Auth.loadProfile(); } catch (e) { if (!isNetErr(e)) Auth.clear(); }
+    try { await Auth.token(); await Auth.loadProfile(); await Org.load(); } catch (e) { if (!isNetErr(e)) Auth.clear(); }
   }
-  if (!Auth.session) showGate('signin'); else if (!Auth.isStaff()) showGate('reader'); else startApp();
+  if (!Auth.session) { showGate('signin'); return; }
+  const o = Org.pick(); if (o) await openOutlet(o, null, true); else await showOutlets();
 }
 
-/* ---------- Team (admin) ---------- */
+/* ---------- Team (outlet admins) ---------- */
 async function viewTeam(m) {
-  if (!Auth.isAdmin()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Admins only'))); return; }
-  m.append(pageHead('Team & accounts', 'Give people staff access to the newsroom. Readers can only use the public site.', [el('button', { class: 'btn', onclick: () => route() }, '⟳ Refresh')]));
-  const box = el('div', { class: 'card', style: 'padding:6px 10px' }, el('div', { class: 'empty' }, 'Loading…')); m.append(box);
+  if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Team accounts need cloud mode'))); return; }
+  const org = Org.current, isAdmin = Org.isAdmin(), me = Auth.session.user.id;
+  m.append(pageHead('Team — ' + org.name, isAdmin ? 'Add people to this outlet and choose what they can do. Admins manage the team; editors work on stories and graphics.' : 'Everyone with access to this outlet. Only admins can change the team.', [el('button', { class: 'btn', onclick: () => route() }, '⟳ Refresh')]));
+  const box = el('div', { class: 'card', style: 'padding:6px 10px' }, el('div', { class: 'empty' }, 'Loading…')), invBox = el('div', { class: 'card', style: 'margin-top:16px' }); m.append(box, invBox);
   try {
-    const rows = (await Rest.get('profiles', 'select=id,email,display_name,role,created_at&order=created_at.asc'));
-    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Email'), el('th', {}, 'Role'))), el('tbody', {}, rows.map(r => el('tr', {}, el('td', {}, el('b', {}, r.display_name || '—')), el('td', { class: 'muted' }, r.email),
-      el('td', { style: 'width:200px' }, el('select', { onchange: async e => { try { await Rest.rpc('set_role', { target: r.id, new_role: e.target.value }); toast(`${r.email} is now ${e.target.value}`, 's'); if (r.id === Auth.session.user.id) { await Auth.loadProfile(); route(); } } catch (er) { toast(er.message, 'e'); e.target.value = r.role; } } }, ['reader', 'staff', 'admin'].map(x => el('option', { value: x, selected: x === r.role }, x[0].toUpperCase() + x.slice(1))))))))));
-  } catch (e) { box.replaceChildren(el('div', { class: 'empty' }, isNetErr(e) ? 'You are offline.' : e.message)); }
+    const ms = await Rest.get('memberships', 'select=user_id,role,created_at&org_id=eq.' + org.id + '&order=created_at.asc');
+    const ids = ms.map(x => x.user_id), profs = ids.length ? await Rest.get('profiles', 'select=id,email,display_name&id=in.(' + ids.join(',') + ')') : [], pm = new Map(profs.map(p => [p.id, p]));
+    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg, 's'); route(); } catch (er) { toast(er.message, 'e'); route(); } };
+    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Email'), el('th', {}, 'Role'), el('th', {}, ''))), el('tbody', {}, ms.map(r => { const p = pm.get(r.user_id) || {};
+      return el('tr', {}, el('td', {}, el('b', {}, p.display_name || '—'), r.user_id === me ? el('span', { class: 'muted small' }, '  (you)') : null), el('td', { class: 'muted' }, p.email || ''),
+        el('td', { style: 'width:160px' }, isAdmin ? el('select', { onchange: e => act(async () => { await Rest.rpc('set_member_role', { org: org.id, target: r.user_id, new_role: e.target.value }); if (r.user_id === me) { await Org.load(); Org.current = Org.list.find(o => o.id === org.id) || Org.current; } }, `${p.email} is now ${e.target.value}`) }, ['admin', 'editor'].map(x => el('option', { value: x, selected: x === r.role }, x[0].toUpperCase() + x.slice(1)))) : el('span', { style: 'text-transform:capitalize' }, r.role)),
+        el('td', { style: 'text-align:right' }, isAdmin || r.user_id === me ? el('button', { class: 'btn sm danger', onclick: async () => { if (await confirmDialog(r.user_id === me ? 'Leave this outlet?' : 'Remove ' + (p.email || 'this person') + '?', 'They lose access to this outlet’s newsroom. Stories and graphics stay.', r.user_id === me ? 'Leave' : 'Remove')) act(async () => { await Rest.rpc('remove_member', { org: org.id, target: r.user_id }); if (r.user_id === me) { location.reload(); } }, 'Removed'); } }, r.user_id === me ? 'Leave' : 'Remove') : null)); }))));
+    if (isAdmin) {
+      const iv = await Rest.get('invites', 'select=id,email,role,created_at&org_id=eq.' + org.id + '&order=created_at.asc');
+      const em = el('input', { type: 'email', placeholder: 'colleague@example.com' }), rl = el('select', {}, el('option', { value: 'editor' }, 'Editor'), el('option', { value: 'admin' }, 'Admin'));
+      const add = el('button', { class: 'btn pri', onclick: () => act(async () => { const e = em.value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Enter a valid email address.'); await Rest.call('invites', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ org_id: org.id, email: e, role: rl.value, invited_by: me }) }); }, 'Invitation saved') }, 'Invite');
+      invBox.replaceChildren(el('h3', {}, 'Invite someone'), el('p', { class: 'muted small' }, 'Mediatry does not send an email yet. Tell them to create a Mediatry account (or sign in) with exactly this email address, and the invitation will be waiting for them.'),
+        el('div', { class: 'row' }, el('div', { style: 'flex:1' }, em), rl, add),
+        iv.length ? el('div', { style: 'margin-top:12px' }, el('b', { class: 'small' }, 'Waiting to join'), ...iv.map(i => el('div', { class: 'row', style: 'justify-content:space-between;padding:6px 0' }, el('span', {}, i.email, el('span', { class: 'muted small', style: 'text-transform:capitalize' }, ' · ' + i.role)), el('button', { class: 'btn sm', onclick: () => act(() => Rest.del('invites', 'id', i.id), 'Invitation cancelled') }, 'Cancel')))) : null);
+    } else invBox.remove();
+  } catch (e) { box.replaceChildren(el('div', { class: 'empty' }, isNetErr(e) ? 'You are offline.' : e.message)); invBox.remove(); }
 }
 document.addEventListener('DOMContentLoaded', boot);
 </script></body></html>
