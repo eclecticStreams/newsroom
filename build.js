@@ -1,0 +1,9 @@
+const fs=require('fs'),p=require('path');const S=p.join(__dirname,'src/');
+const js=['config.js','qr.js','core.js','cloud.js','render.js','tpl-individual.js','tpl-pulse.js','app-news.js','app-pulse.js','app-auth.js'].map(f=>fs.readFileSync(S+f,'utf8')).join('\n');
+const dataUrl=f=>'data:image/svg+xml;base64,'+fs.readFileSync(S+'assets/'+f).toString('base64');
+const A={logo:dataUrl('mediary-logo.svg'),logoReversed:dataUrl('mediary-logo-reversed.svg'),symbol:dataUrl('mediary-symbol.svg')};
+const jsAll='const MEDIARY_ASSETS='+JSON.stringify(A)+';\n'+js;
+let h=fs.readFileSync(S+'index.html','utf8');
+h=h.replace('/*FAVICON*/',A.symbol);
+h=h.replace('/*CSS*/',()=>fs.readFileSync(S+'styles.css','utf8')).replace('/*JS*/',()=>jsAll.replace(/<\/script>/g,'<\\/script>'));
+fs.mkdirSync(p.join(__dirname,'dist'),{recursive:true});fs.writeFileSync(p.join(__dirname,'dist/Mediary.html'),h);fs.mkdirSync(p.join(__dirname,'public/assets'),{recursive:true});fs.writeFileSync(p.join(__dirname,'public/app.html'),h);fs.readdirSync(S+'assets').forEach(f=>fs.copyFileSync(S+'assets/'+f,p.join(__dirname,'public/assets/'+f)));console.log('built',(h.length/1024).toFixed(0)+'KB');

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node build.js",
+  "outputDirectory": "public",
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/app", "destination": "/app.html" },
+    { "source": "/", "destination": "/api/site?route=platform" },
+    { "source": "/article/:slug", "destination": "/api/site?route=legacy&slug=:slug" },
+    { "source": "/:outlet", "destination": "/api/site?route=home&outlet=:outlet" },
+    { "source": "/:outlet/category/:cat", "destination": "/api/site?route=category&outlet=:outlet&cat=:cat" },
+    { "source": "/:outlet/story/:slug", "destination": "/api/site?route=story&outlet=:outlet&slug=:slug" },
+    { "source": "/:outlet/:rest*", "destination": "/api/site?route=notfound" }
+  ],
+  "headers": [
+    { "source": "/app", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+  ]
+}

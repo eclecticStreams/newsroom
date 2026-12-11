@@ -1,0 +1,64 @@
+# Changelog
+## 1.0.0 — 2026-12-09
+Initial MVP: dashboard, News Manager, graphic editor, Morning Pulse generator, Graphics Library, Brand Settings, 6 styles x 2 formats, offline QR, IndexedDB storage with JSON backup.
+
+## 1.1.0 — 2026-12-10
+Cloud accounts and sync (Supabase).
+- Sign up / sign in / forgot and reset password; roles: reader, staff, admin (first account is admin). Readers cannot enter the newsroom.
+- Admin Team page to change roles.
+- Two-way cloud sync of stories, graphics, Brand Settings and the Morning Pulse draft; photos and logos in cloud storage; offline queue; deletes propagate.
+- One-time upload of existing local data on first sign-in.
+- Per-story "Read More opens: our site article page / external link"; stable article slug; Brand Settings > Public site address.
+- Database schema with row-level security (supabase/schema.sql), tested for admin/staff/reader/anonymous access.
+
+## 1.2.0 — 2026-12-10
+Mediary: the platform becomes multi-outlet. PulsePoint Media is now one outlet among many.
+- Product renamed **Mediary** (title, sign-in, sidebar). Logo slot ready: drop the file at `src/assets/mediary-logo.png|svg|webp|jpg` and rebuild (text wordmark until then).
+- Any media outlet can create an account and its own **outlet**: separate newsroom, team, brand settings, stories, graphics and Morning Pulse draft. Outlets cannot see each other's drafts or data.
+- Outlet roles: **admin** (manages team) and **editor**. Invite people by email (they sign up or sign in with that email, then Join). Role changes, remove, leave; an outlet always keeps one admin.
+- Outlet switcher in the sidebar; last-used outlet reopens automatically; each outlet has its own offline store in the browser.
+- Cloud data, photo folders and sync are scoped per outlet (`org_id`). The first account is the platform admin.
+- Default branding is generic: logo wordmark and "… UPDATE" label come from the outlet name; no PulsePoint contacts/links baked in. Graphics saved before 1.2 keep their original look.
+- Existing local data can be copied into a new outlet when you create it.
+- Schema v1.2 plus `migrate-1.1-to-1.2.sql` (moves v1.1 data into an outlet called "PulsePoint Media"; staff become editors, admins stay admins).
+- Removed: the reader "Staff access only" screen (reader accounts return with the public site).
+
+## 1.3.0 — 2026-12-10
+Mediary identity, outlet roles and the story review workflow.
+- Product name is **Mediary** (earlier notes say "Mediatry", a typo). Real logo from the brand guide on the sign-in screen, sidebar and browser tab; tagline MANAGE. CREATE. PUBLISH.; interface accent is now Mediary violet. Outlet branding inside graphics is unchanged.
+- Roles are now **Owner / Editor / Contributor** (old "admin" becomes owner). Owners manage the team and roles; editors review, publish, edit brand and invite contributors; contributors write and submit their own stories.
+- Story statuses: Draft, Pending review, Approved, Published, Archived. Submit, withdraw, approve, request changes (with a note the writer sees), publish, archive, restore. Status history per story.
+- New story fields: tags, SEO title and description, Frontpage eligibility, private verification notes (stored in a separate team-only table), author.
+- News Manager: status and author filters; contributors see "My Stories". Contributor menu: My Overview, My Stories, Graphics Library.
+- Database: contributors cannot publish or approve, cannot edit once a story leaves draft/pending, cannot change brand settings; private notes never reach the public.
+- `migrate-1.2-to-1.3.sql` + schema v1.3. Tests: 60 browser checks (two outlets, four roles) and 30+ database permission checks.
+- Fixes found while testing: story history recorded against the wrong snapshot; the app no longer signs you out when a data request fails.
+
+## 1.3.1 — 2026-12-11
+Fix: "permission denied for table stories" when syncing.
+- Some Supabase projects do not give new tables to the API roles automatically. `schema.sql` now grants exactly the access each role needs (row-level security still decides which rows). Added the one-off `fix-grants-v1.3.1.sql`.
+- My earlier database tests ran with automatic grants switched on, which hid this. Tests now run on a locked-down database that reproduces the error without the grants (40 failures) and passes with them.
+
+## 1.3.2 — 2026-12-11
+Fixes and brand colours from the logo.
+- **Fix: QR code never appeared on news graphics.** The QR function and the six styles passed their arguments in a different order (present since 1.0.0), so the code was drawn off-canvas while the "FOLLOW US" tag still showed.
+- **Layout:** the Read More button and QR code now sit on one row above the footer in all six styles, with a "SCAN TO READ" caption, a larger white plate and a proper quiet zone, so the QR no longer overlaps the footer or the button. Summary blocks were resized to make room.
+- Fix: Global Desk byline was off-centre and crowded the summary; Editorial Prime no longer draws the summary bar when there is no summary.
+- **Brand Settings: colours from your logo.** After uploading a logo (or pressing "Find colours in my logo") Mediary reads the logo's main colours and lists them. Nothing changes until you choose a role (Primary, Secondary, Accent, Background) for each colour, or press "Apply suggested set". Background uses a dark version so white graphic text stays readable; a warning shows if a very light Primary is chosen.
+- New test: tests/graphics_qr.py (QR drawn in every style, clear of the footer).
+
+## 1.3.2 — 2026-12-11
+QR fix and brand colours taken from the logo.
+
+## 1.4.0 — 2026-12-11
+Public newsroom: anyone can read an outlet's published stories without signing in.
+- Pages (server-rendered, no JavaScript, mobile-first, in each outlet's own colours, fonts and logo): outlet homepage `/<outlet>` (lead story + grid, "Older stories" paging), category page `/<outlet>/category/<section>`, story page `/<outlet>/story/<slug>` (photo, byline, date, source, tags, related stories, share links, SEO title/description, share-card and NewsArticle data).
+- "Read More" / QR codes now open `<site address>/<outlet>/story/<slug>`; stories set to an external link still send the Read More button to that link, and their public page shows a "Continue on …" button. Old graphics with `/article/<slug>` links keep working (redirected when the slug is unambiguous).
+- Vercel: `vercel.json` (clean URLs, app moved to `/app`), one function `api/site.js`, edge caching (2 min, then serves stale while refreshing), security headers and a CSP that blocks all scripts. `/` is a small Mediary page.
+- Only published stories are public. Visitors use the publishable key and the database now lets them read only named columns: no author account ids, no internal fields, never `story_private`, never the Morning Pulse draft.
+- Outlet addresses are now web addresses, so names like `app`, `api`, `admin`, `www` are reserved (existing outlets using one are reported by the migration, not changed).
+- Story photos are resized to 1600px and saved as JPEG (~80%) before upload; uploaded files are cached by browsers for a year (file names are content hashes).
+- App: "Your public newsroom" card on the Dashboard, "View ↗" buttons for published stories, site-address hint shows the outlet path.
+- Database: `migrate-1.3-to-1.4.sql`, schema v1.4.0 (reserved addresses, anon column grants, two partial indexes), `verify-database.sql` (read-only live check, 111 checks), `grants.sql` refreshed.
+- Tests: `tests/public_site.js` (74 checks: routing, privacy, hostile content, caching), `tests/db_test.sh` (real PostgreSQL, 48 checks x 2 project modes), `tests/public_app.py` (app + public site in Chrome). Earlier suites still pass (60 + QR).
+- Not live-tested (no network in the build sandbox): real Supabase and real Vercel. See SETUP-v1.4.0.md.

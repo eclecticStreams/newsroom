@@ -1,0 +1,30 @@
+-- Mediary v1.4.0: table privileges only (also the last section of schema.sql). Safe to re-run.
+-- ---------- table privileges (needed on projects that do not auto-grant new tables to the API roles) ----------
+-- Row-level security still decides WHICH rows each person can touch; these grants only let the roles reach the tables at all.
+grant usage on schema public to anon, authenticated;
+
+-- v1.4: the anonymous role (public website visitors) gets column-level access only. Row-level security still limits it to
+-- published stories and the brand setting; these grants additionally hide account ids and internal fields.
+-- Start from nothing for visitors (some projects hand every new table to anon automatically), then grant back only what the public site reads.
+revoke all on all tables in schema public from anon;
+grant select on public.organizations to authenticated;
+grant select (id, name, slug, created_at) on public.organizations to anon;
+grant update (name) on public.organizations to authenticated;
+grant select on public.profiles to authenticated;
+grant update (display_name) on public.profiles to authenticated;
+grant select on public.memberships to authenticated;
+grant select, insert, delete on public.invites to authenticated;
+
+grant select on public.stories to authenticated;
+grant select (org_id, id, headline, category, summary, body, photo_url, pub_date, source, url, byline, author_name, tags, seo_title, seo_description,
+              frontpage_eligible, published_ms, status, link_mode, slug, created_ms, updated_ms) on public.stories to anon;
+grant insert, update, delete on public.stories to authenticated;
+grant select, insert, update, delete on public.story_private to authenticated;
+grant select, insert, update, delete on public.graphics to authenticated;
+grant select on public.settings to authenticated;
+grant select (org_id, key, value, updated_ms) on public.settings to anon;
+grant insert, update, delete on public.settings to authenticated;
+grant select, insert, update, delete on public.saved_articles to authenticated;
+
+grant execute on function public.is_member(uuid), public.is_org_owner(uuid), public.can_edit(uuid), public.member_role(uuid),
+  public.story_author(uuid, text), public.is_platform_admin(), public.shares_org(uuid), public.is_member_text(text) to anon, authenticated;

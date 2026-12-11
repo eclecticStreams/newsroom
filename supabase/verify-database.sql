@@ -1,0 +1,63 @@
+-- Mediary v1.4.0 — verify a live database against schema.sql. READ-ONLY: it changes nothing.
+-- Run in the Supabase SQL Editor. Every row should show ok = true. Anything false names what to fix (usually: run schema.sql again).
+with checks(area, what, ok) as (
+  -- tables and row-level security
+  select 'tables', 'table ' || t || ' exists', to_regclass('public.' || t) is not null
+    from unnest(array['profiles','organizations','memberships','invites','stories','story_private','graphics','settings','saved_articles']) t
+  union all
+  select 'security', 'row-level security ON for ' || t, coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
+    from unnest(array['profiles','organizations','memberships','invites','stories','story_private','graphics','settings','saved_articles']) t
+  -- story columns the app and the public site use
+  union all
+  select 'columns', 'stories.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'stories' and column_name = c)
+    from unnest(array['author_id','author_name','tags','seo_title','seo_description','frontpage_eligible','published_ms','slug','link_mode','status','photo_url','pub_date','category','summary','body','byline','source','url','updated_ms']) c
+  union all
+  select 'columns', 'story status allows pending/approved/archived', coalesce((select pg_get_constraintdef(oid) like '%archived%' and pg_get_constraintdef(oid) like '%pending%' from pg_constraint where conname = 'stories_status_check' and conrelid = 'public.stories'::regclass), false)
+  -- functions
+  union all
+  select 'functions', 'function ' || f, exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = f)
+    from unnest(array['is_member','is_org_owner','can_edit','member_role','story_author','is_platform_admin','shares_org','is_member_text','create_organization','set_member_role','remove_member','accept_invite','reserved_outlet_slugs']) f
+  union all
+  select 'functions', 'create_organization refuses reserved addresses', coalesce((select prosrc like '%reserved_outlet_slugs%' from pg_proc where proname = 'create_organization' and pronamespace = 'public'::regnamespace), false)
+  union all
+  select 'functions', 'no existing outlet uses a reserved address', not exists (select 1 from public.organizations where slug = any (public.reserved_outlet_slugs()))
+  -- policies
+  union all
+  select 'policies', 'policy "' || p || '" on ' || t, exists (select 1 from pg_policies where schemaname = 'public' and tablename = t and policyname = p)
+    from (values ('stories','stories read'),('stories','stories insert'),('stories','stories update'),('stories','stories delete'),('story_private','story_private read'),
+                 ('settings','settings public brand'),('settings','settings read'),('settings','settings write'),('organizations','orgs public read'),('graphics','graphics read')) v(t, p)
+  union all
+  select 'policies', 'public story rule only exposes published stories', coalesce((select qual like '%published%' from pg_policies where schemaname = 'public' and tablename = 'stories' and policyname = 'stories read'), false)
+  union all
+  select 'policies', 'public settings rule only exposes the brand setting', coalesce((select qual like '%brand%' from pg_policies where schemaname = 'public' and tablename = 'settings' and policyname = 'settings public brand'), false)
+  -- what signed-in people can reach
+  union all
+  select 'grants', 'signed-in can read ' || t, has_table_privilege('authenticated', 'public.' || t, 'select')
+    from unnest(array['organizations','profiles','memberships','invites','stories','story_private','graphics','settings','saved_articles']) t
+  union all
+  select 'grants', 'signed-in can write stories, story_private, graphics, settings', has_table_privilege('authenticated', 'public.stories', 'insert') and has_table_privilege('authenticated', 'public.story_private', 'insert')
+    and has_table_privilege('authenticated', 'public.graphics', 'insert') and has_table_privilege('authenticated', 'public.settings', 'insert')
+  -- what the PUBLIC (anonymous visitors) can reach
+  union all
+  select 'public', 'visitors CAN read story column ' || c, has_column_privilege('anon', 'public.stories', c, 'select')
+    from unnest(array['org_id','id','headline','category','summary','body','photo_url','pub_date','byline','author_name','tags','seo_title','seo_description','published_ms','status','link_mode','slug','url','source','updated_ms']) c
+  union all
+  select 'public', 'visitors can NOT read story column ' || c, not has_column_privilege('anon', 'public.stories', c, 'select')
+    from unnest(array['author_id','updated_by','include_in_pulse']) c
+  union all
+  select 'public', 'visitors can NOT read ' || t, not has_table_privilege('anon', 'public.' || t, 'select') and not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t and has_column_privilege('anon', 'public.' || t, c.column_name, 'select'))
+    from unnest(array['story_private','profiles','memberships','invites','graphics','saved_articles']) t
+  union all
+  select 'public', 'visitors can NOT read organizations.created_by', not has_column_privilege('anon', 'public.organizations', 'created_by', 'select')
+  union all
+  select 'public', 'visitors can NOT read settings.updated_by', not has_column_privilege('anon', 'public.settings', 'updated_by', 'select')
+  union all
+  select 'public', 'visitors can NOT change anything', not exists (select 1 from unnest(array['organizations','stories','settings','story_private','graphics','profiles','memberships','invites','saved_articles']) t
+                                                                  where has_table_privilege('anon', 'public.' || t, 'insert') or has_table_privilege('anon', 'public.' || t, 'update') or has_table_privilege('anon', 'public.' || t, 'delete'))
+  -- indexes and photo storage
+  union all
+  select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
+  union all
+  select 'storage', 'photo bucket exists and is public', coalesce((select public from storage.buckets where id = 'photos'), false)
+)
+select area, what, ok from checks order by ok, area, what;

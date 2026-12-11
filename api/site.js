@@ -1,0 +1,78 @@
+'use strict';
+/* Mediary public newsroom — one Vercel function behind clean URLs (see vercel.json):
+     /                              platform page
+     /<outlet>                      outlet homepage            ?page=2 for older stories
+     /<outlet>/category/<category>  category page
+     /<outlet>/story/<slug>         story page
+     /article/<slug>                old graphic links -> redirected to the story page
+   Only published stories are ever read. Responses are cached at the Vercel edge so readers do not hit Supabase each time. */
+const D = require('../lib/site-data');
+const R = require('../lib/site-render');
+
+const CACHE_OK = 'public, max-age=0, s-maxage=120, stale-while-revalidate=900';
+const CACHE_404 = 'public, max-age=0, s-maxage=30';
+const one = v => Array.isArray(v) ? v[0] : v;
+
+function send(res, code, html, cache, extra) {
+  const dev = D.cfg().url, devOrigin = /^https:/.test(dev) ? '' : ' ' + new URL(dev).origin;
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', cache);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // the pages contain no scripts, so scripts are switched off outright
+  res.setHeader('Content-Security-Policy', `default-src 'none'; img-src https: data:${devOrigin}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`);
+  Object.entries(extra || {}).forEach(([k, v]) => res.setHeader(k, v));
+  res.end(html);
+}
+function origin(req) {
+  if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  const host = one(req.headers['x-forwarded-host']) || req.headers.host || '', proto = one(req.headers['x-forwarded-proto']) || (/^localhost|^127\./.test(host) ? 'http' : 'https');
+  return /^[a-z0-9.:-]+$/i.test(host) ? proto + '://' + host : '';
+}
+
+async function context(req, outlet, categories) {
+  const dev = /^https:/.test(D.cfg().url) ? '' : new URL(D.cfg().url).origin, base = origin(req);
+  const theme = R.makeTheme(outlet.brand, dev), bySlug = new Map(categories.map(c => [c.name, c.slug]));
+  const name = (outlet.brand && String(outlet.brand.outletName || '').trim()) || outlet.name;
+  return {
+    outlet: { id: outlet.id, slug: outlet.slug, name: name.slice(0, 80) }, theme, dev, nav: categories.slice(0, 12), categories,
+    abs: p => base + p, catSlug: c => bySlug.get(c || 'Other') || D.slugify(c || 'Other'),
+    firstImage: list => { const s = list.find(x => R.safeUrl(x.photo_url, dev)); return s ? R.safeUrl(s.photo_url, dev) : ''; }
+  };
+}
+
+module.exports = async function handler(req, res) {
+  const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams);
+  const route = one(q.route) || 'home', outletSlug = String(one(q.outlet) || '').toLowerCase();
+  const page = Math.min(500, Math.max(1, parseInt(one(q.page), 10) || 1));
+  try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, R.notFound(null, 'Not allowed.'), 'no-store', { Allow: 'GET, HEAD' });
+    if (route === 'platform') return send(res, 200, R.platformPage(), 'public, max-age=300, s-maxage=3600');
+    if (route === 'legacy') {
+      const hit = await D.findLegacy(String(one(q.slug) || ''));
+      return hit ? send(res, 301, '', 'public, max-age=0, s-maxage=600', { Location: `/${hit.outlet}/story/${hit.slug}` }) : send(res, 404, R.notFound(null, 'That story link is no longer available.'), CACHE_404);
+    }
+    if (route === 'notfound') return send(res, 404, R.notFound(null), CACHE_404);
+
+    const outlet = await D.getOutlet(outletSlug);
+    if (!outlet) return send(res, 404, R.notFound(null, 'We could not find that newsroom.'), CACHE_404);
+    const cats = await D.getCategories(outlet.id), ctx = await context(req, outlet, cats);
+
+    if (route === 'home') return send(res, 200, R.homePage(ctx, Object.assign(await D.getStories(outlet.id, { page }), { page })), CACHE_OK);
+    if (route === 'category') {
+      const cat = cats.find(c => c.slug === String(one(q.cat) || '').toLowerCase());
+      if (!cat) return send(res, 404, R.notFound(ctx, 'We could not find that section.'), CACHE_404);
+      return send(res, 200, R.categoryPage(ctx, cat, Object.assign(await D.getStories(outlet.id, { category: cat.name, page }), { page })), CACHE_OK);
+    }
+    if (route === 'story') {
+      const s = await D.getStory(outlet.id, String(one(q.slug) || '').toLowerCase());
+      if (!s) return send(res, 404, R.notFound(ctx, 'That story is not available. It may have been unpublished.'), CACHE_404);
+      return send(res, 200, R.storyPage(ctx, s, await D.getRelated(outlet.id, s, 3)), CACHE_OK);
+    }
+    return send(res, 404, R.notFound(null), CACHE_404);
+  } catch (e) {
+    console.error('site error', route, e && e.message);
+    return send(res, 503, R.unavailable(), 'no-store');
+  }
+};
