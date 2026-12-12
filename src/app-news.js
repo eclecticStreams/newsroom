@@ -41,9 +41,10 @@ function slider(label, val, min, max, step, onInput, fmt) {
   const i = el('input', { type: 'range', min, max, step, value: val, oninput: e => { const v = +e.target.value; out.textContent = fmt ? fmt(v) : v; onInput(v); } });
   return el('label', { class: 'f' }, el('span', {}, label, out), i);
 }
-function stylePicker(cur, onPick) {
+function stylePicker(cur, onPick, list) {
+  list = list || STYLES;
   const wrap = el('div', { class: 'styles' });
-  const paint = c => { wrap.replaceChildren(...STYLES.map(s => el('button', { type: 'button', class: 'sty' + (s.id === c ? ' on' : ''), onclick: () => { paint(s.id); onPick(s.id); } }, el('b', {}, s.id + ' · ' + s.name), el('span', {}, s.blurb)))); };
+  const paint = c => { wrap.replaceChildren(...list.map(s => el('button', { type: 'button', class: 'sty' + (s.id === c ? ' on' : ''), onclick: () => { paint(s.id); onPick(s.id); } }, el('b', {}, s.id + ' · ' + s.name), el('span', {}, s.blurb)))); };
   paint(cur); return wrap;
 }
 function photoControls(photo, onChange, opts) {

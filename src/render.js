@@ -3,7 +3,8 @@
    `d` carries the 2D context, size, effective brand, loaded images and helpers,
    so every template reads logos, colours, contacts and labels from Brand Settings. */
 
-const STYLES = [
+/* Morning Pulse bulletin styles (6). News graphics have these six plus four more (10 in total). */
+const PULSE_STYLES = [
   { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
   { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
   { id: 2, name: 'Editorial Prime', blurb: 'Serif headlines, ruled columns, magazine feel.' },
@@ -11,6 +12,12 @@ const STYLES = [
   { id: 4, name: 'DataPoint', blurb: 'Grid of key-point cards; only numbers found in the text are called out.' },
   { id: 5, name: 'Frontline', blurb: 'Diagonal poster cut with a stacked bold headline.' }
 ];
+const STYLES = PULSE_STYLES.concat([
+  { id: 6, name: 'Spotlight', blurb: 'Big photo on top with a bold colour headline card.' },
+  { id: 7, name: 'Newsflash', blurb: 'Full-bleed photo, headline over the image, ticker strip.' },
+  { id: 8, name: 'Statement', blurb: 'Slim photo banner and a huge, text-first headline.' },
+  { id: 9, name: 'Polaroid', blurb: 'Tilted photo frame with tape and a centred headline.' }
+]);
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };
 
@@ -370,7 +377,7 @@ function dateRow(d, x, y, text, o) {
 /* ---------- engine ---------- */
 async function prepare(kind, cfg, brandEff) {
   await ensureFonts(brandEff);
-    const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
+  const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
   const logoImg = await loadImage(logoSrc);
   const photos = kind === 'individual' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));

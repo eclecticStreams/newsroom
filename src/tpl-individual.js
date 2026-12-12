@@ -1,4 +1,4 @@
-/* Individual news graphic templates — 1024 × 1536. Six genuinely different layouts. */
+/* Individual news graphic templates — 1024 × 1536. Ten genuinely different layouts (0-5, then 6-9 added in 1.4.5). */
 (function () {
   const T = TEMPLATES.individual;
 
@@ -179,5 +179,96 @@
     actionRow(d, qrFor(d), { y: 1248, size: 108, x0: 60, x1: W - 60, btn: { w: 250, h: 54, fill: true, size: 24, r: 4 } });
     footer(d, 60, 1372, W - 120, 108, { layout: 'two', panel: true, r: 10, bellW: 92, hs: 22, ss: 16, textW: 330, contactX: 560 });
     bottomBar(d, 40);
+  };
+
+  const inkOn = col => luminance(col) > 0.62 ? '#111' : '#fff';
+
+  /* 6 — Spotlight: big photo, bold colour headline card overlapping its foot */
+  T[6] = function (d) {
+    const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
+    navyBg(d, true);
+    photoIn(d, img(d), xf(d), 0, 0, W, 800);
+    let g = ctx.createLinearGradient(0, 0, 0, 800); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.2, 'rgba(0,0,0,.05)'); g.addColorStop(0.75, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 800);
+    drawLogo(d, 40, 30, 280, 80, 'left'); tagline(d, W - 40, 70, 'right', 21);
+    labelTag(d, 40, 706, cfg.label || defaultLabel(d), { h: 54, size: 30, padX: 28, maxW: 420, color: inkOn(c.primary) });
+    const cy = 780, ch = 318, ink = inkOn(c.primary);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12; ctx.fillStyle = c.primary; rr(ctx, 40, cy, W - 80, ch, [0, 26, 0, 26]); ctx.fill(); ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; para(ctx, W - 250, cy, 90, ch, 40); ctx.fill(); para(ctx, W - 130, cy, 40, ch, 40); ctx.fill();
+    const hl = fitBlock(d, cfg.headline, { w: 880, h: ch - 50, kind: 'head', weight: 800, start: 98, min: 44, lh: 0.96, upper: true, label: 'Headline' });
+    ctx.fillStyle = ink; drawLines(ctx, hl, 72, cy + 25 + (ch - 50 - hl.lines.length * hl.lh) / 2, 'left');
+    dateRow(d, 44, 1140, Dt.upper(cfg.dateISO), { size: 22 }); byline(d, 380, 1140);
+    summary(d, 44, 1176, W - 88, 100, { start: 26, lh: 1.3, min: 17 });
+    actionRow(d, qrFor(d), { y: 1274, size: 92, x0: 44, x1: W - 44, btn: { w: 250, h: 54, fill: true, size: 24 } });
+    footer(d, 44, 1380, W - 88, 100, { layout: 'two', panel: true, r: 16, bellW: 92, hs: 22, ss: 16, textW: 330, contactX: 560 });
+    bottomBar(d, 36);
+  };
+
+  /* 7 — Newsflash: photo fills the page, headline sits on the image, ticker strip below it */
+  T[7] = function (d) {
+    const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
+    ctx.fillStyle = '#04060f'; ctx.fillRect(0, 0, W, H);
+    photoIn(d, img(d), xf(d), 0, 0, W, 1090);
+    let g = ctx.createLinearGradient(0, 0, 0, 1090); g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(0.16, 'rgba(0,0,0,.05)'); g.addColorStop(0.36, 'rgba(0,0,0,.08)'); g.addColorStop(0.72, 'rgba(0,0,0,.72)'); g.addColorStop(1, 'rgba(4,6,15,.97)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 1090);
+    drawLogo(d, 40, 30, 280, 80, 'left'); tagline(d, W - 40, 70, 'right', 21);
+    const hl = fitBlock(d, cfg.headline, { w: 920, h: 400, kind: 'head', weight: 800, start: 112, min: 50, lh: 0.94, upper: true, label: 'Headline' });
+    const y0 = 990 - hl.lines.length * hl.lh;
+    labelTag(d, 40, y0 - 78, cfg.label || defaultLabel(d), { h: 54, size: 30, padX: 28, maxW: 420, slashes: true, color: inkOn(c.primary) });
+    ctx.save(); ctx.font = d.font('head', hl.size, 800); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18; ctx.fillStyle = '#fff'; drawLines(ctx, hl, 40, y0, 'left'); ctx.restore();
+    ctx.fillStyle = c.primary; ctx.fillRect(0, 1014, W, 64); ctx.fillStyle = 'rgba(0,0,0,.2)'; for (let i = 0; i < 6; i++) { para(ctx, W - 330 + i * 52, 1014, 22, 64, 18); ctx.fill(); }
+    dateRow(d, 40, 1046, Dt.upper(cfg.dateISO), { size: 23, color: inkOn(c.primary), iconColor: inkOn(c.primary) }); byline(d, 420, 1046, inkOn(c.primary) === '#fff' ? '#fff' : '#111', 21);
+    ctx.fillStyle = 'rgba(8,14,40,.78)'; rr(ctx, 40, 1104, W - 80, 156, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = c.primary; ctx.fillRect(40, 1120, 6, 124);
+    summary(d, 70, 1116, W - 130, 132, { start: 27, lh: 1.3, min: 17, center: true });
+    actionRow(d, qrFor(d), { y: 1274, size: 104, x0: 44, x1: W - 44, btn: { w: 250, h: 54, fill: true, size: 24 } });
+    footer(d, 44, 1392, W - 88, 94, { layout: 'two', panel: true, r: 14, bellW: 84, hs: 22, ss: 16, textW: 330, contactX: 560 });
+    bottomBar(d, 36);
+  };
+
+  /* 8 — Statement: slim diagonal photo banner, giant text-first headline (works when the photo is weak) */
+  T[8] = function (d) {
+    const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
+    navyBg(d, false);
+    const poly = () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 350); ctx.lineTo(0, 440); ctx.closePath(); };
+    photoIn(d, img(d), xf(d), 0, 0, W, 440, poly);
+    ctx.save(); poly(); ctx.clip(); const g = ctx.createLinearGradient(0, 0, 0, 440); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.35, 'rgba(0,0,0,.08)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 440); ctx.restore();
+    ctx.strokeStyle = c.primary; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(0, 447); ctx.lineTo(W, 357); ctx.stroke();
+    drawLogo(d, 40, 30, 280, 80, 'left'); tagline(d, W - 40, 70, 'right', 21);
+    labelTag(d, 50, 478, cfg.label || defaultLabel(d), { h: 52, size: 29, padX: 26, slashes: true, maxW: 420, color: inkOn(c.primary) });
+    const hl = fitBlock(d, cfg.headline, { w: 900, h: 470, kind: 'head', weight: 800, start: 132, min: 54, lh: 0.92, upper: true, label: 'Headline' });
+    const hy = 566 + Math.max(0, (470 - hl.lines.length * hl.lh) / 2);
+    ctx.fillStyle = c.primary; ctx.fillRect(34, hy + 6, 9, hl.lines.length * hl.lh - 12);
+    const accent = luminance(c.primary) > 0.25;
+    hl.lines.forEach((l, i) => { ctx.fillStyle = accent && i === hl.lines.length - 1 && hl.lines.length > 1 ? c.primary : '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = d.font('head', hl.size, 800); ctx.fillText(l, 64, hy + i * hl.lh); });
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(50, 1052, W - 100, 2);
+    dateRow(d, 50, 1086, Dt.upper(cfg.dateISO), { size: 22 }); byline(d, 390, 1086);
+    summary(d, 50, 1120, W - 100, 118, { start: 27, lh: 1.3, min: 17 });
+    actionRow(d, qrFor(d), { y: 1252, size: 104, x0: 50, x1: W - 50, btn: { w: 250, h: 54, fill: true, size: 24 } });
+    footer(d, 50, 1378, W - 100, 100, { layout: 'two', panel: true, r: 14, bellW: 90, hs: 22, ss: 16, textW: 330, contactX: 560 });
+    bottomBar(d, 38);
+  };
+
+  /* 9 — Polaroid: tilted photo print with tape, centred headline */
+  T[9] = function (d) {
+    const { ctx, W, H, c, b, cfg } = d; checkPhoto(d);
+    navyBg(d, true);
+    ctx.save(); ctx.strokeStyle = hexA(c.primary, 0.07); ctx.lineWidth = 26; for (let x = -H; x < W + 200; x += 110) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + H * 0.55, 0); ctx.stroke(); } ctx.restore();
+    drawLogo(d, W / 2, 28, 280, 78, 'center'); tagline(d, W / 2, 128, 'center', 19, 'rgba(255,255,255,.75)');
+    const cw = 840, chh = 640, ix = -cw / 2 + 26, iy = -chh / 2 + 26, iw = cw - 52, ih = 508;
+    ctx.save(); ctx.translate(W / 2, 480); ctx.rotate(-0.035);
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 38; ctx.shadowOffsetY = 18; ctx.fillStyle = '#fbfaf6'; rr(ctx, -cw / 2, -chh / 2, cw, chh, 10); ctx.fill(); ctx.shadowColor = 'transparent';
+    photoIn(d, img(d), xf(d), ix, iy, iw, ih);
+    ctx.fillStyle = '#1b1f2a'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = d.font('head', 34, 800, true); ctx.fillText(fitOne(d, String(cfg.label || defaultLabel(d)).toUpperCase(), 470, 'head', 800, 34, 18, true), ix + 6, iy + ih + 52);
+    ctx.fillStyle = '#5d6477'; ctx.textAlign = 'right'; ctx.font = d.font('body', 22, 700); ctx.fillText(Dt.upper(cfg.dateISO), ix + iw - 6, iy + ih + 52);
+    ctx.fillStyle = hexA(c.primary, 0.9); ctx.fillRect(ix, iy + ih + 82, 120, 5);
+    [[-cw / 2 + 40, -chh / 2 - 14, -0.5], [cw / 2 - 150, -chh / 2 - 14, 0.45]].forEach(([tx, ty, r]) => { ctx.save(); ctx.translate(tx + 55, ty + 20); ctx.rotate(r); ctx.fillStyle = 'rgba(235,225,180,.82)'; ctx.fillRect(-55, -20, 110, 40); ctx.restore(); });
+    ctx.restore();
+    const hl = fitBlock(d, cfg.headline, { w: 900, h: 250, kind: 'head', weight: 800, start: 92, min: 44, lh: 0.98, upper: true, label: 'Headline' });
+    ctx.fillStyle = '#fff'; drawLines(ctx, hl, W / 2, 838 + (250 - hl.lines.length * hl.lh) / 2, 'center');
+    ctx.fillStyle = c.primary; ctx.fillRect(W / 2 - 60, 1100, 120, 5);
+    byline(d, W / 2, 1128, 'rgba(255,255,255,.82)', 20, 'center');
+    summary(d, W / 2, 1148, W - 140, 92, { start: 25, lh: 1.3, align: 'center', color: 'rgba(255,255,255,.9)', min: 17 });
+    actionRow(d, qrFor(d), { y: 1254, size: 96, center: true, btn: { w: 250, h: 54, fill: true, size: 23, r: 27 } });
+    footer(d, 60, 1372, W - 120, 104, { layout: 'two', panel: true, r: 22, bellW: 100, hs: 22, ss: 16, textW: 330, contactX: 560 });
+    bottomBar(d, 44);
   };
 })();

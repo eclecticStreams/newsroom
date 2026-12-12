@@ -90,7 +90,7 @@ function viewPulse(m) {
       el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', {}, 'Bulletin'),
         field('Publication date', el('input', { type: 'date', value: D.dateISO, oninput: e => { if (!e.target.value) return; D.dateISO = e.target.value; wdOut.textContent = Dt.weekday(D.dateISO) + ' · ' + Dt.long(D.dateISO); Pulse.save(); sched(); } })),
         wdOut = el('div', { style: 'margin:-4px 0 14px;font-weight:700;color:var(--red2)' }, wd + ' · ' + Dt.long(D.dateISO)),
-        stylePicker(D.styleId, v => { D.styleId = v; Pulse.save(); sched(); })),
+        stylePicker(D.styleId, v => { D.styleId = v; Pulse.save(); sched(); }, PULSE_STYLES)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup,
       ovDetails());
