@@ -69,3 +69,6 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 ## 1.4.2 — 2026-12-11
 - New outlets start with the Mediary logo as their logo (Brand Settings preview and every graphic) instead of a plain text wordmark, until they upload their own. Nothing is uploaded or stored for it, so existing logos and sync are unchanged.
 - Public site address default (from 1.4.1) confirmed: no custom domain means the address Mediary is deployed on.
+
+## 1.4.3 — 2026-12-12
+- Default brand colours are now Mediary's (violet #7a2cf5, navy #0a1330, white, deep navy background #060b1f) for new outlets, for "Reset to Default", and for the public site of an outlet that has not set a brand yet. Outlets that already saved their colours keep them.

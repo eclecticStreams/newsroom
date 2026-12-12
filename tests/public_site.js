@@ -112,7 +112,7 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   // ---- tenant isolation
   r = await get('/beta-news'); ok(r.s === 200 && r.t.includes('Only beta') && !r.t.includes('Story number'), 'second outlet shows only its own stories');
   r = await get('/beta-news/story/story-number-1'); ok(r.s === 404, "one outlet's story is not reachable under another outlet");
-  ok(r.t.includes('Beta News') && r.t.includes('--p:#c8102e'), 'outlet without brand setting still renders with defaults');
+  ok(r.t.includes('Beta News') && r.t.includes('--p:#7a2cf5'), 'outlet without brand setting still renders with defaults');
 
   // ---- outage
   mock.close(); r = await get('/pulsepoint/story/story-number-1'); ok(r.s === 503 && /no-store/.test(r.h.get('cache-control')), 'Supabase down: friendly 503, not cached');
