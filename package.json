@@ -1,1 +1,1 @@
-{ "name": "mediary", "version": "1.4.3", "private": true, "description": "Mediary: newsroom, graphics and public site for media outlets", "scripts": { "build": "node build.js" }, "engines": { "node": ">=18" } }
+{ "name": "mediary", "version": "1.4.4", "private": true, "description": "Mediary: newsroom, graphics and public site for media outlets", "scripts": { "build": "node build.js" }, "engines": { "node": ">=18" } }

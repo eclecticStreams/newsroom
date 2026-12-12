@@ -370,8 +370,7 @@ function dateRow(d, x, y, text, o) {
 /* ---------- engine ---------- */
 async function prepare(kind, cfg, brandEff) {
   await ensureFonts(brandEff);
-  // an outlet that has not uploaded a logo yet gets the Mediary logo (made for dark backgrounds) instead of a plain text wordmark
-  const logoSrc = (brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary) || MEDIARY_ASSETS.logoReversed;
+    const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
   const logoImg = await loadImage(logoSrc);
   const photos = kind === 'individual' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));

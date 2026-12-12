@@ -72,3 +72,6 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 
 ## 1.4.3 — 2026-12-12
 - Default brand colours are now Mediary's (violet #7a2cf5, navy #0a1330, white, deep navy background #060b1f) for new outlets, for "Reset to Default", and for the public site of an outlet that has not set a brand yet. Outlets that already saved their colours keep them.
+
+## 1.4.4 — 2026-12-12
+- Reverses the logo part of 1.4.2: an outlet without a logo uses its own outlet-name wordmark again (in Brand Settings, graphics and the public site), never another brand's logo. The Mediary default colours from 1.4.3 stay.

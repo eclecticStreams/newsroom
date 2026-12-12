@@ -266,7 +266,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.4.3' };
+const PP = { VERSION: '1.4.4' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1162,8 +1162,7 @@ function dateRow(d, x, y, text, o) {
 /* ---------- engine ---------- */
 async function prepare(kind, cfg, brandEff) {
   await ensureFonts(brandEff);
-  // an outlet that has not uploaded a logo yet gets the Mediary logo (made for dark backgrounds) instead of a plain text wordmark
-  const logoSrc = (brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary) || MEDIARY_ASSETS.logoReversed;
+    const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
   const logoImg = await loadImage(logoSrc);
   const photos = kind === 'individual' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
@@ -2099,7 +2098,7 @@ function viewBrand(m) {
   const chk = (k, label) => el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: B[k], onchange: e => { B[k] = e.target.checked; persist(); } }), label);
   function logoBox(key, title, light) {
     const host = el('div');
-    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : key === 'logoPrimary' ? el('div', {}, el('img', { src: MEDIARY_ASSETS.logoReversed, alt: 'Mediary logo' }), el('div', { class: 'muted small', style: 'margin-top:6px' }, 'Mediary logo in use until you upload yours')) : el('span', { class: 'muted small' }, 'None. The primary logo is used')),
+    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : el('span', { class: 'muted small' }, key === 'logoPrimary' ? 'Default wordmark (your outlet name) in use' : 'None. The primary logo is used')),
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B[key] = await fileToDataURL(f, 900, true); draw(); persist(); toast('Logo updated', 's'); findColours(key); } catch (er) { toast(er.message, 'e'); } } }).click() }, B[key] ? 'Replace logo' : 'Upload logo'), B[key] ? el('button', { class: 'btn sm ghost', onclick: () => { B[key] = null; draw(); persist(); } }, 'Remove') : null));
     draw(); return host;
   }
