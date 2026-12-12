@@ -1,4 +1,4 @@
-# Renders every news-graphic style (0-9) with short / long / no-photo content and brand variants; saves PNGs and reports layout warnings.
+# Renders every news-graphic style (0-9) and every Morning Pulse style (0-9) with short / long / no-photo content and brand variants; saves PNGs and reports layout warnings.
 import os,re,sys,base64,json
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(HERE); OUT=os.environ.get('TPL_OUT','/tmp/tpl'); os.makedirs(OUT,exist_ok=True)
@@ -26,4 +26,32 @@ with sync_playwright() as p:
                 bad.append(f'{bn}/{cn}/style {sid}: {w}')
     b.close()
 print('page errors:',errs); print('warnings:',len(bad)); [print(' ',x) for x in bad]
-sys.exit(1 if errs else 0)
+bad2=[]
+
+# ---- Morning Pulse bulletin
+PS=lambda h,ph=True:{'headline':h,'photo':({'src':photo,'x':0,'y':0,'zoom':1} if ph else None)}
+PCASES={
+ 'full':[PS('Senate passes 2027 budget after long debate'),PS('Fuel price falls by 12 percent in Lagos'),PS('Super Eagles name squad for Ghana friendly'),PS('Heavy rain expected across the south this weekend')],
+ 'long':[PS('Federal government announces new measures to cut fuel prices by 30 percent across all states within two months, officials say'),PS('Transport unions welcome the move but ask for full details of the plan before the new year begins in January'),PS('Economists warn that the subsidy could widen the deficit if oil prices rise again this year and demand rises'),PS('Weather agency says flooding is possible in low-lying areas of the south and the coast this weekend and beyond')],
+ 'partial':[PS('Senate passes 2027 budget after long debate'),PS('Fuel price falls by 12 percent in Lagos')],
+ 'leadonly':[PS('Senate passes 2027 budget after long debate')],
+ 'nophoto':[PS('Senate passes 2027 budget',False),PS('Fuel price falls in Lagos',False),PS('Super Eagles name squad',False),PS('Heavy rain expected this weekend',False)],
+ 'nolead':[None,PS('Fuel price falls by 12 percent in Lagos'),PS('Super Eagles name squad for Ghana friendly')]}
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
+    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    errs2=[]; pg.on('pageerror',lambda e:errs2.append(str(e)))
+    pg.goto('file://'+os.path.join(ROOT,'dist','Mediary.html')); pg.wait_for_selector('.nav')
+    pn=pg.evaluate("Object.keys(TEMPLATES.pulse).length"); print('pulse templates:',pn)
+    for bn,bo in BRANDS.items():
+      for cn,slots in PCASES.items():
+        for sid in range(pn):
+            r=pg.evaluate("""async([sid,slots,bo])=>{const cv=document.createElement('canvas');const cfg={styleId:sid,dateISO:'2026-12-12',slots:slots};
+              const brand=Brand.merge(DEFAULT_BRAND,Object.assign({outletName:'PulsePoint Media'},bo));const w=await renderTo(cv,'pulse',cfg,brand,0.45);return {w,png:cv.toDataURL('image/png')}}""",[sid,slots,bo])
+            open(f'{OUT}/p-{bn}-{cn}-{sid}.png','wb').write(base64.b64decode(r['png'].split(',')[1]))
+            for w in r['w']:
+                if cn in('nophoto','nolead') and ('no photo' in w or 'lead story' in w.lower()): continue
+                bad2.append(f'pulse {bn}/{cn}/style {sid}: {w}')
+    b.close()
+print('pulse page errors:',errs2); print('pulse warnings:',len(bad2)); [print(' ',x) for x in bad2]
+sys.exit(1 if errs or errs2 else 0)

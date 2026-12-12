@@ -3,21 +3,31 @@
    `d` carries the 2D context, size, effective brand, loaded images and helpers,
    so every template reads logos, colours, contacts and labels from Brand Settings. */
 
-/* Morning Pulse bulletin styles (6). News graphics have these six plus four more (10 in total). */
+/* Both the Morning Pulse bulletin and the news graphics have 10 styles (ids 0-9). Each kind has its own set of layouts. */
 const PULSE_STYLES = [
   { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
   { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
   { id: 2, name: 'Editorial Prime', blurb: 'Serif headlines, ruled columns, magazine feel.' },
   { id: 3, name: 'Global Desk', blurb: 'World-map backdrop, centred international desk look.' },
-  { id: 4, name: 'DataPoint', blurb: 'Grid of key-point cards; only numbers found in the text are called out.' },
-  { id: 5, name: 'Frontline', blurb: 'Diagonal poster cut with a stacked bold headline.' }
+  { id: 4, name: 'DataPoint', blurb: 'Numbered tiles; the only figure shown is the real count of stories.' },
+  { id: 5, name: 'Frontline', blurb: 'Diagonal poster cut with a stacked bold headline.' },
+  { id: 6, name: 'Spotlight', blurb: 'Wide lead photo, bold colour headline card, photo rows below.' },
+  { id: 7, name: 'Newsflash', blurb: 'Full-bleed lead with the headline on the image and numbered text updates.' },
+  { id: 8, name: 'Statement', blurb: 'Huge text-first lead headline beside a slanted photo.' },
+  { id: 9, name: 'Polaroid', blurb: 'Tilted photo prints with tape.' }
 ];
-const STYLES = PULSE_STYLES.concat([
+const STYLES = [
+  { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
+  { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
+  { id: 2, name: 'Editorial Prime', blurb: 'Serif headlines, ruled columns, magazine feel.' },
+  { id: 3, name: 'Global Desk', blurb: 'World-map backdrop, centred international desk look.' },
+  { id: 4, name: 'DataPoint', blurb: 'Grid of key-point cards; only numbers found in the text are called out.' },
+  { id: 5, name: 'Frontline', blurb: 'Diagonal poster cut with a stacked bold headline.' },
   { id: 6, name: 'Spotlight', blurb: 'Big photo on top with a bold colour headline card.' },
   { id: 7, name: 'Newsflash', blurb: 'Full-bleed photo, headline over the image, ticker strip.' },
   { id: 8, name: 'Statement', blurb: 'Slim photo banner and a huge, text-first headline.' },
   { id: 9, name: 'Polaroid', blurb: 'Tilted photo frame with tape and a centred headline.' }
-]);
+];
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };
 

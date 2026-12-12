@@ -80,3 +80,8 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 - News graphics now have 10 styles instead of 6. New: 6 Spotlight (big photo + bold colour headline card), 7 Newsflash (full-bleed photo, headline on the image, ticker strip), 8 Statement (slim diagonal photo banner, huge text-first headline, good when the photo is weak), 9 Polaroid (tilted photo print with tape, centred headline). All use the outlet's own logo or wordmark, colours, fonts, QR, footer and contacts, and adapt text to long or short headlines.
 - Morning Pulse keeps its 6 styles (The Frontpage in 1.6.0 will bring its own set). Saved graphics are untouched.
 - Test: tests/templates_render.py renders all 10 styles with short, long and no-photo content on two brands.
+
+## 1.4.6 — 2026-12-12
+- Morning Pulse bulletin now has 10 styles instead of 6. New: 6 Spotlight (wide lead photo, colour headline card, supporting stories as photo rows), 7 Newsflash (full-bleed lead, ticker strip, numbered updates), 8 Statement (huge text-first headline beside a slanted photo), 9 Polaroid (tilted photo prints with tape). They adapt to the lead plus 1, 2 or 3 supporting stories, and to missing photos or a missing lead.
+- Saved bulletins are untouched. The Frontpage in 1.6.0 will be a separate feature.
+- Test: tests/templates_render.py renders all 10 Pulse styles for full, long, partial, lead-only, no-photo and no-lead cases on two brands.
