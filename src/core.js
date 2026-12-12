@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.4.1' };
+const PP = { VERSION: '1.4.2' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);

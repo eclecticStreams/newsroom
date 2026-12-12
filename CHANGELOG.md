@@ -65,3 +65,7 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 
 ## 1.4.1 — 2026-12-11
 - Outlets no longer need their own domain: when "Public site address" is empty, links, QR codes and the Dashboard card use the address Mediary is served from (for example your-project.vercel.app), so every outlet is at <that address>/<outlet>. Entering an own domain still overrides it. (Not used on localhost or when opened from a file.)
+
+## 1.4.2 — 2026-12-11
+- New outlets start with the Mediary logo as their logo (Brand Settings preview and every graphic) instead of a plain text wordmark, until they upload their own. Nothing is uploaded or stored for it, so existing logos and sync are unchanged.
+- Public site address default (from 1.4.1) confirmed: no custom domain means the address Mediary is deployed on.

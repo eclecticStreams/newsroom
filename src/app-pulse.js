@@ -176,7 +176,7 @@ function viewBrand(m) {
   const chk = (k, label) => el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: B[k], onchange: e => { B[k] = e.target.checked; persist(); } }), label);
   function logoBox(key, title, light) {
     const host = el('div');
-    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : el('span', { class: 'muted small' }, 'Default wordmark (your outlet name) in use')),
+    const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : key === 'logoPrimary' ? el('div', {}, el('img', { src: MEDIARY_ASSETS.logoReversed, alt: 'Mediary logo' }), el('div', { class: 'muted small', style: 'margin-top:6px' }, 'Mediary logo in use until you upload yours')) : el('span', { class: 'muted small' }, 'None. The primary logo is used')),
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B[key] = await fileToDataURL(f, 900, true); draw(); persist(); toast('Logo updated', 's'); findColours(key); } catch (er) { toast(er.message, 'e'); } } }).click() }, B[key] ? 'Replace logo' : 'Upload logo'), B[key] ? el('button', { class: 'btn sm ghost', onclick: () => { B[key] = null; draw(); persist(); } }, 'Remove') : null));
     draw(); return host;
   }
