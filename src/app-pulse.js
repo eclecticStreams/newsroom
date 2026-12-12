@@ -222,7 +222,7 @@ function viewBrand(m) {
       el('div', { class: 'cols3' }, ['facebook', 'x', 'instagram', 'youtube', 'tiktok'].map(k => field(k === 'x' ? 'X / Twitter' : k[0].toUpperCase() + k.slice(1), el('input', { value: B.socials[k] || '', placeholder: 'https://…', oninput: e => { B.socials[k] = e.target.value; persist(); } })))),
       chk('showSocials', 'Show social links in the graphic footer')),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), txt('qrDefault', 'Default QR code destination', 'used when a story has no link')),
-      txt('siteUrl', 'Public site address', hasOutletSite() ? 'e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug + ' and story links use it' : 'e.g. https://yourdomain.com — used for “our site” article links'),
+      txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),
       el('div', { class: 'cols3' }, txt('exportWidthIndividual', 'News graphic width (px)', 'height keeps 2:3', 'number'), txt('exportWidthPulse', 'Morning Pulse width (px)', 'height keeps original ratio', 'number'),
         selIn('exportQuality', 'Export quality', [[1, 'Standard (1×)'], [1.5, 'High (1.5×)'], [2, 'Ultra (2×)']], true)),

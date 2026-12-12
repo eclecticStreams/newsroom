@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.4.0' };
+const PP = { VERSION: '1.4.1' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -214,7 +214,13 @@ function download(blob, name) {
 /* Where "Read More" and the QR code point for a story: its own article page on the public site, or an external link. */
 function storyLinkMode(s) { return s.linkMode || (s.url ? 'external' : 'site'); }
 /* The public site lives at <site address>/<outlet address>/… (v1.4). Local-only mode has no outlet, so it keeps the old /article/<slug> form. */
-function publicBase() { const b = (Brand.current.siteUrl || '').trim().replace(/\/+$/, ''); return b ? (/^https?:\/\//i.test(b) ? b : 'https://' + b) : ''; }
+function publicBase() {
+  const b = (Brand.current.siteUrl || '').trim().replace(/\/+$/, '');
+  if (b) return /^https?:\/\//i.test(b) ? b : 'https://' + b;
+  // Default: the address Mediary itself is served from (e.g. mediary.vercel.app or your domain), so no outlet needs its own domain.
+  try { if (/^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) return location.origin; } catch (e) { }
+  return '';
+}
 function hasOutletSite() { return typeof Org !== 'undefined' && !!Org.current && Org.current.id !== 'local' && !!Org.current.slug; }
 function outletHomeUrl() { const b = publicBase(); return b && hasOutletSite() ? b + '/' + Org.current.slug : ''; }
 function storyLink(s) {

@@ -91,8 +91,8 @@ function viewDashboard(m) {
       home ? el('div', { class: 'row', style: 'align-items:center;gap:10px;flex-wrap:wrap' }, el('b', { style: 'word-break:break-all' }, home),
         el('a', { class: 'btn sm pri', href: home, target: '_blank', rel: 'noopener' }, 'Open ↗'),
         el('button', { class: 'btn sm', onclick: async () => { try { await navigator.clipboard.writeText(home); toast('Link copied', 's'); } catch (e) { toast('Copy it by hand: ' + home, 'w'); } } }, 'Copy link'))
-        : el('p', { class: 'muted', style: 'margin:0' }, 'Published stories get their own public pages. First add your website address in ', el('a', { href: '#brand' }, 'Brand Settings → Public site address'), '; your newsroom will then be at ', el('b', {}, 'yourdomain.com/' + Org.current.slug), '.'),
-      el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Only published stories appear there. Drafts, review notes and private verification notes are never public. A change can take a couple of minutes to show for readers.')));
+        : el('p', { class: 'muted', style: 'margin:0' }, 'Your public newsroom address will show here once Mediary is opened from its web address (not from a file or localhost).'),
+      el('p', { class: 'muted small', style: 'margin:10px 0 0' }, (!(Brand.current.siteUrl||'').trim() ? 'Using the Mediary address. If you later get your own domain, enter it in Brand Settings → Public site address. ' : '') + 'Only published stories appear there. Drafts, review notes and private verification notes are never public. A change can take a couple of minutes to show for readers.')));
   }
   const recent = S.slice(0, 6);
   const articles = el('div', { class: 'card' }, el('h3', {}, 'Recent articles'),

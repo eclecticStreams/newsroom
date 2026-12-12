@@ -21,7 +21,7 @@ try:
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada Admin'); pg.locator('input[type=email]').fill('ada@pp.test'); pg.locator('input[type=password]').fill('password123'); pg.get_by_role('button',name='Create account').click()
     pg.wait_for_selector('text=Create a new outlet'); pg.locator('input[placeholder="e.g. The Daily Courier"]').fill('PulsePoint Media'); pg.locator('input[placeholder="daily-courier"]').fill('pulsepoint'); pg.get_by_role('button',name='Create outlet').click(); pg.wait_for_function(READY)
     # reserved address is refused by the (mock-free) rule in the app? server rule is tested in db_test; here just the normal flow
-    ok(pg.locator('text=Your public newsroom').count()==1 and 'Brand Settings' in pg.locator('#main').inner_text(),'dashboard asks for the public site address first')
+    ok(pg.locator('h3:has-text("Your public newsroom")').count()==1,'dashboard shows public newsroom card (no default on localhost)')
     pg.goto(URL+'#brand'); pg.wait_for_selector('text=Logos'); lab=pg.locator('label.f:has-text("Public site address")'); ok('/pulsepoint' in lab.inner_text(),'site address hint shows the outlet path')
     lab.locator('input').fill('https://news.example'); time.sleep(.8)
     pg.goto(URL+'#dashboard'); pg.wait_for_selector('text=Your public newsroom'); ok('https://news.example/pulsepoint' in pg.locator('#main').inner_text(),'dashboard shows public newsroom link')

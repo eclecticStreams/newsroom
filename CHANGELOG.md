@@ -62,3 +62,6 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 - Database: `migrate-1.3-to-1.4.sql`, schema v1.4.0 (reserved addresses, anon column grants, two partial indexes), `verify-database.sql` (read-only live check, 111 checks), `grants.sql` refreshed.
 - Tests: `tests/public_site.js` (74 checks: routing, privacy, hostile content, caching), `tests/db_test.sh` (real PostgreSQL, 48 checks x 2 project modes), `tests/public_app.py` (app + public site in Chrome). Earlier suites still pass (60 + QR).
 - Not live-tested (no network in the build sandbox): real Supabase and real Vercel. See SETUP-v1.4.0.md.
+
+## 1.4.1 — 2026-12-11
+- Outlets no longer need their own domain: when "Public site address" is empty, links, QR codes and the Dashboard card use the address Mediary is served from (for example your-project.vercel.app), so every outlet is at <that address>/<outlet>. Entering an own domain still overrides it. (Not used on localhost or when opened from a file.)
