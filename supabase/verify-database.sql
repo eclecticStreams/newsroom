@@ -58,6 +58,24 @@ with checks(area, what, ok) as (
   select 'graphics', 'graphics accept Graphic Studio designs (kind studio)', coalesce((select pg_get_constraintdef(oid) like '%studio%' from pg_constraint where conrelid = 'public.graphics'::regclass and conname = 'graphics_kind_check'), false)
   union all
   select 'graphics', 'graphics accept Frontpages (kind frontpage)', coalesce((select pg_get_constraintdef(oid) like '%frontpage%' from pg_constraint where conrelid = 'public.graphics'::regclass and conname = 'graphics_kind_check'), false)
+  union all
+  select 'console', 'organizations.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'organizations' and column_name = c)
+    from unnest(array['status','suspended_reason','limits','features']) c
+  union all
+  select 'console', 'profiles.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c)
+    from unnest(array['suspended','last_seen_at']) c
+  union all
+  select 'console', 'owner table ' || t || ' is private (row-level security on, no access for app users)', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false) and not has_table_privilege('authenticated', 'public.' || t, 'select')
+    from unnest(array['platform_notes','platform_audit']) t
+  union all
+  select 'console', 'function ' || f, exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f)
+    from unnest(array['org_active','user_ok','touch_seen','platform_overview','platform_outlets','platform_outlet_members','platform_users','platform_set_outlet','platform_set_user','platform_set_admin','platform_audit_log','enforce_outlet_limit']) f
+  union all
+  select 'console', 'owner functions are not open to visitors', not has_function_privilege('anon', 'public.platform_overview()', 'execute')
+  union all
+  select 'console', 'outlet limit triggers installed', (select count(*) from pg_trigger where tgname in ('limit_stories','limit_graphics','limit_members') and not tgisinternal) = 3
+  union all
+  select 'console', 'at least one platform owner exists', exists (select 1 from public.profiles where is_platform_admin)
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

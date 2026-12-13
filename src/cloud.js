@@ -63,7 +63,7 @@ const Auth = {
   async updatePassword(password) { return httpJson(CLOUD.url + '/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }, await this.token()); },
   async loadProfile() {
     try {
-      const rows = await Rest.get('profiles', 'select=id,email,display_name,is_platform_admin&id=eq.' + this.session.user.id);
+      const rows = await Rest.get('profiles', 'select=id,email,display_name,is_platform_admin,suspended&id=eq.' + this.session.user.id);
       this.session.profile = rows[0] || {}; this.persist();
     } catch (e) { if (!isNetErr(e) || !this.session.profile) throw e; } // offline: keep cached role
   },
@@ -139,7 +139,7 @@ const Sync = {
     for (const k of ['brand', 'pulseDraft']) { const l = await DB.get('kv', k), r = await DB.get('kv', 'rev:' + k); if (l && (l.updatedAt || 0) !== (r ? r.value : undefined)) n++; }
     return n;
   },
-  ready: () => Cloud.enabled() && !!Auth.session && !!Org.current && Org.current.id !== 'local',
+  ready: () => Cloud.enabled() && !!Auth.session && !!Org.current && Org.current.id !== 'local' && !Org.current.platform,
   reset() { clearInterval(Sync.timer); Sync.running = false; Sync.again = false; Sync.last = null; Sync.state = Cloud.enabled() ? 'idle' : 'off'; Sync.msg = ''; },
   start() {
     if (!Sync.ready()) return;
@@ -264,8 +264,8 @@ const Org = {
   async load() {
     const uid_ = Auth.session.user.id, email = (Auth.session.user.email || '').toLowerCase();
     try {
-      const ms = await Rest.get('memberships', 'select=role,organizations(id,name,slug)&user_id=eq.' + uid_);
-      this.list = ms.filter(m => m.organizations).map(m => ({ id: m.organizations.id, name: m.organizations.name, slug: m.organizations.slug, role: m.role })).sort((a, b) => a.name.localeCompare(b.name));
+      const ms = await Rest.get('memberships', 'select=role,organizations(id,name,slug,status,suspended_reason,limits,features)&user_id=eq.' + uid_);
+      this.list = ms.filter(m => m.organizations).map(m => ({ id: m.organizations.id, name: m.organizations.name, slug: m.organizations.slug, role: m.role, status: m.organizations.status || 'active', reason: m.organizations.suspended_reason || '', limits: m.organizations.limits || {}, features: m.organizations.features || {} })).sort((a, b) => a.name.localeCompare(b.name));
       const iv = await Rest.get('invites', 'select=id,role,organizations(id,name)&email=eq.' + encodeURIComponent(email));
       this.invites = iv.filter(i => i.organizations).map(i => ({ id: i.id, role: i.role, orgId: i.organizations.id, name: i.organizations.name }));
       try { localStorage.setItem(this.cacheKey(), JSON.stringify(this.list)); } catch (e) { }
@@ -279,12 +279,15 @@ const Org = {
   remember(id) { try { localStorage.setItem('mt_org_' + Auth.session.user.id, id); } catch (e) { } },
   /* The outlet to open automatically: the last one used, or the only one. null = show the chooser. */
   pick() { return this.list.find(o => o.id === this.remembered()) || (this.list.length === 1 ? this.list[0] : null); },
+  /* the platform owner can open the Owner Console without belonging to any outlet */
+  platformOutlet: { id: 'platform', name: 'Mediary Platform', slug: 'platform', role: 'owner', platform: true, status: 'active', limits: {}, features: {} },
   async create(name, slugText) { const o = await Rest.rpc('create_organization', { org_name: name, org_slug: slugText }); await this.load(); return this.list.find(x => x.id === o.id); },
   async accept(inviteId) { const id = await Rest.rpc('accept_invite', { invite: inviteId }); await this.load(); return this.list.find(x => x.id === id); }
 };
 
 /* ---------- permissions (the database enforces these too; this only shapes the interface) ---------- */
 const Perm = {
+  isPlatformAdmin() { return !!(Auth.session && Auth.session.profile && Auth.session.profile.is_platform_admin); },
   role() { return Org.current ? Org.current.role : 'owner'; },
   isOwner() { return this.role() === 'owner'; },
   canEdit() { return this.role() === 'owner' || this.role() === 'editor'; },   // review, publish, brand, Morning Pulse
@@ -293,4 +296,17 @@ const Perm = {
   myName() { const s = Auth.session; return s ? ((s.profile && s.profile.display_name) || s.user.name || s.user.email) : 'You'; },
   /* contributors may only change their own stories while they are a draft or waiting for review */
   canTouch(s) { return this.canEdit() || (!!s && (!s.authorId || s.authorId === this.myId()) && ['draft', 'pending'].includes(s.status)); }
+};
+
+/* ---------- what the platform owner has allowed this outlet (tones, templates, Frontpage styles) and its limits ---------- */
+const Ent = {
+  f() { return (Org.current && Org.current.features) || {}; },
+  tones() { const t = this.f().tones; return STUDIO_TONES.filter(x => !Array.isArray(t) || !t.length || t.includes(x.id)); },
+  toneOk(id) { return this.tones().some(t => t.id === id); },
+  familyOk(id) { const t = this.f().families; return !Array.isArray(t) || !t.length || t.includes(id); },
+  layoutOk(key) { const L = STUDIO.layouts[key], b = this.f().blocked_layouts; return !!L && this.familyOk(L.family) && !(Array.isArray(b) && b.includes(key)); },
+  templateOk(id) { const t = studioTemplate(id); return !!t && this.toneOk(t.tone) && this.layoutOk(t.layout); },
+  styles() { const t = this.f().frontpage_styles; return FRONTPAGE_STYLES.filter(x => !Array.isArray(t) || !t.length || t.includes(x.id)); },
+  limit(k) { const v = Org.current && Org.current.limits && Org.current.limits[k]; return v == null || v === '' ? null : +v; },
+  restricted() { const f = this.f(); return ['tones', 'families', 'blocked_layouts', 'frontpage_styles'].some(k => Array.isArray(f[k]) && f[k].length); }
 };

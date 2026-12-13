@@ -94,6 +94,43 @@ for r in app api article assets www admin mediary; do ok "address '$r' refused" 
 ok "address 'App' (capital) refused too" "$(as authenticated $U2 "select create_organization('Try','App')" | grep -c 'reserved')" 1
 ok "normal address accepted" "$(as authenticated $U2 "select (create_organization('Beta News','beta-news')).slug")" "beta-news"
 ok "taken address still reports taken" "$(as authenticated $U2 "select create_organization('Dup','pulsepoint')" | grep -c 'already taken')" 1
+echo "--- 1.7.0 Owner Console"
+$P -d m -f $HERE/supabase/migrate-1.6-to-1.7.sql >/dev/null 2>$D/err; ok "migrate-1.6-to-1.7 runs" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
+$P -d m -f $HERE/supabase/migrate-1.6-to-1.7.sql >/dev/null 2>$D/err; ok "migrate-1.6-to-1.7 is safe to run again" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
+ROWS=$($P -d m -F'|' -f $HERE/supabase/verify-database.sql); BAD=$(echo "$ROWS" | grep -c '|f$'); ok "verify-database.sql (with console checks) all true" $([ "$BAD" = 0 ] && echo t || echo "$(echo "$ROWS" | grep '|f$' | head -5)")
+ok "platform owner reads the overview" "$(as authenticated $U1 "select (platform_overview()->>'outlets')::int >= 1")" t
+ok "a normal person is refused the overview" "$(as authenticated $U2 'select platform_overview()' | grep -c 'Platform owner access only')" 1
+ok "a visitor cannot run owner functions" "$(as anon - 'select platform_overview()' | grep -c 'permission denied')" 1
+ok "a normal person cannot read the owner notes table" "$(as authenticated $U1 'select * from platform_notes' | grep -c 'permission denied')" 1
+ok "a normal person cannot read the audit table" "$(as authenticated $U2 'select * from platform_audit' | grep -c 'permission denied')" 1
+ok "a normal person cannot suspend an outlet" "$(as authenticated $U2 "select platform_set_outlet('$O1','suspended','x','{}','{}','')" | grep -c 'Platform owner access only')" 1
+ok "an outlet owner cannot edit limits through the table" "$(as authenticated $U1 "update organizations set limits='{\"max_stories\":1}' where id='$O1'" | grep -c 'permission denied')" 1
+ok "outlet list shows counts" "$(as authenticated $U1 "select (select (x->>'stories')::int from jsonb_array_elements(platform_outlets()) x where x->>'slug'='pulsepoint')")" 4
+as authenticated $U1 "select platform_set_outlet('$O1','suspended','Unpaid invoice','{}','{}','called owner')" >/dev/null
+ok "suspended outlet: visitor sees no published stories" "$(as anon - "select count(*) from stories")" 0
+ok "suspended outlet: owner sees no stories" "$(as authenticated $U1 'select count(*) from stories')" 0
+ok "suspended outlet: contributor sees no stories" "$(as authenticated $U2 'select count(*) from stories')" 0
+ok "suspended outlet: writing is refused" "$(as authenticated $U1 "insert into stories(org_id,id,headline,status,created_ms,updated_ms,author_id) values ('$O1','z1','nope','draft',1,1,'$U1')" | grep -c 'row-level security')" 1
+ok "suspended outlet: people can still see why (status + reason)" "$(as authenticated $U2 "select status||':'||suspended_reason from organizations where id='$O1'")" "suspended:Unpaid invoice"
+ok "suspended outlet: visitor can read status" "$(as anon - "select status from organizations where id='$O1'")" suspended
+as authenticated $U1 "select platform_set_outlet('$O1','active',null,'{\"max_stories\":4,\"max_members\":2}','{\"tones\":[\"dark\"]}','')" >/dev/null
+ok "restored outlet: stories are back" "$(as authenticated $U1 'select count(*) from stories')" 4
+ok "restored outlet: visitor sees the published story again" "$(as anon - "select count(*) from stories")" 1
+ok "limit: a 5th story is refused" "$(as authenticated $U1 "insert into stories(org_id,id,headline,status,created_ms,updated_ms,author_id) values ('$O1','z2','over','draft',1,1,'$U1')" | grep -c 'reached its limit of 4 stories')" 1
+ok "limit: editing an existing story still works at the limit (upsert)" "$(as authenticated $U1 "insert into stories(org_id,id,headline,status,created_ms,updated_ms,author_id) values ('$O1','p1','Edited','published',1,2,'$U1') on conflict (org_id,id) do update set headline=excluded.headline returning headline")" "Edited"
+U3=33333333-3333-3333-3333-333333333333; $P -d m -c "insert into auth.users(id,email) values ('$U3','third@pp.test')" >/dev/null
+ok "limit: a 3rd team member is refused" "$($P -d m -c "insert into memberships(org_id,user_id,role) values ('$O1','$U3','editor')" 2>&1 | grep -c 'reached its limit of 2 team members')" 1
+ok "features are stored for the app to read" "$(as authenticated $U2 "select features->'tones'->>0 from organizations where id='$O1'")" dark
+ok "suspending yourself is refused" "$(as authenticated $U1 "select platform_set_user('$U1', true)" | grep -c 'cannot suspend your own')" 1
+as authenticated $U1 "select platform_set_user('$U2', true)" >/dev/null
+ok "suspended person loses access to drafts and team data (only the public story remains)" "$(as authenticated $U2 'select count(*) from stories')" 1
+ok "suspended person cannot unsuspend themselves" "$(as authenticated $U2 "update profiles set suspended=false where id='$U2'" | grep -c 'permission denied')" 1
+as authenticated $U1 "select platform_set_user('$U2', false)" >/dev/null
+ok "restored person sees stories again" "$(as authenticated $U2 'select count(*) from stories')" 3
+ok "the last platform owner cannot be removed" "$(as authenticated $U1 "select platform_set_admin('$U1', false)" | grep -c 'cannot remove your own')" 1
+ok "people list includes outlets" "$(as authenticated $U1 "select jsonb_array_length(x->'outlets') from jsonb_array_elements(platform_users()) x where x->>'email'='writer@pp.test'")" 2
+ok "audit log recorded the actions" "$(as authenticated $U1 "select count(*) from jsonb_array_elements(platform_audit_log(50)) x where x->>'action' in ('outlet.suspend','outlet.restore','outlet.limits','outlet.features','user.suspend','user.restore')")" 6
+as authenticated $U2 "select touch_seen()" >/dev/null; ok "last seen is recorded" "$($P -d m -c "select last_seen_at is not null from profiles where id='$U2'")" t
 echo "--- index used by public pages"
 $P -d m -c "set enable_seqscan=off; explain select id from stories where org_id='$O1' and status='published' and category='Politics' order by pub_date desc" | grep -q stories_public_category; ok "category page query can use its index" $([ $? = 0 ] && echo t || echo f)
 runuser -u postgres -- $BIN/pg_ctl -D $D/data stop >/dev/null; [ $FAILS = 0 ] && echo "DB [$MODE] ALL PASSED" || echo "DB [$MODE] $FAILS FAILED"; exit $FAILS

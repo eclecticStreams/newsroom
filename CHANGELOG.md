@@ -1,4 +1,13 @@
 # Changelog
+## 1.7.0 — 2026-12-13
+**Owner Console** — a dashboard for the platform owner (people with platform-owner access only).
+- Overview: outlets, people, stories, graphics, sign-ups over 30 days, and a "needs attention" list (suspended outlets or people, outlets near a limit, outlets with no activity for 30 days).
+- Outlets: search, sort, CSV; open any outlet to see its people and usage, **suspend or restore it** (with a reason the team sees), set **limits** (stories, people, saved graphics), choose which **Studio tones, families, individual layouts and Frontpage styles** it may use (with "Allow everything" and "Basic preset" shortcuts), and keep a private note.
+- People: search, filter, CSV; suspend or restore a person; make or remove a platform owner.
+- Activity: a log of every suspension, limit and permission change.
+- Suspending an outlet or person is enforced by the database (row-level security), hides the outlet's public pages, and shows the team a clear screen. Limits are enforced by database triggers (editing existing items is never blocked). Tone/template choices shape the app's menus and are not a security boundary.
+- The owner can open the console even without belonging to an outlet. Last-seen is recorded per person.
+- **Database: run supabase/migrate-1.6-to-1.7.sql**, then verify-database.sql.
 ## 1.6.0 — 2026-12-13
 **The Frontpage** replaces Morning Pulse.
 - One front page = 1 lead + 2 to 9 supporting stories, drawn in **15 styles**, 4 tones (Dark, Light, Brand, Ink) and all 4 Studio sizes (Portrait, Story, Square, Landscape). Layouts adapt to the number of stories chosen.

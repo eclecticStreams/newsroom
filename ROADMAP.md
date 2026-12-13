@@ -11,3 +11,12 @@
 - 1.8.0 Plans and entitlements (Free/Starter/Pro), platform admin dashboard, audit logs
 - 1.9.0 Hardening: pagination, image optimisation, full QA pass, live Supabase and Vercel verification
 Deferred (not started): WordPress, Blogger, YouTube thumbnails, AdMarket, live broadcasting, custom domains, AI tools, billing automation.
+
+## Queued next (1.8.0 design polish — before any other feature)
+- Flyers redesigned to look intentional and clean: Independence, Welcome back to school, New Year, Christmas, congratulations, birthday — 3 styles each.
+- Press release, rejoinder and memo: standard structure, at least 3 styles each.
+- Frontpage default icon: use the Mediary logo icon until an outlet attaches its own logo.
+- News templates to 20; add 5 Frontpage styles modelled on traditional newspaper fronts (Punch, Tribune…) so Frontpage = 20 and news = 20.
+- Numbering (1,2,3): remove from some templates or add an on/off switch.
+- Show the 4-story Morning Pulse structure before extending the Frontpage further.
+- Frontpage PDF export.

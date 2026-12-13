@@ -67,7 +67,8 @@ function defineLayout(family, key, name, blurb, o, draw) {
   });
 }
 function studioTemplate(id) { return STUDIO.byId[id] || STUDIO.templates[0]; }
-function studioLayoutList(family) { return Object.values(STUDIO.layouts).filter(l => !family || l.family === family); }
+function studioLayoutList(family, keep) { return Object.values(STUDIO.layouts).filter(l => (!family || l.family === family) && (l.key === keep || typeof Ent === 'undefined' || Ent.layoutOk(l.key))); } // layouts the platform owner has not switched off for this outlet
+const studioTonesAllowed = keep => STUDIO_TONES.filter(t => t.id === keep || typeof Ent === 'undefined' || Ent.toneOk(t.id));
 
 /* ---------- geometry: one unit u = 1 at every export size (all four sizes are 1080 on their short side) ---------- */
 function studioGeo(d) {

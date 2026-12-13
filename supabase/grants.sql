@@ -28,3 +28,5 @@ grant select, insert, update, delete on public.saved_articles to authenticated;
 
 grant execute on function public.is_member(uuid), public.is_org_owner(uuid), public.can_edit(uuid), public.member_role(uuid),
   public.story_author(uuid, text), public.is_platform_admin(), public.shares_org(uuid), public.is_member_text(text) to anon, authenticated;
+grant execute on function public.org_active(uuid), public.user_ok() to anon, authenticated;
+grant select (status) on public.organizations to anon;

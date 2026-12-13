@@ -14,6 +14,7 @@ const Pulse = {
   sanitize(notify) { // drop selections whose story was deleted or switched off (records are never touched)
     const d = this.draft, ok = id => { const s = Stories.get(id); return s && s.includeInPulse; };
     if (!(d.styleId >= 0 && d.styleId < FRONTPAGE_STYLES.length)) d.styleId = 0; if (!STUDIO_SIZES[d.sizeId]) d.sizeId = 'portrait'; if (!STUDIO_TONES.some(t => t.id === d.tone)) d.tone = 'dark';
+    if (typeof Ent !== 'undefined' && Org.current) { const st = Ent.styles(), tn = Ent.tones(); if (st.length && !st.some(x => x.id === d.styleId)) d.styleId = st[0].id; if (tn.length && !tn.some(x => x.id === d.tone)) d.tone = tn[0].id; }
     const before = (d.lead ? 1 : 0) + d.supports.length;
     if (d.lead && !ok(d.lead)) d.lead = null;
     d.supports = [...new Set(d.supports)].filter(ok).filter(id => id !== d.lead).slice(0, FP_MAX_SUP);
@@ -80,14 +81,14 @@ function viewPulse(m) {
       el('div', { style: 'margin-top:8px' }, field('Headline for this front page', el('textarea', { rows: 2, placeholder: st.headline, oninput: e => { o.headline = e.target.value; Pulse.save(); sched(); } }, o.headline || ''), 'blank = story headline')), adj);
   }
   function toneBtns() {
-    const w = el('div', { class: 'tones' }), paint = c => w.replaceChildren(...STUDIO_TONES.map(t => el('button', { type: 'button', class: 'toneb' + (t.id === c ? ' on' : ''), title: t.blurb, onclick: () => { paint(t.id); D.tone = t.id; Pulse.save(); sched(); paintStyles(); } }, t.name))); paint(D.tone); return w;
+    const w = el('div', { class: 'tones' }), paint = c => w.replaceChildren(...studioTonesAllowed(D.tone).map(t => el('button', { type: 'button', class: 'toneb' + (t.id === c ? ' on' : ''), title: t.blurb, onclick: () => { paint(t.id); D.tone = t.id; Pulse.save(); sched(); paintStyles(); } }, t.name))); paint(D.tone); return w;
   }
   let stTimer;
   function paintStyles() { // 15 style cards, thumbnails drawn with sample content in the chosen size and tone
     const n = Math.max(3, Math.min(FRONTPAGE_MAX, (D.lead ? 1 : 0) + D.supports.length || 6)); const z = STUDIO_SIZES[D.sizeId];
-    const cards = FRONTPAGE_STYLES.map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach((x, i) => x.classList.toggle('on', i === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; return c; });
+    const cards = Ent.styles().map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
     styleHost.replaceChildren(el('div', { class: 'stg', style: 'grid-template-columns:repeat(auto-fill,minmax(130px,1fr))' }, cards));
-    clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.querySelector('b').textContent.split(' ')[0], D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
+    clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.dataset.sid, D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
   }
   function paintComposer() {
     Pulse.sanitize(false);

@@ -2,16 +2,19 @@
 const http = require('http'), url = require('url');
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 function make(port, opts = {}) {
-  const S = { users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], graphics: [], settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
+  const S = { users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], graphics: [], audit: [], notes: {}, settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
   const jwt = (u, exp) => `${b64({ alg: 'HS256' })}.${b64({ sub: u.id, email: u.email, exp })}.sig`;
   const session = u => { const exp = Math.floor(Date.now() / 1000) + 3600; return { access_token: jwt(u, exp), refresh_token: 'r_' + u.id, expires_in: 3600, expires_at: exp, user: { id: u.id, email: u.email, user_metadata: { display_name: u.name } } }; };
   const userFrom = req => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return null; try { const p = JSON.parse(Buffer.from(m[1].split('.')[1], 'base64url')); return S.users.find(u => u.id === p.sub) || null; } catch (e) { return null; } };
-  const mem = (u, org) => !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id);
-  const own = (u, org) => !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id && m.role === 'owner');
+  const orgOk = (u, org) => { const o = S.organizations.find(x => x.id === org), pr = u && S.profiles.find(x => x.id === u.id); return !!o && (o.status || 'active') === 'active' && !(pr && pr.suspended); };
+  const isAdm = u => !!u && !!(S.profiles.find(x => x.id === u.id) || {}).is_platform_admin;
+  const audit = (u, action, tt, tid, tn, detail) => S.audit.push({ id: S.audit.length + 1, at: new Date().toISOString(), actor: u.id, actor_email: u.email, action, target_type: tt, target_id: tid, target_name: tn, detail: detail || {} });
+  const mem = (u, org) => orgOk(u, org) && !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id);
+  const own = (u, org) => orgOk(u, org) && !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id && m.role === 'owner');
   const adm = own;
-  const canEdit = (u, org) => !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id && ['owner', 'editor'].includes(m.role));
+  const canEdit = (u, org) => orgOk(u, org) && !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id && ['owner', 'editor'].includes(m.role));
   const storyOpen = (u, row) => canEdit(u, row.org_id) || (mem(u, row.org_id) && row.author_id === u.id && ['draft', 'pending'].includes(row.status)); // write rule (old + new row)
-  const storyRead = (u, row) => row.status === 'published' || canEdit(u, row.org_id) || (mem(u, row.org_id) && row.author_id === u.id);
+  const storyRead = (u, row) => (row.status === 'published' && (!orgOf(row.org_id) || (orgOf(row.org_id).status || 'active') === 'active')) || canEdit(u, row.org_id) || (mem(u, row.org_id) && row.author_id === u.id);
   const privOpen = (u, row) => canEdit(u, row.org_id) || (mem(u, row.org_id) && (S.stories.find(x => x.org_id === row.org_id && x.id === row.story_id) || {}).author_id === u.id);
   const cell = (x, k) => x[k] == null ? null : x[k];
   const one = (x, k, v) => { // one PostgREST condition
@@ -29,7 +32,7 @@ function make(port, opts = {}) {
   // what the database lets the anonymous role read (mirrors the column grants in schema.sql)
   const ANON = {
     stories: 'org_id,id,headline,category,summary,body,photo_url,pub_date,source,url,byline,author_name,tags,seo_title,seo_description,frontpage_eligible,published_ms,status,link_mode,slug,created_ms,updated_ms'.split(','),
-    organizations: 'id,name,slug,created_at'.split(','), settings: 'org_id,key,value,updated_ms'.split(',')
+    organizations: 'id,name,slug,created_at,status'.split(','), settings: 'org_id,key,value,updated_ms'.split(',')
   };
   const sortRows = (r, order) => { if (!order) return r; const keys = order.split(',').map(o => { const [c, ...f] = o.split('.'); return [c, f.includes('desc') ? -1 : 1]; });
     return r.slice().sort((a, b) => { for (const [c, d] of keys) { const x = a[c], y = b[c]; if (x == y) continue; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : 1) * d; } return 0; }); };
@@ -41,7 +44,7 @@ function make(port, opts = {}) {
     const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', () => {
       const raw = Buffer.concat(chunks); let body = null; if (/json/.test(req.headers['content-type'] || '') && raw.length) body = JSON.parse(raw.toString());
       S.log.push(req.method + ' ' + u.pathname);
-      if (u.pathname === '/__state') return send(200, { users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, story_private: S.story_private, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
+      if (u.pathname === '/__state') return send(200, { audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, story_private: S.story_private, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
       let pm = /^\/storage\/v1\/object\/public\/(.+)$/.exec(u.pathname); if (pm) { const o = S.objects[pm[1]]; return o ? send(200, o.buf, o.type) : send(404, { message: 'not found' }); }
       if (!req.headers.apikey) return send(401, { message: 'No API key' });
       const path = u.pathname, me = userFrom(req);
@@ -66,6 +69,24 @@ function make(port, opts = {}) {
       m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(path);
       if (m) {
         if (!me) return send(401, { message: 'JWT required' }); const fn = m[1], bad = msg => send(400, { message: msg });
+        if (fn === 'touch_seen') { const pr = S.profiles.find(x => x.id === me.id); if (pr) pr.last_seen_at = new Date().toISOString(); return send(200, null); }
+        if (fn.startsWith('platform_')) {
+          if (!isAdm(me)) return bad('Platform owner access only');
+          const cnt = (a, f) => a.filter(f).length, outletRow = o => ({ id: o.id, name: o.name, slug: o.slug, status: o.status || 'active', suspended_reason: o.suspended_reason || null, created_at: o.created_at, limits: o.limits || {}, features: o.features || {}, note: S.notes[o.id] || '',
+            owner_email: ((S.profiles.find(p => p.id === (S.memberships.find(m => m.org_id === o.id && m.role === 'owner') || {}).user_id)) || {}).email || null, members: cnt(S.memberships, m => m.org_id === o.id),
+            stories: cnt(S.stories, x => x.org_id === o.id), published: cnt(S.stories, x => x.org_id === o.id && x.status === 'published'), graphics: cnt(S.graphics, x => x.org_id === o.id), last_activity_ms: Math.max(0, ...S.stories.filter(x => x.org_id === o.id).map(x => x.updated_ms || 0)) || null });
+          if (fn === 'platform_overview') { const kinds = {}; S.graphics.forEach(g => kinds[g.kind] = (kinds[g.kind] || 0) + 1); const day = new Date().toISOString().slice(0, 10);
+            return send(200, { outlets: S.organizations.length, suspended_outlets: cnt(S.organizations, o => o.status === 'suspended'), users: S.profiles.length, suspended_users: cnt(S.profiles, p => p.suspended), active_users_7d: cnt(S.profiles, p => p.last_seen_at), stories: S.stories.length, published: cnt(S.stories, x => x.status === 'published'), graphics: S.graphics.length, new_outlets_30d: S.organizations.length, new_users_30d: S.profiles.length, graphics_by_kind: kinds, signups: [{ day, users: S.profiles.length }] }); }
+          if (fn === 'platform_outlets') return send(200, S.organizations.map(outletRow).reverse());
+          if (fn === 'platform_outlet_members') return send(200, S.memberships.filter(m => m.org_id === body.org).map(m => { const p = S.profiles.find(x => x.id === m.user_id) || {}; return { user_id: m.user_id, email: p.email, name: p.display_name, role: m.role, suspended: !!p.suspended, last_seen_at: p.last_seen_at || null, joined: m.created_at }; }));
+          if (fn === 'platform_users') return send(200, S.profiles.map(p => ({ id: p.id, email: p.email, name: p.display_name, created_at: p.created_at, last_seen_at: p.last_seen_at || null, suspended: !!p.suspended, is_platform_admin: !!p.is_platform_admin, outlets: S.memberships.filter(m => m.user_id === p.id).map(m => ({ org_id: m.org_id, name: (orgOf(m.org_id) || {}).name, role: m.role })) })));
+          if (fn === 'platform_set_outlet') { const o = orgOf(body.org); if (!o) return bad('Outlet not found'); if (o.status !== body.new_status) audit(me, body.new_status === 'suspended' ? 'outlet.suspend' : 'outlet.restore', 'outlet', o.id, o.name, { reason: body.reason });
+            if (JSON.stringify(o.limits || {}) !== JSON.stringify(body.new_limits || {})) audit(me, 'outlet.limits', 'outlet', o.id, o.name, { to: body.new_limits }); if (JSON.stringify(o.features || {}) !== JSON.stringify(body.new_features || {})) audit(me, 'outlet.features', 'outlet', o.id, o.name, { to: body.new_features });
+            o.status = body.new_status; o.suspended_reason = body.new_status === 'suspended' ? body.reason || null : null; o.limits = body.new_limits || {}; o.features = body.new_features || {}; S.notes[o.id] = body.new_note || ''; return send(200, null); }
+          if (fn === 'platform_set_user') { const p = S.profiles.find(x => x.id === body.target); if (!p) return bad('Person not found'); if (p.id === me.id) return bad('You cannot suspend your own account'); if (p.is_platform_admin) return bad('Remove platform-owner access first, then suspend'); p.suspended = !!body.new_suspended; audit(me, p.suspended ? 'user.suspend' : 'user.restore', 'user', p.id, p.email); return send(200, null); }
+          if (fn === 'platform_set_admin') { const p = S.profiles.find(x => x.id === body.target); if (!p) return bad('Person not found'); if (!body.make_admin && p.id === me.id) return bad('You cannot remove your own owner access'); p.is_platform_admin = !!body.make_admin; audit(me, body.make_admin ? 'owner.grant' : 'owner.revoke', 'user', p.id, p.email); return send(200, null); }
+          if (fn === 'platform_audit_log') return send(200, S.audit.slice().reverse());
+        }
         if (fn === 'create_organization') {
           const slug = String(body.org_slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-'); if (S.organizations.some(o => o.slug === slug)) return bad('That outlet address is already taken');
           const o = { id: 'o' + (S.organizations.length + 1) + '-' + Math.random().toString(16).slice(2, 8), name: body.org_name, slug, created_by: me.id, created_at: new Date().toISOString() };

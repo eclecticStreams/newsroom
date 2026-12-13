@@ -101,12 +101,13 @@ async function showOutlets(note) {
     if (n.length < 2) throw new Error('Give your outlet a name.'); if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(sl)) throw new Error('The outlet address needs 2–41 letters, numbers or dashes.');
     const o = await Org.create(n, sl); await openOutlet(o, copyBox && copyBox.checked ? legacy : null);
   });
-  const rows = Org.list.map(o => el('button', { class: 'outlet-row', onclick: () => openOutlet(o) }, el('b', {}, o.name), el('span', { class: 'muted small', style: 'text-transform:capitalize' }, o.role + ' · /' + o.slug)));
+  const rows = Org.list.map(o => el('button', { class: 'outlet-row', onclick: () => openOutlet(o) }, el('b', {}, o.name), el('span', { class: 'muted small', style: 'text-transform:capitalize' }, o.role + ' · /' + o.slug + (o.status === 'suspended' ? ' · suspended' : ''))));
   const inv = Org.invites.map(i => el('div', { class: 'outlet-row inv' }, el('div', {}, el('b', {}, i.name), el('div', { class: 'muted small' }, 'Invited as ' + i.role)),
     el('button', { class: 'btn sm pri', onclick: e => busy(e.target, async () => { const o = await Org.accept(i.id); await openOutlet(o); }) }, 'Join')));
   gateShell(el('h2', {}, Org.list.length ? 'Choose your outlet' : 'Set up your media outlet'),
     el('p', { class: 'muted small', style: 'margin-top:-4px' }, Auth.session.user.email), msg,
     Org.invites.length ? el('div', { style: 'margin-bottom:16px' }, el('h3', {}, 'Invitations'), ...inv) : null,
+    Perm.isPlatformAdmin() ? el('div', { style: 'margin-bottom:16px' }, el('button', { class: 'btn pri', style: 'width:100%', onclick: () => openConsole() }, 'Open Owner Console')) : null,
     Org.list.length ? el('div', { style: 'margin-bottom:16px' }, el('h3', {}, 'Your outlets'), ...rows) : null,
     el('div', { class: 'card', style: 'padding:14px' }, el('h3', { style: 'margin-top:0' }, 'Create a new outlet'), el('p', { class: 'muted small' }, 'Each outlet has its own newsroom, team, brand and graphics, kept separate from every other outlet.'),
       field('Outlet name', nameIn), field('Outlet address', slugIn, 'letters, numbers, dashes'),
@@ -114,8 +115,25 @@ async function showOutlets(note) {
     el('p', { style: 'text-align:center;margin-top:12px' }, el('a', { href: '#', class: 'small', onclick: async e => { e.preventDefault(); await Auth.signOut(); location.reload(); } }, 'Sign out')));
 }
 
+function showBlocked(kind, org) { // a suspended person or outlet sees why, and what they can do next
+  const mine = Auth.session && Auth.session.profile || {};
+  gateShell(el('h2', {}, kind === 'account' ? 'Your account is suspended' : (org.name + ' is suspended')),
+    el('p', { class: 'muted' }, kind === 'account' ? 'The platform owner has paused your access to Mediary. Your work has not been deleted.' : 'The platform owner has paused this outlet. Its stories and graphics have not been deleted, and its public pages are hidden until access is restored.'),
+    kind === 'outlet' && org.reason ? el('div', { class: 'warnbox', style: 'margin:0 0 14px' }, el('b', {}, 'Reason: '), org.reason) : null,
+    el('p', { class: 'small muted' }, 'Please contact the platform owner to have access restored.'),
+    el('div', { class: 'row', style: 'gap:8px;margin-top:12px' },
+      kind === 'outlet' && Org.list.length > 1 ? el('button', { class: 'btn', onclick: () => showOutlets() }, 'Choose another outlet') : null,
+      Perm.isPlatformAdmin() ? el('button', { class: 'btn', onclick: () => openConsole() }, 'Open Owner Console') : null,
+      el('button', { class: 'btn ghost', onclick: async () => { await Auth.signOut(); location.reload(); } }, 'Sign out')));
+}
+async function openConsole() {
+  const g = $('#gate'); if (g) g.remove(); Org.current = Org.platformOutlet; Sync.reset(); await DB.open(Org.dbName());
+  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
+  document.title = 'Owner Console · Mediary'; history.replaceState(null, '', location.pathname + location.search + '#console'); startApp();
+}
 async function finishAuth() {
   await Auth.loadProfile(); await Org.load();
+  if (Auth.session.profile && Auth.session.profile.suspended) { showBlocked('account'); return; }
   const o = Org.pick();
   if (o) await openOutlet(o); else await showOutlets();
 }
@@ -123,7 +141,8 @@ async function finishAuth() {
 /* ---------- start-up ---------- */
 let appStarted = false;
 async function openOutlet(org, legacyToCopy, keepHash) {
-  Org.current = org; if (Auth.session) Org.remember(org.id);
+  if (org.status === 'suspended' && !org.platform) { showBlocked('outlet', org); return; }
+  Org.current = org; if (Auth.session && !org.platform) Org.remember(org.id);
   Sync.reset(); await DB.open(Org.dbName());
   Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
   try { if (legacyToCopy) await copyLegacyInto(legacyToCopy); await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
@@ -132,6 +151,7 @@ async function openOutlet(org, legacyToCopy, keepHash) {
   document.title = org.name + ' · Mediary';
   if (!keepHash) history.replaceState(null, '', location.pathname + location.search);
   startApp();
+  if (Cloud.enabled() && Auth.session) Rest.rpc('touch_seen', {}).catch(() => { });
 }
 async function startApp() {
   renderShell();
@@ -158,6 +178,7 @@ async function boot() {
     if (Auth.session) { try { await Auth.loadProfile(); await Org.load(); } catch (e) { window.__bootErr = 'load: ' + e.message + ' ' + e.status; console.error(e); } }
   }
   if (!Auth.session) { showGate('signin'); return; }
+  if (Auth.session.profile && Auth.session.profile.suspended) { showBlocked('account'); return; }
   const o = Org.pick(); if (o) await openOutlet(o, null, true); else await showOutlets();
 }
 

@@ -2,7 +2,7 @@
 
 const Studio = { sizeId: 'portrait', family: '', layout: '', tone: '', story: null };
 function studioLayoutOptions(cur, family) {
-  return STUDIO_FAMILIES.filter(f => !family || f.id === family).map(f => el('optgroup', { label: f.name }, studioLayoutList(f.id).map(l => el('option', { value: l.key, selected: l.key === cur }, l.name))));
+  return STUDIO_FAMILIES.filter(f => !family || f.id === family).map(f => el('optgroup', { label: f.name }, studioLayoutList(f.id, cur).map(l => el('option', { value: l.key, selected: l.key === cur }, l.name))));
 }
 const studioDefaultLabel = key => (STUDIO.layouts[key] && STUDIO.layouts[key].defaults.label) || (Brand.current.labelIndividual || 'NEWS');
 const studioSizeLabel = id => { const z = STUDIO_SIZES[id] || STUDIO_SIZES.portrait; return z.name + ' ' + z.ratio; };
@@ -23,9 +23,9 @@ function viewStudio(m, args) {
   const story = Studio.story ? Stories.get(Studio.story) : null;
   m.append(pageHead('Graphic Studio', 'Pick a template, then adapt it to any size. Every template uses your Brand Kit.', [el('a', { class: 'btn', href: '#brand' }, 'Brand Kit')]));
   const ctl = el('div', { class: 'card studio-bar' });
-  const fam = el('select', { onchange: e => { Studio.family = e.target.value; Studio.layout = ''; route(); } }, el('option', { value: '' }, 'All families'), STUDIO_FAMILIES.map(f => el('option', { value: f.id, selected: Studio.family === f.id }, f.name)));
+  const fam = el('select', { onchange: e => { Studio.family = e.target.value; Studio.layout = ''; route(); } }, el('option', { value: '' }, 'All families'), STUDIO_FAMILIES.filter(f => Ent.familyOk(f.id)).map(f => el('option', { value: f.id, selected: Studio.family === f.id }, f.name)));
   const lay = el('select', { onchange: e => { Studio.layout = e.target.value; paint(); } }, el('option', { value: '' }, 'All layouts (' + studioLayoutList(Studio.family).length + ')'), studioLayoutOptions(Studio.layout, Studio.family));
-  const ton = el('select', { onchange: e => { Studio.tone = e.target.value; paint(); } }, el('option', { value: '' }, 'All tones'), STUDIO_TONES.map(t => el('option', { value: t.id, selected: Studio.tone === t.id }, t.name)));
+  const ton = el('select', { onchange: e => { Studio.tone = e.target.value; paint(); } }, el('option', { value: '' }, 'All tones'), studioTonesAllowed().map(t => el('option', { value: t.id, selected: Studio.tone === t.id }, t.name)));
   const sto = el('select', { onchange: e => { Studio.story = e.target.value || null; route(); } }, el('option', { value: '' }, 'Sample text'), Stories.list.slice(0, 80).map(s => el('option', { value: s.id, selected: Studio.story === s.id }, (s.headline || '(untitled)').slice(0, 60))));
   ctl.append(el('div', { class: 'row', style: 'gap:14px;flex-wrap:wrap;align-items:end' }, el('div', {}, el('div', { class: 'muted small', style: 'margin-bottom:5px' }, 'Size'), studioSegSizes(Studio.sizeId, v => { Studio.sizeId = v; paint(); })),
     el('div', {}, el('div', { class: 'muted small', style: 'margin-bottom:5px' }, 'Family'), fam), el('div', {}, el('div', { class: 'muted small', style: 'margin-bottom:5px' }, 'Layout'), lay), el('div', {}, el('div', { class: 'muted small', style: 'margin-bottom:5px' }, 'Tone'), ton), el('div', {}, el('div', { class: 'muted small', style: 'margin-bottom:5px' }, 'Preview with story'), sto)));
@@ -36,7 +36,7 @@ function viewStudio(m, args) {
   const content = () => story ? { headline: story.headline, summary: story.summary, byline: story.byline || '', label: B().labelIndividual || (story.category || 'News').toUpperCase(), photo: story.photo ? { src: story.photo, zoom: 1, x: 0, y: 0 } : undefined } : {};
   function paint() {
     const my = ++seq; if (io) io.disconnect();
-    const L = STUDIO.templates.filter(t => (!Studio.family || t.family === Studio.family) && (!Studio.layout || t.layout === Studio.layout) && (!Studio.tone || t.tone === Studio.tone));
+    const L = STUDIO.templates.filter(t => Ent.templateOk(t.id) && (!Studio.family || t.family === Studio.family) && (!Studio.layout || t.layout === Studio.layout) && (!Studio.tone || t.tone === Studio.tone));
     count.textContent = L.length + ' template' + (L.length === 1 ? '' : 's') + ' · ' + studioSizeLabel(Studio.sizeId) + ' (' + STUDIO_SIZES[Studio.sizeId].w + '×' + STUDIO_SIZES[Studio.sizeId].h + ')';
     const z = STUDIO_SIZES[Studio.sizeId]; let busy = Promise.resolve();
     io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const cv = en.target, t = studioTemplate(cv.dataset.t);
@@ -54,6 +54,7 @@ function studioEditor(m, o) {
     gr = Graphics.get(o.graphicId); if (!gr || gr.kind !== 'studio') { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Graphic not found'), el('a', { class: 'btn', href: '#library' }, 'Back to library'))); return; }
     cfg = clone(gr.cfg); snapshot = gr.brand; useSnap = true; st = gr.storyId ? Stories.get(gr.storyId) : null;
   } else {
+    if (!Ent.templateOk(o.templateId)) { toast('That template is not available for this outlet.', 'w'); App.go('studio'); return; }
     const t = studioTemplate(o.templateId); st = Studio.story ? Stories.get(Studio.story) : null; const B = Brand.current;
     cfg = { templateId: t.id, sizeId: Studio.sizeId, headline: st ? st.headline : '', summary: st ? st.summary : '', quote: '', person: '', role: '', dates: '', teamA: '', teamB: '', scoreA: '', scoreB: '', status: (STUDIO.layouts[t.layout].sample || {}).status || '', venue: '', figure: '', figureLabel: '', change: '', when: '', cta: (STUDIO.layouts[t.layout].sample || {}).cta || '', contact: '', rows: (STUDIO.layouts[t.layout].sample || {}).rows || '', label: studioDefaultLabel(t.layout) === 'NEWS' || !STUDIO.layouts[t.layout].defaults.label ? (st ? (B.labelIndividual || (st.category || 'News').toUpperCase()) : (B.labelIndividual || 'NEWS')) : STUDIO.layouts[t.layout].defaults.label, dateISO: st && st.pubDate || todayISO(),
       byline: st ? st.byline || '' : '', showByline: !!(st && st.byline), url: st ? storyLink(st) : '', qr: true, showHandle: true, photo: { src: st ? st.photo || null : null, zoom: 1, x: 0, y: 0 } };
@@ -78,7 +79,7 @@ function studioEditor(m, o) {
   const tpl = studioTemplate(cfg.templateId);
   const layoutSel = el('select', { onchange: e => { const old = studioTemplate(cfg.templateId).layout, nl = e.target.value; if (!cfg.label || cfg.label === studioDefaultLabel(old)) cfg.label = studioDefaultLabel(nl); if (!(cfg.rows || '').trim()) cfg.rows = (STUDIO.layouts[nl].sample || {}).rows || ''; cfg.templateId = nl + '-' + studioTemplate(cfg.templateId).tone; paintTone(); paintFields(); touch(); } }, studioLayoutOptions(tpl.layout));
   const toneBox = el('div', { class: 'tones' });
-  function paintTone() { const cur = studioTemplate(cfg.templateId).tone; toneBox.replaceChildren(...STUDIO_TONES.map(t => el('button', { type: 'button', class: 'toneb' + (t.id === cur ? ' on' : ''), title: t.blurb, onclick: () => { cfg.templateId = studioTemplate(cfg.templateId).layout + '-' + t.id; paintTone(); touch(); } }, el('i', { style: 'background:' + studioPalette({ c: Brand.current.colors }, t.id).bg }), t.name))); }
+  function paintTone() { const cur = studioTemplate(cfg.templateId).tone; toneBox.replaceChildren(...studioTonesAllowed(cur).map(t => el('button', { type: 'button', class: 'toneb' + (t.id === cur ? ' on' : ''), title: t.blurb, onclick: () => { cfg.templateId = studioTemplate(cfg.templateId).layout + '-' + t.id; paintTone(); touch(); } }, el('i', { style: 'background:' + studioPalette({ c: Brand.current.colors }, t.id).bg }), t.name))); }
   paintTone();
   const tplCard = el('div', { class: 'card' }, el('h3', {}, 'Template'), field('Layout', layoutSel, studioLayoutList().length + ' layouts'), el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBox),
     el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(cfg.sizeId, v => { cfg.sizeId = v; touch(); })));
