@@ -19,7 +19,8 @@ const STUDIO_TONES = [
 const STUDIO_FAMILIES = [
   { id: 'news', name: 'News core', blurb: 'Breaking, top stories, photo stories and text-only news cards.' },
   { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' },
-  { id: 'sbp', name: 'Sports, business & politics', blurb: 'Scores and fixtures, market figures and rates, election results, polls and decisions.' }
+  { id: 'sbp', name: 'Sports, business & politics', blurb: 'Scores and fixtures, market figures and rates, election results, polls and decisions.' },
+  { id: 'promo', name: 'Announcements & promo', blurb: 'Public notices, events, hiring, adverts, coupons and greetings.' }
 ];
 const STUDIO = { templates: [], byId: {}, layouts: {} };
 
@@ -41,7 +42,10 @@ const STUDIO_FIELDS = {
   figure: { label: 'Big figure', type: 'text', hint: 'e.g. ₦1,450 or 33.2%' },
   figureLabel: { label: 'Figure label', type: 'text', hint: 'e.g. Dollar rate' },
   change: { label: 'Change', type: 'text', hint: 'e.g. +2.4% or -0.8%' },
-  rows: { label: 'Rows', type: 'textarea', rows: 6, hint: 'one per line, separated by |  (see example)' }
+  rows: { label: 'Rows', type: 'textarea', rows: 6, hint: 'one per line, separated by |  (see example)' },
+  when: { label: 'Date & time', type: 'text', hint: 'e.g. Sat 20 Dec · 10:00 AM' },
+  cta: { label: 'Button / call to action', type: 'text', hint: 'e.g. Register now' },
+  contact: { label: 'Contact line', type: 'text', hint: 'phone, email or website' }
 };
 function studioRows(cfg, max) { return String(cfg.rows || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(r => r[0]).slice(0, max || 8); }
 const STUDIO_UP = '#19b86b', STUDIO_DOWN = '#e5484d';
@@ -50,7 +54,7 @@ const STUDIO_SAMPLE = {
   headline: 'City unveils new transport plan to cut commute times', summary: 'Officials say the plan will add two bus corridors and a new ferry route by next year.',
   label: 'BREAKING NEWS', byline: 'Ada Okafor', url: 'https://example.com/story',
   quote: 'We will not stop until every community has clean water and reliable power.', person: 'Dr. Amina Bello', role: 'Commissioner for Infrastructure', dates: '1952 – 2026',
-  teamA: 'Lagos Lions', teamB: 'Abuja United', scoreA: '2', scoreB: '1', status: 'FULL TIME', venue: 'Teslim Balogun Stadium', figure: '₦1,450', figureLabel: 'Dollar rate (official)', change: '+2.4%',
+  teamA: 'Lagos Lions', teamB: 'Abuja United', scoreA: '2', scoreB: '1', status: 'FULL TIME', venue: 'Teslim Balogun Stadium', figure: '₦1,450', figureLabel: 'Dollar rate (official)', change: '+2.4%', when: 'Sat 20 Dec · 10:00 AM', cta: 'Register now', contact: 'info@example.com · 0800 000 0000',
   rows: 'Lagos Lions | 28 | 61\nAbuja United | 28 | 58\nKano Pillars | 28 | 52\nRivers FC | 28 | 49\nEnugu Rangers | 28 | 45'
 };
 
@@ -228,7 +232,7 @@ function sPersonH(d, g, w, o) {
 function sLine(d, g, P, text, x, y, w, o) {
   o = o || {}; const t = String(text == null ? '' : text).trim(); if (!t) return { w: 0, h: 0 }; const ctx = d.ctx, u = g.u, start = Math.min((o.start || 48) * u, o.boxH ? o.boxH / 1.12 : 1e9);
   ctx.save(); ctx.fillStyle = o.color || P.ink; ctx.textBaseline = 'top'; ctx.textAlign = o.align || 'left';
-  const out = fitOne(d, o.upper ? t.toUpperCase() : t, w, o.kind || 'head', o.weight || 800, start, (o.min || 18) * u, o.italic); const tw = ctx.measureText(out).width;
+  const realFont = d.font; if (o.kind === 'serif') d.font = (k, sz, wt, it) => d.serif(sz, wt, it); let out; try { out = fitOne(d, o.upper ? t.toUpperCase() : t, w, o.kind || 'head', o.weight || 800, start, (o.min || 18) * u, o.italic); } finally { d.font = realFont; } const tw = ctx.measureText(out).width;
   const sz = parseFloat(/(\d+(\.\d+)?)px/.exec(ctx.font)[1]); if (o.boxH) y += (o.boxH - sz * 1.12) / 2; ctx.fillText(out, o.align === 'center' ? x + w / 2 : o.align === 'right' ? x + w : x, y); ctx.restore(); return { w: tw, h: sz * 1.12 };
 }
 function sInitials(name) { return String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(); }

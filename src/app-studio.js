@@ -55,7 +55,7 @@ function studioEditor(m, o) {
     cfg = clone(gr.cfg); snapshot = gr.brand; useSnap = true; st = gr.storyId ? Stories.get(gr.storyId) : null;
   } else {
     const t = studioTemplate(o.templateId); st = Studio.story ? Stories.get(Studio.story) : null; const B = Brand.current;
-    cfg = { templateId: t.id, sizeId: Studio.sizeId, headline: st ? st.headline : '', summary: st ? st.summary : '', quote: '', person: '', role: '', dates: '', teamA: '', teamB: '', scoreA: '', scoreB: '', status: (STUDIO.layouts[t.layout].sample || {}).status || '', venue: '', figure: '', figureLabel: '', change: '', rows: (STUDIO.layouts[t.layout].sample || {}).rows || '', label: studioDefaultLabel(t.layout) === 'NEWS' || !STUDIO.layouts[t.layout].defaults.label ? (st ? (B.labelIndividual || (st.category || 'News').toUpperCase()) : (B.labelIndividual || 'NEWS')) : STUDIO.layouts[t.layout].defaults.label, dateISO: st && st.pubDate || todayISO(),
+    cfg = { templateId: t.id, sizeId: Studio.sizeId, headline: st ? st.headline : '', summary: st ? st.summary : '', quote: '', person: '', role: '', dates: '', teamA: '', teamB: '', scoreA: '', scoreB: '', status: (STUDIO.layouts[t.layout].sample || {}).status || '', venue: '', figure: '', figureLabel: '', change: '', when: '', cta: (STUDIO.layouts[t.layout].sample || {}).cta || '', contact: '', rows: (STUDIO.layouts[t.layout].sample || {}).rows || '', label: studioDefaultLabel(t.layout) === 'NEWS' || !STUDIO.layouts[t.layout].defaults.label ? (st ? (B.labelIndividual || (st.category || 'News').toUpperCase()) : (B.labelIndividual || 'NEWS')) : STUDIO.layouts[t.layout].defaults.label, dateISO: st && st.pubDate || todayISO(),
       byline: st ? st.byline || '' : '', showByline: !!(st && st.byline), url: st ? storyLink(st) : '', qr: true, showHandle: true, photo: { src: st ? st.photo || null : null, zoom: 1, x: 0, y: 0 } };
   }
   let dirty = !gr, savedOnce = false, busy = false, token = 0;
@@ -88,7 +88,7 @@ function studioEditor(m, o) {
     el('option', { value: '' }, 'Choose a story…'), Stories.list.slice(0, 80).map(s => el('option', { value: s.id }, (s.headline || '(untitled)').slice(0, 60))))));
     const fieldsHost = el('div');
   function paintFields() {
-    const use = studioTemplate(cfg.templateId).uses, order = ['headline', 'person', 'role', 'quote', 'teamA', 'scoreA', 'teamB', 'scoreB', 'status', 'venue', 'figure', 'figureLabel', 'change', 'rows', 'summary', 'dates', 'label', 'dateISO', 'byline'];
+    const use = studioTemplate(cfg.templateId).uses, order = ['headline', 'person', 'role', 'quote', 'teamA', 'scoreA', 'teamB', 'scoreB', 'status', 'venue', 'figure', 'figureLabel', 'change', 'when', 'rows', 'summary', 'dates', 'cta', 'contact', 'label', 'dateISO', 'byline'];
     fieldsHost.replaceChildren(...order.filter(k => use.includes(k)).map(k => { const f = STUDIO_FIELDS[k];
       const inp = f.type === 'textarea' ? el('textarea', { rows: f.rows, 'data-f': k, oninput: e => { cfg[k] = e.target.value; touch(); } }, cfg[k] || '') : el('input', { type: f.type, 'data-f': k, value: cfg[k] || '', oninput: e => { cfg[k] = e.target.value; if (k === 'byline' && cfg.byline) cfg.showByline = true; touch(); } });
       return field(f.label + (k === 'headline' && use.includes('person') && !use.includes('quote') ? '' : ''), inp, f.hint); }));

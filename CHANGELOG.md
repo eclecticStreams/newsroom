@@ -1,4 +1,9 @@
 # Changelog
+## 1.5.3 — 2026-12-13
+Graphic Studio: Announcements & promo family (80 templates). Studio now has **228 templates** (57 layouts x 4 tones) in four families, each at four sizes.
+- 20 layouts x 4 tones. Notices: Formal Notice, Bold Announcement, Notice Banner, Advisory Card, Press Statement. Events: Event Poster, Date Block, Event Ticket, Event Overlay, Invitation. Hiring: Hiring Bold, Job Card, Vacancy List. Promo: Big Offer, Product Spotlight, Advert Split, Coupon. Greetings: Festive Greeting, Photo Greeting, Congratulations.
+- New fields: Date & time, Button / call to action, Contact line. Call-to-action buttons and contact lines are drawn consistently across layouts.
+- No database change (no migration needed).
 ## 1.5.2 — 2026-12-12
 Graphic Studio: Sports, business & politics family (64 templates; Studio now has 148).
 - 16 layouts x 4 tones. Sports: Score Hero, Score Split, Match Preview, Result Photo, Star Player, League Table. Business: Market Figure, Rates Board, Business Headline, Stat Card, Bar Chart. Politics and general: Election Result, Face-off, Decision Stamp, Live Timeline, Key Numbers.
