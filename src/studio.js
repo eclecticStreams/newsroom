@@ -18,7 +18,8 @@ const STUDIO_TONES = [
 ];
 const STUDIO_FAMILIES = [
   { id: 'news', name: 'News core', blurb: 'Breaking, top stories, photo stories and text-only news cards.' },
-  { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' }
+  { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' },
+  { id: 'sbp', name: 'Sports, business & politics', blurb: 'Scores and fixtures, market figures and rates, election results, polls and decisions.' }
 ];
 const STUDIO = { templates: [], byId: {}, layouts: {} };
 
@@ -32,12 +33,25 @@ const STUDIO_FIELDS = {
   quote: { label: 'Quote', type: 'textarea', rows: 4, hint: 'without quote marks' },
   person: { label: 'Name', type: 'text', hint: 'who is speaking / featured' },
   role: { label: 'Role / title', type: 'text', hint: 'optional' },
-  dates: { label: 'Dates', type: 'text', hint: 'e.g. 1950 – 2026' }
+  dates: { label: 'Dates', type: 'text', hint: 'e.g. 1950 – 2026' },
+  teamA: { label: 'Team / side A', type: 'text' }, teamB: { label: 'Team / side B', type: 'text' },
+  scoreA: { label: 'Score / % A', type: 'text' }, scoreB: { label: 'Score / % B', type: 'text' },
+  status: { label: 'Status / stamp', type: 'text', hint: 'e.g. FULL TIME, PASSED, SAT 4PM' },
+  venue: { label: 'Venue / place', type: 'text', hint: 'optional' },
+  figure: { label: 'Big figure', type: 'text', hint: 'e.g. ₦1,450 or 33.2%' },
+  figureLabel: { label: 'Figure label', type: 'text', hint: 'e.g. Dollar rate' },
+  change: { label: 'Change', type: 'text', hint: 'e.g. +2.4% or -0.8%' },
+  rows: { label: 'Rows', type: 'textarea', rows: 6, hint: 'one per line, separated by |  (see example)' }
 };
+function studioRows(cfg, max) { return String(cfg.rows || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(r => r[0]).slice(0, max || 8); }
+const STUDIO_UP = '#19b86b', STUDIO_DOWN = '#e5484d';
+function studioChangeColor(ch) { const t = String(ch || '').trim(); return t.startsWith('-') || t.startsWith('\u2212') || t.startsWith('\u25BC') ? STUDIO_DOWN : t ? STUDIO_UP : null; }
 const STUDIO_SAMPLE = {
   headline: 'City unveils new transport plan to cut commute times', summary: 'Officials say the plan will add two bus corridors and a new ferry route by next year.',
   label: 'BREAKING NEWS', byline: 'Ada Okafor', url: 'https://example.com/story',
-  quote: 'We will not stop until every community has clean water and reliable power.', person: 'Dr. Amina Bello', role: 'Commissioner for Infrastructure', dates: '1952 – 2026'
+  quote: 'We will not stop until every community has clean water and reliable power.', person: 'Dr. Amina Bello', role: 'Commissioner for Infrastructure', dates: '1952 – 2026',
+  teamA: 'Lagos Lions', teamB: 'Abuja United', scoreA: '2', scoreB: '1', status: 'FULL TIME', venue: 'Teslim Balogun Stadium', figure: '₦1,450', figureLabel: 'Dollar rate (official)', change: '+2.4%',
+  rows: 'Lagos Lions | 28 | 61\nAbuja United | 28 | 58\nKano Pillars | 28 | 52\nRivers FC | 28 | 49\nEnugu Rangers | 28 | 45'
 };
 
 /* ---------- registry ---------- */
@@ -209,3 +223,12 @@ function sPersonH(d, g, w, o) {
   } finally { d.warn = w0; }
   return h;
 }
+
+/* single line of text, shrunk to fit; align left|center|right; returns {w,h} */
+function sLine(d, g, P, text, x, y, w, o) {
+  o = o || {}; const t = String(text == null ? '' : text).trim(); if (!t) return { w: 0, h: 0 }; const ctx = d.ctx, u = g.u, start = Math.min((o.start || 48) * u, o.boxH ? o.boxH / 1.12 : 1e9);
+  ctx.save(); ctx.fillStyle = o.color || P.ink; ctx.textBaseline = 'top'; ctx.textAlign = o.align || 'left';
+  const out = fitOne(d, o.upper ? t.toUpperCase() : t, w, o.kind || 'head', o.weight || 800, start, (o.min || 18) * u, o.italic); const tw = ctx.measureText(out).width;
+  const sz = parseFloat(/(\d+(\.\d+)?)px/.exec(ctx.font)[1]); if (o.boxH) y += (o.boxH - sz * 1.12) / 2; ctx.fillText(out, o.align === 'center' ? x + w / 2 : o.align === 'right' ? x + w : x, y); ctx.restore(); return { w: tw, h: sz * 1.12 };
+}
+function sInitials(name) { return String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(); }

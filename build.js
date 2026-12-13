@@ -1,5 +1,5 @@
 const fs=require('fs'),p=require('path');const S=p.join(__dirname,'src/');
-const js=['config.js','qr.js','core.js','cloud.js','render.js','tpl-individual.js','tpl-pulse.js','studio.js','tpl-studio-news.js','tpl-studio-people.js','app-studio.js','app-news.js','app-pulse.js','app-auth.js'].map(f=>fs.readFileSync(S+f,'utf8')).join('\n');
+const js=['config.js','qr.js','core.js','cloud.js','render.js','tpl-individual.js','tpl-pulse.js','studio.js','tpl-studio-news.js','tpl-studio-people.js','tpl-studio-sbp.js','app-studio.js','app-news.js','app-pulse.js','app-auth.js'].map(f=>fs.readFileSync(S+f,'utf8')).join('\n');
 const dataUrl=f=>'data:image/svg+xml;base64,'+fs.readFileSync(S+'assets/'+f).toString('base64');
 const A={logo:dataUrl('mediary-logo.svg'),logoReversed:dataUrl('mediary-logo-reversed.svg'),symbol:dataUrl('mediary-symbol.svg')};
 const jsAll='const MEDIARY_ASSETS='+JSON.stringify(A)+';\n'+js;

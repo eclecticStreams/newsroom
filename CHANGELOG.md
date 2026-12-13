@@ -1,4 +1,10 @@
 # Changelog
+## 1.5.2 — 2026-12-12
+Graphic Studio: Sports, business & politics family (64 templates; Studio now has 148).
+- 16 layouts x 4 tones. Sports: Score Hero, Score Split, Match Preview, Result Photo, Star Player, League Table. Business: Market Figure, Rates Board, Business Headline, Stat Card, Bar Chart. Politics and general: Election Result, Face-off, Decision Stamp, Live Timeline, Key Numbers.
+- New fields: team/side A and B, scores or percentages, status/stamp, venue, big figure + label + change (green up / red down arrows), and a Rows box (one item per line, separated by |). Templates that need rows start with an example so the format is obvious.
+- On landscape the label moves to the top right, giving the content more height.
+- No database change (no migration needed).
 ## 1.5.1 — 2026-12-12
 Graphic Studio: Quotes & people family (44 templates; Studio now has 84).
 - 11 new layouts x 4 tones: Classic Quote, Portrait Quote, Split Quote, Overlay Quote, Bold Quote, Editorial Quote, Profile Card, Lower Third, Tribute (monochrome oval portrait), Appointment, Interview.
