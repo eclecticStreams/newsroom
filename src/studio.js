@@ -17,7 +17,8 @@ const STUDIO_TONES = [
   { id: 'ink', name: 'Ink', blurb: 'Near-black, bold accent' }
 ];
 const STUDIO_FAMILIES = [
-  { id: 'news', name: 'News core', blurb: 'Breaking, top stories, photo stories and text-only news cards.' }
+  { id: 'news', name: 'News core', blurb: 'Breaking, top stories, photo stories and text-only news cards.' },
+  { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' }
 ];
 const STUDIO = { templates: [], byId: {}, layouts: {} };
 
@@ -27,18 +28,23 @@ const STUDIO_FIELDS = {
   summary: { label: 'Summary', type: 'textarea', rows: 4 },
   label: { label: 'Label', type: 'text', hint: 'e.g. BREAKING NEWS' },
   dateISO: { label: 'Date', type: 'date' },
-  byline: { label: 'Byline', type: 'text', hint: 'optional' }
+  byline: { label: 'Byline', type: 'text', hint: 'optional' },
+  quote: { label: 'Quote', type: 'textarea', rows: 4, hint: 'without quote marks' },
+  person: { label: 'Name', type: 'text', hint: 'who is speaking / featured' },
+  role: { label: 'Role / title', type: 'text', hint: 'optional' },
+  dates: { label: 'Dates', type: 'text', hint: 'e.g. 1950 – 2026' }
 };
 const STUDIO_SAMPLE = {
   headline: 'City unveils new transport plan to cut commute times', summary: 'Officials say the plan will add two bus corridors and a new ferry route by next year.',
-  label: 'BREAKING NEWS', byline: 'Ada Okafor', url: 'https://example.com/story'
+  label: 'BREAKING NEWS', byline: 'Ada Okafor', url: 'https://example.com/story',
+  quote: 'We will not stop until every community has clean water and reliable power.', person: 'Dr. Amina Bello', role: 'Commissioner for Infrastructure', dates: '1952 – 2026'
 };
 
 /* ---------- registry ---------- */
 function defineLayout(family, key, name, blurb, o, draw) {
-  o = o || {}; STUDIO.layouts[key] = { family, key, name, blurb, photo: o.photo || 'optional' };
+  o = o || {}; STUDIO.layouts[key] = { family, key, name, blurb, photo: o.photo || 'optional', defaults: o.defaults || {}, sample: o.sample || {} };
   (o.tones || STUDIO_TONES.map(t => t.id)).forEach(tone => {
-    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], draw };
+    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], defaults: o.defaults || {}, sample: o.sample || {}, draw };
     STUDIO.templates.push(t); STUDIO.byId[t.id] = t;
   });
 }
@@ -66,6 +72,7 @@ function sPhoto(d, x, y, w, h, o) {
   o = o || {}; const img = d.imgs[0], ctx = d.ctx;
   if (!img && !d.cfg.noPhotoWarn) d.warn('No photo yet — a placeholder is shown. Upload a photo for the final graphic.');
   photoIn(d, img, d.cfg.photo || {}, x, y, w, h, o.path || (o.r ? () => rr(ctx, x, y, w, h, o.r) : null));
+  if (o.gray) { ctx.save(); (o.path || (o.r ? () => rr(ctx, x, y, w, h, o.r) : () => { ctx.beginPath(); ctx.rect(x, y, w, h); }))(); ctx.clip(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(x, y, w, h); ctx.restore(); }
   if (o.tint) { ctx.save(); (o.path || (o.r ? () => rr(ctx, x, y, w, h, o.r) : () => { ctx.beginPath(); ctx.rect(x, y, w, h); }))(); ctx.clip(); ctx.fillStyle = o.tint; ctx.fillRect(x, y, w, h); ctx.restore(); }
 }
 function sFade(d, x, y, w, h, color, from, to, dir) { // linear fade of `color` between alpha `from` and `to`; dir 'down' (top→bottom) | 'up' | 'right' | 'left'
@@ -136,7 +143,7 @@ async function studioSamplePhoto(b) {
 }
 /* Render one template to a canvas for the gallery / template strip, with sample text. */
 async function studioThumb(canvas, templateId, sizeId, brand, content, width) {
-  const cfg = Object.assign({ templateId, sizeId, noPhotoWarn: true, dateISO: todayISO(), showByline: true, photo: { src: null, zoom: 1, x: 0, y: 0 } }, STUDIO_SAMPLE, content || {});
+  const cfg = Object.assign({ templateId, sizeId, noPhotoWarn: true, dateISO: todayISO(), showByline: true, photo: { src: null, zoom: 1, x: 0, y: 0 } }, STUDIO_SAMPLE, (studioTemplate(templateId).sample || {}), content || {});
   const prep = await prepare('studio', cfg, brand);
   if (!prep.imgs[0]) prep.imgs = [await studioSamplePhoto(brand)];
   const z = sizeOf('studio', cfg); return drawPrepared(canvas, prep, width / z.w);
@@ -170,4 +177,35 @@ function sStack(d, g, P, box, spec, valign) {
 function contrastRatio(a, b) {
   const lum = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 0; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); };
   const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/* single block of text; kind 'head' | 'body' | 'serif'. Returns {top,bottom,size}. */
+function sText(d, g, P, text, x, y, w, h, o) {
+  o = o || {}; const u = g.u, ctx = d.ctx, t = String(text || '').trim(); if (!t) return { top: y, bottom: y, size: 0 };
+  const kind = o.kind || 'body', real = d.font; if (kind === 'serif') d.font = (k, s, wt, it) => d.serif(s, wt, it);
+  let fit; try { fit = fitBlock(d, t, { w, h, kind: kind === 'serif' ? 'head' : kind, weight: o.weight || 600, start: (o.start || 60) * u, min: (o.min || 26) * u, lh: o.lh || 1.2, upper: o.upper, italic: o.italic, label: o.label || 'Text', maxLines: o.maxLines }); } finally { d.font = real; }
+  const used = fit.lines.length * fit.lh; let yy = y; if (o.valign === 'bottom') yy = y + h - used; else if (o.valign === 'middle') yy = y + (h - used) / 2;
+  ctx.save(); ctx.fillStyle = o.color || P.ink; ctx.font = kind === 'serif' ? d.serif(fit.size, o.weight || 600, o.italic) : d.font(kind, fit.size, o.weight || 600, o.italic);
+  drawLines(ctx, fit, o.align === 'center' ? x + w / 2 : o.align === 'right' ? x + w : x, yy, o.align || 'left'); ctx.restore(); return { top: yy, bottom: yy + used, size: fit.size };
+}
+function sMark(d, g, P, x, y, size, color, align) { // big opening quotation mark
+  const ctx = d.ctx; ctx.save(); ctx.fillStyle = color || P.accent; ctx.font = d.serif(size * g.u, 800); ctx.textBaseline = 'top'; ctx.textAlign = align || 'left'; ctx.fillText('\u201C', x, y); ctx.restore();
+}
+/* name + role block; returns bottom y. o: size, align, color, roleColor */
+function sPerson(d, g, P, x, y, w, o) {
+  o = o || {}; const c = d.cfg, u = g.u; let yy = y;
+  if ((c.person || '').trim()) { const r = sText(d, g, P, c.person, x, yy, w, (o.nameH || 120) * u, { kind: 'head', weight: 800, start: o.size || 56, min: 28, lh: 1.05, upper: o.upper !== false, align: o.align, color: o.color, label: 'Name', maxLines: 2 }); yy = r.bottom + 6 * u; }
+  if ((c.role || '').trim()) { const r = sText(d, g, P, c.role, x, yy, w, 90 * u, { kind: 'body', weight: 600, start: (o.size || 56) * 0.55, min: 20, lh: 1.25, align: o.align, color: o.roleColor || P.sub, label: 'Role', maxLines: 2 }); yy = r.bottom; }
+  return yy;
+}
+
+/* height sPerson will need for the current name/role at width w (so layouts can reserve exactly enough room) */
+function sPersonH(d, g, w, o) {
+  o = o || {}; const c = d.cfg, u = g.u; let h = 0, real = d.font;
+  const fh = (text, kind, weight, start, maxH, upper, maxLines) => { const f = fitBlock(d, text, { w, h: maxH, kind, weight, start, min: kind === 'head' ? 28 : 20, lh: kind === 'head' ? 1.05 : 1.25, upper, label: 'x', maxLines }); return f.lines.length * f.lh; };
+  const w0 = d.warn; d.warn = () => {}; try {
+    if ((c.person || '').trim()) h += fh(c.person, 'head', 800, (o.size || 56) * u, (o.nameH || 120) * u, o.upper !== false, 2) + 6 * u;
+    if ((c.role || '').trim()) h += fh(c.role, 'body', 600, (o.size || 56) * 0.55 * u, 90 * u, false, 2);
+  } finally { d.warn = w0; }
+  return h;
 }

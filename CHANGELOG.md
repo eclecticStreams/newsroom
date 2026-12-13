@@ -1,4 +1,11 @@
 # Changelog
+## 1.5.1 — 2026-12-12
+Graphic Studio: Quotes & people family (44 templates; Studio now has 84).
+- 11 new layouts x 4 tones: Classic Quote, Portrait Quote, Split Quote, Overlay Quote, Bold Quote, Editorial Quote, Profile Card, Lower Third, Tribute (monochrome oval portrait), Appointment, Interview.
+- New fields (Quote, Name, Role / title, Dates) appear in the editor only for templates that use them; switching layout swaps the fields and the default label.
+- Gallery has a Family filter; layouts are grouped by family.
+- Name/role blocks reserve their exact height so long titles never collide with the quote.
+- No database change (no migration needed).
 ## 1.5.0 — 2026-12-12
 Graphic Studio and Brand Kit v2 (stage 1: the engine and the News core family).
 - New **Graphic Studio** page: 40 templates (10 layouts x 4 tones: Dark, Light, Brand, Ink), each adapts to four export sizes: Portrait 4:5 (1080x1350), Story 9:16 (1080x1920, keeps clear of app overlays), Square 1:1 (1080x1080), Landscape 16:9 (1920x1080).

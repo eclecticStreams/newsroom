@@ -3,7 +3,7 @@
 - 1.3.0 Mediary identity, Owner/Editor/Contributor, story review workflow (this release)
 - 1.4.0 Public newsroom: outlet page, story page, category page; story images; Vercel routing (done)
 - 1.5.0 Brand Kit v2 and Graphic Studio engine + News core family: 40 templates, 4 export sizes, saved designs (done)
-- 1.5.1 Quotes & people family (~45 templates)
+- 1.5.1 Quotes & people family: 44 templates (done)
 - 1.5.2 Sports, business & politics family (~70 templates)
 - 1.5.3 Announcements & promo family (~75 templates), reaching ~230
 - 1.6.0 The Frontpage: uses the Morning Pulse structure (lead + supporting stories), named "The Frontpage"; at least 10 templates that adapt to the number of stories selected; ordering, PDF/image export
