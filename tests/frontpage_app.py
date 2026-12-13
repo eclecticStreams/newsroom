@@ -1,0 +1,41 @@
+# Frontpage UI test: editor opens, 1 lead + 2..9 supporting, size/tone/style switching, save + library, old Morning Pulse graphic reopens in The Frontpage.
+import os,re,sys,base64
+from playwright.sync_api import sync_playwright
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+photo='data:image/jpeg;base64,'+base64.b64encode(open(os.path.join(ROOT,'tests','fixtures','small.jpg'),'rb').read()).decode()
+ok=True
+def chk(n,c):
+    global ok; print(('PASS ' if c else 'FAIL ')+n); ok=ok and bool(c)
+with sync_playwright() as p:
+    b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server']); pg=b.new_page(viewport={'width':1500,'height':1000}); pg.route(re.compile(r'fonts\.'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.goto('file://'+ROOT+'/dist/Mediary.html'); pg.wait_for_selector('.nav')
+    chk('nav says The Frontpage','The Frontpage' in pg.inner_text('[data-nav=pulse]'))
+    pg.evaluate("""async(photo)=>{for(let i=0;i<11;i++){const s=Stories.blank();s.headline='Story number '+(i+1)+' headline for the front page';s.category=['Politics','Sport','Health'][i%3];s.photo=photo;s.includeInPulse=true;s.status='published';await Stories.save(s)} }""",photo)
+    pg.evaluate("location.hash='#pulse'"); pg.wait_for_selector('.scard'); pg.reload(); pg.wait_for_selector('.scard')
+    chk('11 eligible stories listed',pg.locator('.scard').count()==11)
+    chk('15 style cards',pg.locator('.stg .tcard').count()==15)
+    chk('not ready with no stories','Not ready' in pg.inner_text('.pv'))
+    pg.locator('.scard').nth(0).get_by_text('Set as lead').click()
+    for i in range(1,3): pg.locator('.scard').nth(i).get_by_text('+ Supporting').click()
+    pg.wait_for_timeout(500); chk('ready with 1 lead + 2 supporting','Ready' in pg.inner_text('.pv'))
+    for i in range(3,10): pg.locator('.scard').nth(i).get_by_text('+ Supporting').click()
+    chk('9 supporting accepted',pg.evaluate("Pulse.draft.supports.length")==9)
+    chk('tenth supporting refused',pg.locator('.scard').nth(10).get_by_text('+ Supporting').count()==1)
+    pg.locator('.scard').nth(10).get_by_text('+ Supporting').click(); chk('still 9 supporting',pg.evaluate("Pulse.draft.supports.length")==9)
+    pg.locator('.stg .tcard').nth(12).click(); pg.locator('.toneb',has_text='Light').click(); pg.locator('.segb',has_text='Landscape').click(); pg.wait_for_timeout(600)
+    chk('style/tone/size stored',pg.evaluate("[Pulse.draft.styleId,Pulse.draft.tone,Pulse.draft.sizeId].join()")=='12,light,landscape')
+    chk('preview is 16:9',abs(pg.evaluate("(c=>c.width/c.height)(document.querySelector('.pv canvas'))")-16/9)<0.01)
+    pg.locator('button',has_text='Save to Library').click(); pg.wait_for_timeout(1200)
+    chk('saved as kind frontpage',pg.evaluate("Graphics.list.some(g=>g.kind==='frontpage'&&g.cfg.slots.length===10&&g.cfg.styleId===12)"))
+    # an old Morning Pulse graphic opens in The Frontpage with the same style and stories
+    pg.evaluate("""async()=>{const ids=Stories.list.slice(0,4).map(s=>s.id);await Graphics.add({id:'gfx_old',kind:'pulse',storyId:ids[0],title:'Morning Pulse',styleId:6,createdAt:Date.now(),dateISO:'2026-12-01',cfg:{styleId:6,dateISO:'2026-12-01',slots:[]},compose:{dateISO:'2026-12-01',styleId:6,lead:ids[0],supports:ids.slice(1),ov:{},partial:false,brandOv:{}},brand:clone(DEFAULT_BRAND),thumb:'',version:1})}""")
+    pg.evaluate("location.hash='#library'"); pg.wait_for_selector('.gcard')
+    chk('library shows both chips','The Frontpage' in pg.inner_text('.lib') and 'Morning Pulse' in pg.inner_text('.lib'))
+    pg.evaluate("Pulse.fromRecord(Graphics.list.find(g=>g.id==='gfx_old')); location.hash='#pulse'"); pg.wait_for_selector('.scard'); pg.wait_for_timeout(400)
+    chk('old graphic reopens: style 6, 1 lead + 3 supporting, date kept',pg.evaluate("[Pulse.draft.styleId,Pulse.draft.supports.length,!!Pulse.draft.lead,Pulse.draft.dateISO].join()")=='6,3,true,2026-12-01')
+    chk('old graphic still downloads with its original engine',pg.evaluate("""(async()=>{const g=Graphics.list.find(x=>x.id==='gfx_old');return typeof TEMPLATES.pulse[g.styleId]==='function'})()"""))
+    pg.evaluate("location.hash='#brand'"); pg.wait_for_selector('canvas'); chk('brand preview renders',True)
+    chk('no page errors',not errs); print(errs[:3])
+    b.close()
+sys.exit(0 if ok else 1)

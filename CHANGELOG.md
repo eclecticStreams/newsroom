@@ -1,4 +1,12 @@
 # Changelog
+## 1.6.0 — 2026-12-13
+**The Frontpage** replaces Morning Pulse.
+- One front page = 1 lead + 2 to 9 supporting stories, drawn in **15 styles**, 4 tones (Dark, Light, Brand, Ink) and all 4 Studio sizes (Portrait, Story, Square, Landscape). Layouts adapt to the number of stories chosen.
+- Styles 0-9 are the ten Morning Pulse looks (same ids and names) rebuilt to adapt to story count and size: Classic, Breaking Redline, Editorial Prime, Global Desk, DataPoint, Frontline, Spotlight, Newsflash, Statement, Polaroid. They are re-creations, not pixel copies of the old 1149x1369 designs. New styles 10-14: Mosaic, Rundown, Magazine Cover, Split Page, Text Wire.
+- Editor: style gallery with live thumbnails, tone and size buttons, headline override and photo adjust per story, move up/down, download this size or all 4 sizes, save to the Library.
+- The nav item is now "The Frontpage"; the toggle on each story reads "Include in The Frontpage" (same stored setting). Existing drafts carry over.
+- Saved Morning Pulse graphics are kept and still download with the original engine. "Edit / regenerate" on one opens it in The Frontpage with the same style, stories and date.
+- New graphics kind `frontpage`. **Database: run supabase/migrate-1.5-to-1.6.sql** (widens the graphics kind check), then verify-database.sql.
 ## 1.5.3 — 2026-12-13
 Graphic Studio: Announcements & promo family (80 templates). Studio now has **228 templates** (57 layouts x 4 tones) in four families, each at four sizes.
 - 20 layouts x 4 tones. Notices: Formal Notice, Bold Announcement, Notice Banner, Advisory Card, Press Statement. Events: Event Poster, Date Block, Event Ticket, Event Overlay, Invitation. Hiring: Hiring Bold, Job Card, Vacancy List. Promo: Big Offer, Product Spotlight, Advert Split, Coupon. Greetings: Festive Greeting, Photo Greeting, Congratulations.

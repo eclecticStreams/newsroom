@@ -30,7 +30,7 @@ const STYLES = [
 ];
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };
-function sizeOf(kind, cfg) { if (kind === 'studio') { const z = STUDIO_SIZES[(cfg && cfg.sizeId) || 'portrait'] || STUDIO_SIZES.portrait; return { w: z.w, h: z.h }; } return SIZES[kind]; }
+function sizeOf(kind, cfg) { if (kind === 'studio' || kind === 'frontpage') { const z = STUDIO_SIZES[(cfg && cfg.sizeId) || 'portrait'] || STUDIO_SIZES.portrait; return { w: z.w, h: z.h }; } return SIZES[kind]; }
 
 /* ---------- fonts ---------- */
 const HEAD_FALLBACK = '"Barlow Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif';
@@ -390,7 +390,7 @@ async function prepare(kind, cfg, brandEff) {
   await ensureFonts(brandEff);
   const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
   const logoImg = await loadImage(logoSrc);
-  const photos = kind !== 'pulse' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
+  const photos = kind === 'pulse' || kind === 'frontpage' ? cfg.slots.map(s => s && s.photo) : [cfg.photo];
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
   return { kind, cfg, b: brandEff, logoImg, imgs };
 }
@@ -407,6 +407,7 @@ function drawPrepared(canvas, prep, scale) {
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings
   };
   if (prep.kind === 'studio') { const tp = studioTemplate(prep.cfg.templateId); ctx.save(); tp.draw(d, studioGeo(d), studioPalette(d, tp.tone)); ctx.restore(); return warnings; }
+  if (prep.kind === 'frontpage') { const tp = studioPalette(d, prep.cfg.tone || 'dark'); ctx.save(); frontpageStyle(prep.cfg.styleId || 0).draw(d, studioGeo(d), tp); ctx.restore(); return warnings; }
   const t = TEMPLATES[prep.kind][prep.cfg.styleId || 0] || TEMPLATES[prep.kind][0];
   ctx.save(); t(d); ctx.restore();
   return warnings;
@@ -415,7 +416,7 @@ async function renderTo(canvas, kind, cfg, brandEff, scale) {
   const prep = await prepare(kind, cfg, brandEff); return drawPrepared(canvas, prep, scale);
 }
 function exportScale(kind, brand) {
-  if (kind === 'studio') return clamp(brand.studioScale || 1, 1, 3);
+  if (kind === 'studio' || kind === 'frontpage') return clamp(brand.studioScale || 1, 1, 3);
   const base = SIZES[kind].w, w = kind === 'individual' ? brand.exportWidthIndividual : brand.exportWidthPulse;
   return (clamp(w, 300, 4000) / base) * (brand.exportQuality || 1);
 }

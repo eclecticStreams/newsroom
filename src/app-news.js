@@ -9,7 +9,7 @@ const ICONS = {
   studio: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-4 4 3 3-2 6 5"/><circle cx="9" cy="8" r="1.4"/></svg>',
   brand: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2 0-2 3-2 3-4"/></svg>'
 };
-const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['pulse', 'Morning Pulse'], ['studio', 'Graphic Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
+const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
 const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], ['library', 'Graphics Library']];
 const navItems = () => Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team']] : NAV_BASE);
 const styleName = id => (STYLES[id] || STYLES[0]).name;
@@ -83,10 +83,10 @@ function route() {
 function viewDashboard(m) {
   const S = Stories.list, cnt = st => S.filter(s => s.status === st).length, pub = cnt('published'), mp = S.filter(s => s.includeInPulse).length;
   m.append(pageHead('Dashboard', (Org.current ? Org.current.name : 'Your') + ' newsroom overview', [
-    Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Generate Morning Pulse') : null, el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news')].filter(Boolean)));
+    Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Build The Frontpage') : null, el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news')].filter(Boolean)));
   if (!DB.persistent) m.append(el('div', { class: 'banner' }, 'Browser storage is blocked, so nothing will be saved after you close this tab. Allow site data for this page, or use Brand Settings → Backup to export your work.'));
   m.append(el('div', { class: 'grid4', style: 'grid-template-columns:repeat(auto-fit,minmax(150px,1fr))' },
-    [['Total stories', S.length, ''], ['Published', pub, ''], ['Drafts', cnt('draft'), ''], ['Pending review', cnt('pending'), 'red'], ...(Perm.canEdit() ? [['Morning Pulse picks', mp, '']] : [])].map(([l, n, c]) => el('div', { class: 'card stat ' + c }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l)))));
+    [['Total stories', S.length, ''], ['Published', pub, ''], ['Drafts', cnt('draft'), ''], ['Pending review', cnt('pending'), 'red'], ...(Perm.canEdit() ? [['Frontpage picks', mp, '']] : [])].map(([l, n, c]) => el('div', { class: 'card stat ' + c }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l)))));
   if (Perm.canEdit() && hasOutletSite()) {
     const home = outletHomeUrl();
     m.append(el('div', { class: 'card', style: 'margin-top:16px' }, el('h3', {}, 'Your public newsroom'),
@@ -107,23 +107,23 @@ function viewDashboard(m) {
       : el('div', { class: 'empty' }, el('p', {}, 'Graphics you save will appear here.')));
   m.append(el('div', { class: 'two', style: 'margin-top:16px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)' }, articles, graphics));
   m.append(el('div', { class: 'card', style: 'margin-top:16px' }, el('h3', {}, 'Quick actions'), el('div', { class: 'row' },
-    el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news'), Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Generate Morning Pulse') : null, el('a', { class: 'btn', href: '#news' }, 'Open News Manager'), Perm.canEdit() ? el('a', { class: 'btn', href: '#brand' }, 'Brand Settings') : null)));
+    el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news'), Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Build The Frontpage') : null, el('a', { class: 'btn', href: '#news' }, 'Open News Manager'), Perm.canEdit() ? el('a', { class: 'btn', href: '#brand' }, 'Brand Settings') : null)));
 }
 function gTitle(g) {
-  return g.kind === 'pulse' ? 'Morning Pulse — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
+  return g.kind === 'pulse' ? 'Morning Pulse — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : g.kind === 'frontpage' ? 'The Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
 }
 
 /* ---------- news manager ---------- */
 function viewNews(m, args) {
   if (args[0] === 'edit') return viewStoryForm(m, args[1]);
-  m.append(pageHead(Perm.isContributor() ? 'My Stories' : 'News Manager', Perm.isContributor() ? 'Write stories, save drafts and submit them to the editors.' : 'Every story is written and saved here first. Morning Pulse picks from this library.', [el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ New story')]));
+  m.append(pageHead(Perm.isContributor() ? 'My Stories' : 'News Manager', Perm.isContributor() ? 'Write stories, save drafts and submit them to the editors.' : 'Every story is written and saved here first. Frontpage picks from this library.', [el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ New story')]));
   const f = { q: '', status: '', cat: '', mp: '', who: '' };
   const q = el('input', { placeholder: 'Search headline, summary, source…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } });
   const sel = (opts, key) => el('select', { onchange: e => { f[key] = e.target.value; paint(); } }, opts.map(([v, l]) => el('option', { value: v }, l)));
   const cats = [...new Set([...CATEGORIES, ...Stories.list.map(s => s.category)])];
   m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All statuses'], ...Object.entries(STATUS)], 'status'),
     sel([['', 'All categories'], ...cats.map(c => [c, c])], 'cat'), sel([['', 'All authors'], ['me', 'My stories'], ...[...new Set(Stories.list.map(s => s.authorName).filter(Boolean))].map(n => ['n:' + n, n])], 'who'),
-    Perm.canEdit() ? sel([['', 'Morning Pulse: any'], ['yes', 'Included in Pulse'], ['no', 'Not included']], 'mp') : null));
+    Perm.canEdit() ? sel([['', 'The Frontpage: any'], ['yes', 'Included in The Frontpage'], ['no', 'Not included']], 'mp') : null));
   const box = el('div', { class: 'card', style: 'padding:6px 10px' }); m.append(box);
   function paint() {
     const L = Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse));
@@ -173,7 +173,7 @@ function viewStoryForm(m, id) {
     const pbox = el('div', { class: 'photo-box' }, s.photo ? el('img', { src: s.photo, alt: '' }) : el('span', { class: 'muted' }, 'No photo yet'));
     const fileIn = el('input', { type: 'file', accept: 'image/*', class: 'hide', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { s.photo = await fileToDataURL(f, 1600, false, { photo: true }); draw(); toast('Photo added (resized for the web)', 's'); } catch (er) { toast(er.message, 'e'); } } });
     const togMP = !Perm.canEdit() ? el('span') : el('div', { class: 'tog' + (s.includeInPulse ? ' on' : ''), role: 'switch', tabindex: 0, 'aria-checked': String(!!s.includeInPulse), onclick: () => { s.includeInPulse = !s.includeInPulse; draw(); }, onkeydown: e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); s.includeInPulse = !s.includeInPulse; draw(); } } },
-      el('div', { class: 'sw' }), el('div', {}, el('b', { style: 'font-size:15.5px' }, 'Include in Morning Pulse'), el('div', { class: 'muted small' }, 'Makes this story selectable in the Morning Pulse generator. It does not publish the story.')));
+      el('div', { class: 'sw' }), el('div', {}, el('b', { style: 'font-size:15.5px' }, 'Include in The Frontpage'), el('div', { class: 'muted small' }, 'Makes this story selectable in The Frontpage. It does not publish the story.')));
     const right = el('div', {},
       el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', {}, 'Main photograph'), pbox, fileIn,
         el('div', { class: 'row', style: 'margin-top:10px' }, el('button', { class: 'btn sm', onclick: () => fileIn.click() }, s.photo ? 'Replace photo' : 'Upload photo'), s.photo ? el('button', { class: 'btn sm ghost', onclick: () => { s.photo = null; draw(); } }, 'Remove') : null)),

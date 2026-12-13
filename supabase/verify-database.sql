@@ -56,6 +56,8 @@ with checks(area, what, ok) as (
                                                                   where has_table_privilege('anon', 'public.' || t, 'insert') or has_table_privilege('anon', 'public.' || t, 'update') or has_table_privilege('anon', 'public.' || t, 'delete'))
   union all
   select 'graphics', 'graphics accept Graphic Studio designs (kind studio)', coalesce((select pg_get_constraintdef(oid) like '%studio%' from pg_constraint where conrelid = 'public.graphics'::regclass and conname = 'graphics_kind_check'), false)
+  union all
+  select 'graphics', 'graphics accept Frontpages (kind frontpage)', coalesce((select pg_get_constraintdef(oid) like '%frontpage%' from pg_constraint where conrelid = 'public.graphics'::regclass and conname = 'graphics_kind_check'), false)
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
