@@ -262,7 +262,7 @@ create policy "story_private write" on public.story_private for all to authentic
 create table if not exists public.graphics (
   org_id uuid not null references public.organizations(id) on delete cascade,
   id text not null,
-  kind text not null check (kind in ('individual','pulse')),
+  kind text not null check (kind in ('individual','pulse','studio')),
   story_id text,
   style_id int not null default 0,
   date_iso date,
@@ -274,6 +274,9 @@ create table if not exists public.graphics (
   record jsonb not null,
   primary key (org_id, id)
 );
+-- v1.5: databases created before 1.5 need the wider check (also in migrate-1.4-to-1.5.sql)
+alter table public.graphics drop constraint if exists graphics_kind_check;
+alter table public.graphics add constraint graphics_kind_check check (kind in ('individual','pulse','studio'));
 alter table public.graphics enable row level security;
 drop policy if exists "graphics members" on public.graphics;
 create policy "graphics members" on public.graphics for all to authenticated using (public.is_member(org_id)) with check (public.is_member(org_id));

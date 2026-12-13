@@ -132,7 +132,7 @@ function viewPulse(m) {
   }
   async function dl() {
     const rec = await saveRecord(); if (!rec) return;
-    try { const out = await exportBlob('pulse', rec.cfg, Brand.merge(rec.brand, { exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `morning-pulse-${D.dateISO}-style${D.styleId}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); }
+    try { const out = await exportBlob('pulse', rec.cfg, Brand.merge(rec.brand, { exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, studioScale: Brand.current.studioScale, exportFormat: Brand.current.exportFormat })); download(out.blob, `morning-pulse-${D.dateISO}-style${D.styleId}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); }
   }
   pv.append(el('div', { class: 'row', style: 'margin-bottom:12px' }, el('button', { class: 'btn pri', onclick: dl }, '⬇ Download bulletin'), el('button', { class: 'btn', onclick: saveRecord }, 'Save to Library')),
     el('div', { class: 'canvas-wrap' }, canvas), info, readyHost, warnHost);
@@ -146,20 +146,20 @@ function viewLibrary(m) {
   const f = { q: '', type: '', style: '' };
   const q = el('input', { placeholder: 'Search by story or date…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } });
   const sel = (opts, key) => el('select', { onchange: e => { f[key] = e.target.value; paint(); } }, opts.map(([v, l]) => el('option', { value: v }, l)));
-  m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['pulse', 'Morning Pulse']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
+  m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['studio', 'Graphic Studio'], ['pulse', 'Morning Pulse']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
   const box = el('div'); m.append(box);
   function paint() {
-    const L = Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || String(g.styleId) === f.style) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q)));
+    const L = Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q)));
     if (!L.length) { box.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, Graphics.list.length ? 'No graphics match' : 'No graphics yet'), el('p', {}, Graphics.list.length ? 'Clear the filters.' : 'Generate a graphic from a story or build a Morning Pulse bulletin and it will be kept here.'))); return; }
     box.replaceChildren(el('div', { class: 'lib' }, L.map(g => {
-      const st = g.kind === 'individual' ? Stories.get(g.storyId) : null;
+      const st = g.kind !== 'pulse' ? Stories.get(g.storyId) : null;
       return el('div', { class: 'card gcard' }, el('img', { src: g.thumb, alt: gTitle(g) }), el('div', { class: 'b' },
         el('div', { class: 't' }, gTitle(g)),
-        el('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, el('span', { class: 'chip' }, g.kind === 'pulse' ? 'Morning Pulse' : 'News graphic'), el('span', { class: 'chip' }, styleName(g.styleId)), g.version > 1 ? el('span', { class: 'chip' }, 'v' + g.version) : null),
+        el('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, el('span', { class: 'chip' }, g.kind === 'pulse' ? 'Morning Pulse' : g.kind === 'studio' ? 'Graphic Studio' : 'News graphic'), el('span', { class: 'chip' }, g.kind === 'studio' ? studioSizeLabel(g.cfg.sizeId) : styleName(g.styleId)), g.version > 1 ? el('span', { class: 'chip' }, 'v' + g.version) : null),
         el('div', { class: 'muted small', style: 'margin-bottom:10px' }, g.kind === 'pulse' ? `Bulletin date: ${Dt.weekday(g.dateISO)}, ${Dt.long(g.dateISO)}` : (st ? 'Story: ' + st.headline.slice(0, 50) + (st.headline.length > 50 ? '…' : '') : 'Story deleted (graphic kept)'), el('br'), 'Created ' + Dt.stamp(g.createdAt)),
         el('div', { class: 'row', style: 'gap:6px' },
-          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : slug((g.brand && g.brand.outletName) || 'news') + '-' + slug(g.cfg.headline)}-style${g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
-          el('button', { class: 'btn sm', onclick: () => { if (g.kind === 'pulse') { Pulse.draft = Object.assign(Pulse.blank(), clone(g.compose || {})); Pulse.sanitize(true); Pulse.save(); App.go('pulse'); } else App.go('editor/graphic/' + g.id); } }, 'Edit / regenerate'),
+          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : slug((g.brand && g.brand.outletName) || 'news') + '-' + slug(g.cfg.headline)}-${g.kind === 'studio' ? studioTemplate(g.cfg.templateId).id + '-' + g.cfg.sizeId : 'style' + g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
+          el('button', { class: 'btn sm', onclick: () => { if (g.kind === 'pulse') { Pulse.draft = Object.assign(Pulse.blank(), clone(g.compose || {})); Pulse.sanitize(true); Pulse.save(); App.go('pulse'); } else App.go((g.kind === 'studio' ? 'studio/graphic/' : 'editor/graphic/') + g.id); } }, 'Edit / regenerate'),
           el('button', { class: 'btn sm danger', title: 'Delete this version', onclick: async () => { if (await confirmDialog('Delete this graphic?', 'Only this saved version is removed. The story and other versions are not affected.', 'Delete graphic')) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); if (g.rev) await Sync.queueDelete('graphics', g.id); toast('Graphic deleted', 's'); paint(); } } }, '🗑'))));
     })));
   }
@@ -171,7 +171,7 @@ function viewBrand(m) {
   const B = Brand.current; const ind = el('span', { class: 'saved-ind' }, '✓ Saved');
   m.append(pageHead('Brand Settings', 'Applies to every newly generated graphic. Saved graphics keep the branding they were made with.', [ind,
     el('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Reset all brand settings?', 'Logos, colours, contact details and export options return to the defaults. Saved graphics are not changed.', 'Reset to default')) { await Brand.reset(); toast('Brand settings reset', 's'); route(); } } }, 'Reset to Default')]));
-  let t; const persist = () => { clearTimeout(t); t = setTimeout(async () => { try { await Brand.save(); ind.classList.add('on'); setTimeout(() => ind.classList.remove('on'), 1500); } catch (e) { toast('Could not save settings: ' + e.message, 'e'); } preview(); }, 350); };
+  let t; const persist = () => { if (typeof kitCheck === 'function') kitCheck(); clearTimeout(t); t = setTimeout(async () => { try { await Brand.save(); ind.classList.add('on'); setTimeout(() => ind.classList.remove('on'), 1500); } catch (e) { toast('Could not save settings: ' + e.message, 'e'); } preview(); }, 350); };
   const txt = (k, label, hint, type) => field(label, el('input', { type: type || 'text', value: B[k] == null ? '' : B[k], oninput: e => { B[k] = type === 'number' ? +e.target.value : e.target.value; persist(); } }), hint);
   const chk = (k, label) => el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: B[k], onchange: e => { B[k] = e.target.checked; persist(); } }), label);
   function logoBox(key, title, light) {
@@ -208,6 +208,14 @@ function viewBrand(m) {
   }
   const selIn = (k, label, opts, num) => field(label, el('select', { onchange: e => { B[k] = num ? +e.target.value : e.target.value; persist(); } }, opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return el('option', { value: v, selected: String(B[k]) === String(v) }, l); })));
 
+  const kitHost = el('div', { class: 'kitcheck' });
+  function kitCheck() {
+    const c = B.colors, tones = STUDIO_TONES.map(t => studioPalette({ c }, t.id)), warns = [];
+    const chk = (a, b, what) => { const r = contrastRatio(a, b); if (r < 3) warns.push(`${what}: contrast ${r.toFixed(1)}:1 is low — text may be hard to read.`); };
+    tones.forEach((P, i) => { chk(P.ink, P.bg, STUDIO_TONES[i].name + ' tone text'); chk(P.onAccent, P.accent, STUDIO_TONES[i].name + ' tone label'); });
+    kitHost.replaceChildren(el('div', { class: 'tonechips' }, tones.map((P, i) => el('div', { class: 'tonechip', style: `background:${P.bg};color:${P.ink}` }, el('b', {}, STUDIO_TONES[i].name), el('span', { style: `background:${P.accent};color:${P.onAccent}` }, 'Label')))),
+      warns.length ? el('div', { class: 'warnbox', style: 'margin-top:10px' }, el('b', {}, '⚠ Readability'), el('ul', {}, warns.map(w => el('li', {}, w)))) : el('div', { class: 'okbox', style: 'margin-top:10px' }, '✓ All four Studio tones are readable with your colours.'));
+  }
   m.append(el('div', { class: 'two', style: 'grid-template-columns:minmax(0,1fr) 340px' }, el('div', {},
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
@@ -217,6 +225,11 @@ function viewBrand(m) {
       el('div', { class: 'cols2' }, selIn('fontBody', 'Body font', FONT_CHOICES.body), selIn('bodyWeight', 'Body weight', [[400, 'Regular 400'], [500, 'Medium 500'], [600, 'Semi-bold 600']], true)),
       txt('tagline', 'Default tagline'), el('div', { class: 'cols3' }, txt('labelIndividual', 'News graphic label'), txt('mastheadText', 'Morning Pulse masthead'), txt('pulseLeadLabel', 'Pulse lead label')),
       el('div', { class: 'cols2' }, txt('pulseSubLabel', 'Supporting label'), txt('moreUpdatesLabel', '“More updates” label'))),
+    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand Kit v2 · Graphic Studio'),
+      el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'These feed every Studio template. Light and dark surfaces are used by the Light and Ink/Dark tones.'),
+      el('div', { class: 'cols2' }, colorIn('ink', 'Dark ink (text on light)'), colorIn('light', 'Light surface')),
+      el('div', { class: 'cols2' }, txt('handle', 'Social handle', 'e.g. @pulsepointmedia, shown on Studio graphics'), selIn('cornerStyle', 'Corner style', [['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round']])),
+      selIn('studioScale', 'Studio export quality', [[1, 'Standard — 1080 px (social ready)'], [1.5, 'High — 1.5×'], [2, 'Ultra — 2×']], true), kitHost),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Contact & subscription'), el('div', { class: 'cols2' }, txt('whatsapp', 'WhatsApp number or link'), txt('email', 'Email address')),
       txt('footerHeadline', 'Footer headline'), txt('subMessage', 'Default subscription message'),
       el('div', { class: 'cols3' }, ['facebook', 'x', 'instagram', 'youtube', 'tiktok'].map(k => field(k === 'x' ? 'X / Twitter' : k[0].toUpperCase() + k.slice(1), el('input', { value: B.socials[k] || '', placeholder: 'https://…', oninput: e => { B.socials[k] = e.target.value; persist(); } })))),
@@ -229,7 +242,7 @@ function viewBrand(m) {
       selIn('exportFormat', 'Export format', [['png', 'PNG (lossless, recommended)'], ['jpg', 'JPEG (smaller file)']])),
     storageCard()),
     el('div', {}, el('div', { class: 'card', style: 'position:sticky;top:14px' }, el('h3', {}, 'Live preview'), el('div', { class: 'muted small', style: 'margin:-6px 0 10px' }, 'Sample content with your current settings.'), pvI = el('canvas', { style: 'width:100%;border-radius:6px;margin-bottom:12px;display:block' }), pvP = el('canvas', { style: 'width:100%;border-radius:6px;display:block' })))));
-  preview();
+  kitCheck(); preview();
 }
 let pvI, pvP;
 const preview = debounce(async () => {

@@ -30,6 +30,7 @@ const STYLES = [
 ];
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };
+function sizeOf(kind, cfg) { if (kind === 'studio') { const z = STUDIO_SIZES[(cfg && cfg.sizeId) || 'portrait'] || STUDIO_SIZES.portrait; return { w: z.w, h: z.h }; } return SIZES[kind]; }
 
 /* ---------- fonts ---------- */
 const HEAD_FALLBACK = '"Barlow Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif';
@@ -389,12 +390,12 @@ async function prepare(kind, cfg, brandEff) {
   await ensureFonts(brandEff);
   const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
   const logoImg = await loadImage(logoSrc);
-  const photos = kind === 'individual' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
+  const photos = kind !== 'pulse' ? [cfg.photo] : cfg.slots.map(s => s && s.photo);
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
   return { kind, cfg, b: brandEff, logoImg, imgs };
 }
 function drawPrepared(canvas, prep, scale) {
-  const { w, h } = SIZES[prep.kind]; scale = scale || 1;
+  const { w, h } = sizeOf(prep.kind, prep.cfg); scale = scale || 1;
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
   const ctx = canvas.getContext('2d'); ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, w, h);
@@ -402,8 +403,10 @@ function drawPrepared(canvas, prep, scale) {
   const d = {
     ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, imgs: prep.imgs,
     font: (kind, size, weight, italic) => fontString(prep.b, kind, size, weight, italic),
+    serif: (size, weight, italic) => (italic ? 'italic ' : '') + (weight || 700) + ' ' + size + 'px "Playfair Display",Georgia,"Liberation Serif","Times New Roman",serif',
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings
   };
+  if (prep.kind === 'studio') { const tp = studioTemplate(prep.cfg.templateId); ctx.save(); tp.draw(d, studioGeo(d), studioPalette(d, tp.tone)); ctx.restore(); return warnings; }
   const t = TEMPLATES[prep.kind][prep.cfg.styleId || 0] || TEMPLATES[prep.kind][0];
   ctx.save(); t(d); ctx.restore();
   return warnings;
@@ -412,17 +415,18 @@ async function renderTo(canvas, kind, cfg, brandEff, scale) {
   const prep = await prepare(kind, cfg, brandEff); return drawPrepared(canvas, prep, scale);
 }
 function exportScale(kind, brand) {
+  if (kind === 'studio') return clamp(brand.studioScale || 1, 1, 3);
   const base = SIZES[kind].w, w = kind === 'individual' ? brand.exportWidthIndividual : brand.exportWidthPulse;
   return (clamp(w, 300, 4000) / base) * (brand.exportQuality || 1);
 }
 async function exportBlob(kind, cfg, brandEff) {
   const c = document.createElement('canvas'); let s = exportScale(kind, brandEff);
-  const maxDim = 8000; const big = Math.max(SIZES[kind].w, SIZES[kind].h) * s; if (big > maxDim) s *= maxDim / big;
+  const sz = sizeOf(kind, cfg), maxDim = 8000; const big = Math.max(sz.w, sz.h) * s; if (big > maxDim) s *= maxDim / big;
   await renderTo(c, kind, cfg, brandEff, s);
   const jpg = brandEff.exportFormat === 'jpg';
   return new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height, ext: jpg ? 'jpg' : 'png' }) : rej(new Error('Export failed — the image may be too large for this browser. Lower the export quality in Brand Settings.')), jpg ? 'image/jpeg' : 'image/png', 0.95));
 }
 async function makeThumb(kind, cfg, brandEff) {
-  const c = document.createElement('canvas'); await renderTo(c, kind, cfg, brandEff, 360 / SIZES[kind].w);
+  const c = document.createElement('canvas'); await renderTo(c, kind, cfg, brandEff, 360 / sizeOf(kind, cfg).w);
   return c.toDataURL('image/jpeg', 0.82);
 }

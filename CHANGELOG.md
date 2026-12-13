@@ -1,4 +1,13 @@
 # Changelog
+## 1.5.0 — 2026-12-12
+Graphic Studio and Brand Kit v2 (stage 1: the engine and the News core family).
+- New **Graphic Studio** page: 40 templates (10 layouts x 4 tones: Dark, Light, Brand, Ink), each adapts to four export sizes: Portrait 4:5 (1080x1350), Story 9:16 (1080x1920, keeps clear of app overlays), Square 1:1 (1080x1080), Landscape 16:9 (1920x1080).
+- Gallery with live thumbnails in your brand, filter by layout / tone, preview with a chosen story. Editor with layout, tone and size switching, fill-from-story, photo zoom/pan, QR/handle/byline toggles, readability warnings.
+- Download this size or **all 4 sizes** at once; Save to Library (new kind `studio`, versions kept, reopen from the Library).
+- **Brand Kit v2** (Brand Settings): dark ink and light surface colours, social handle, corner style (sharp/soft/round), Studio export quality, and a live readability check of the four tones. All existing brand keys are unchanged (public site unaffected).
+- News Manager: a Studio button on each story row.
+- Database: `graphics.kind` now accepts `studio` (migrate-1.4-to-1.5.sql, schema.sql, verify-database.sql updated).
+- Tests: tests/studio_render.py (40 templates x 4 sizes x 3 content cases), tests/studio_app.py (gallery, editor, save, library).
 ## 1.0.0 — 2026-12-09
 Initial MVP: dashboard, News Manager, graphic editor, Morning Pulse generator, Graphics Library, Brand Settings, 6 styles x 2 formats, offline QR, IndexedDB storage with JSON backup.
 

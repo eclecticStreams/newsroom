@@ -109,3 +109,12 @@ details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-
 .pal-sw{display:flex;align-items:center;gap:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07);flex-wrap:wrap}.pal-sw:first-child{border-top:0}
 .pal-dot{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35);flex:none}.pal-hex{font-weight:700;font-size:13px;min-width:110px}.pal-hex small{display:block;font-weight:400;opacity:.65;font-size:11px}
 .pal-btns{display:flex;gap:6px;flex-wrap:wrap}.pal-mini{width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.4);display:inline-block}
+/* Graphic Studio (1.5.0) */
+.studio-bar{margin-bottom:14px}.studio-bar select{min-width:180px}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}.segb{border:2px solid #2a3a73;background:#0a1233;border-radius:10px;padding:7px 12px;cursor:pointer;color:#fff;font:inherit;text-align:left;line-height:1.15}.segb b{display:block;font-size:13px}.segb span{font-size:11px;color:#9fb0e8}.segb.on{border-color:var(--red);background:rgba(122,44,245,.14)}
+.stg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;align-items:end}
+.tcard{display:block;background:#0a1233;border:1px solid var(--line);border-radius:12px;padding:8px;color:#fff;text-decoration:none;transition:transform .12s,border-color .12s}.tcard:hover{transform:translateY(-2px);border-color:var(--red)}
+.tcard canvas{width:100%;height:auto;display:block;border-radius:6px;background:#0c1534;opacity:.35;transition:opacity .25s}.tcard canvas.ready{opacity:1}
+.tcard .tn{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px}.tcard .tn span{color:#9fb0e8}
+.tones{display:flex;gap:6px;flex-wrap:wrap}.toneb{display:flex;align-items:center;gap:7px;border:2px solid #2a3a73;background:#0a1233;border-radius:10px;padding:6px 10px;cursor:pointer;color:#fff;font:inherit;font-size:13px}.toneb i{width:16px;height:16px;border-radius:50%;border:1px solid rgba(255,255,255,.4);display:block}.toneb.on{border-color:var(--red);background:rgba(122,44,245,.14)}
+.tonechips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tonechip{border-radius:10px;padding:10px;border:1px solid var(--line);font-size:13px;display:flex;flex-direction:column;gap:8px}.tonechip span{display:inline-block;align-self:flex-start;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}

@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.4.6' };
+const PP = { VERSION: '1.5.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -73,7 +73,9 @@ const DB = (function () {
 /* ---------- brand model ---------- */
 const DEFAULT_BRAND = {
   outletName: '', logoPrimary: null, logoAlt: null, useAltLogo: false, logoScale: 100,
-  colors: { primary: '#7a2cf5', secondary: '#0a1330', accent: '#ffffff', background: '#060b1f' },
+  colors: { primary: '#7a2cf5', secondary: '#0a1330', accent: '#ffffff', background: '#060b1f', ink: '#0b1020', light: '#f4f6fb' },
+  /* Brand Kit v2 (1.5.0) */
+  handle: '', cornerStyle: 'soft', studioScale: 1,
   fontHead: 'Barlow Condensed', fontBody: 'Barlow', headWeight: 700, bodyWeight: 500,
   tagline: '',
   labelIndividual: '', mastheadText: 'THE MORNING PULSE', pulseLeadLabel: 'PULSE UPDATE', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
