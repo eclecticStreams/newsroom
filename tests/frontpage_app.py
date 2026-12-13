@@ -14,7 +14,7 @@ with sync_playwright() as p:
     pg.evaluate("""async(photo)=>{for(let i=0;i<11;i++){const s=Stories.blank();s.headline='Story number '+(i+1)+' headline for the front page';s.category=['Politics','Sport','Health'][i%3];s.photo=photo;s.includeInPulse=true;s.status='published';await Stories.save(s)} }""",photo)
     pg.evaluate("location.hash='#pulse'"); pg.wait_for_selector('.scard'); pg.reload(); pg.wait_for_selector('.scard')
     chk('11 eligible stories listed',pg.locator('.scard').count()==11)
-    chk('15 style cards',pg.locator('.stg .tcard').count()==15)
+    chk('20 style cards',pg.locator('.stg .tcard').count()==20)
     chk('not ready with no stories','Not ready' in pg.inner_text('.pv'))
     pg.locator('.scard').nth(0).get_by_text('Set as lead').click()
     for i in range(1,3): pg.locator('.scard').nth(i).get_by_text('+ Supporting').click()
@@ -26,6 +26,7 @@ with sync_playwright() as p:
     pg.locator('.stg .tcard').nth(12).click(); pg.locator('.toneb',has_text='Light').click(); pg.locator('.segb',has_text='Landscape').click(); pg.wait_for_timeout(600)
     chk('style/tone/size stored',pg.evaluate("[Pulse.draft.styleId,Pulse.draft.tone,Pulse.draft.sizeId].join()")=='12,light,landscape')
     chk('preview is 16:9',abs(pg.evaluate("(c=>c.width/c.height)(document.querySelector('.pv canvas'))")-16/9)<0.01)
+    pg.get_by_text('Show story numbers').click(); pg.wait_for_timeout(300); chk('numbers switch stored and passed to the render',pg.evaluate("Pulse.draft.numbers===false && Pulse.cfg().numbers===false"))
     pg.locator('button',has_text='Save to Library').click(); pg.wait_for_timeout(1200)
     chk('saved as kind frontpage',pg.evaluate("Graphics.list.some(g=>g.kind==='frontpage'&&g.cfg.slots.length===10&&g.cfg.styleId===12)"))
     # an old Morning Pulse graphic opens in The Frontpage with the same style and stories

@@ -17,7 +17,7 @@ with sync_playwright() as p:
     for case,heads in (('short',SHORT),('long',LONG)):
       for n in NS:
         for sz in ['portrait','story','square','landscape']:
-          for st in range(15):
+          for st in range(20):
             for tone in (TONES if (case=='short' and n==6) else ['dark']):
               r=pg.evaluate("""async([st,tone,sz,n,heads,cats,photo])=>{const cv=document.createElement('canvas');
                 const cfg={styleId:st,tone,sizeId:sz,dateISO:'2026-12-12',slots:Array.from({length:n},(_,i)=>({storyId:'s'+i,headline:heads[i%heads.length],category:cats[i%cats.length],photo:{src:i==4?null:photo,x:0,y:0,zoom:1},url:''}))};

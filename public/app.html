@@ -276,7 +276,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.7.0' };
+const PP = { VERSION: '1.8.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1212,7 +1212,8 @@ async function prepare(kind, cfg, brandEff) {
   const logoImg = await loadImage(logoSrc);
   const photos = kind === 'pulse' || kind === 'frontpage' ? cfg.slots.map(s => s && s.photo) : [cfg.photo];
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
-  return { kind, cfg, b: brandEff, logoImg, imgs };
+  const iconImg = kind === 'frontpage' && !logoImg ? await loadImage(MEDIARY_ASSETS.symbol) : null; // no logo yet: the Mediary icon stands in on a Frontpage
+  return { kind, cfg, b: brandEff, logoImg, iconImg, imgs };
 }
 function drawPrepared(canvas, prep, scale) {
   const { w, h } = sizeOf(prep.kind, prep.cfg); scale = scale || 1;
@@ -1221,7 +1222,7 @@ function drawPrepared(canvas, prep, scale) {
   ctx.clearRect(0, 0, w, h);
   const warnings = [];
   const d = {
-    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, imgs: prep.imgs,
+    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, iconImg: prep.iconImg, imgs: prep.imgs,
     font: (kind, size, weight, italic) => fontString(prep.b, kind, size, weight, italic),
     serif: (size, weight, italic) => (italic ? 'italic ' : '') + (weight || 700) + ' ' + size + 'px "Playfair Display",Georgia,"Liberation Serif","Times New Roman",serif',
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings
@@ -2869,7 +2870,10 @@ function fpMast(d, g, P, x, y, w, o) { // masthead + date line; returns the bott
 }
 function fpFoot(d, g, P, x, y, w, o) { // logo + handle; returns height
   o = o || {}; const ctx = d.ctx, u = g.u, h = 54 * u;
-  sLogo(d, g, P, x, y, 240 * u, h, 'left', o.onPhoto);
+  if (!d.logoImg && d.iconImg) { // no logo attached yet: the Mediary icon + the outlet name
+    const ic = d.iconImg, ih = h, iw = ih * ic.naturalWidth / ic.naturalHeight; d.ctx.drawImage(ic, x, y, iw, ih);
+    const nm = (d.b.outletName || '').trim(); if (nm) { const ctx = d.ctx, sz = 26 * u; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = d.font('head', sz, 800); ctx.fillStyle = o.color || P.ink; ctx.fillText(fitOne(d, nm.toUpperCase(), w * 0.4 - iw, 'head', 800, sz, 14 * u), x + iw + 12 * u, y + h / 2); ctx.restore(); }
+  } else sLogo(d, g, P, x, y, 240 * u, h, 'left', o.onPhoto);
   const hy = studioHandle(d); if (hy) { ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; const sz = 26 * u; ctx.font = d.font('body', sz, 700); ctx.fillStyle = o.color || P.ink; ctx.fillText(fitOne(d, hy, w * 0.5, 'body', 700, sz, 16 * u), x + w, y + h / 2); ctx.restore(); }
   return h;
 }
@@ -2909,7 +2913,7 @@ function fpFrame(d, g, P, o) { // header + footer; returns the free content box
 
 /* ---------- one story as a tile: modes 'over' (headline on photo), 'below' (card), 'side' (thumb + text), 'text' (no photo), 'col' (editorial column) ---------- */
 function fpTile(d, g, P, i, x, y, w, h, o) {
-  o = o || {}; const ctx = d.ctx, u = g.u, s = d.cfg.slots[i]; if (!s) return; let mode = o.mode || 'over';
+  o = o || {}; const ctx = d.ctx, u = g.u, s = d.cfg.slots[i]; if (!s) return; let mode = o.mode || 'over'; if (d.cfg.numbers === false) o = Object.assign({}, o, { num: 0, bignum: false }); // numbers can be switched off on every style
   const r = o.r != null ? o.r : g.r * 0.6, serif = !!o.serif, up = o.upper !== undefined ? o.upper : !serif, pad = Math.max(10 * u, Math.min(w, h) * 0.055);
   if (mode === 'below' && (h < 200 * u || w < 170 * u)) mode = 'over';
   if (mode === 'side' && (w < 260 * u)) mode = 'over';
@@ -3116,6 +3120,86 @@ defineFrontpageStyle(14, 'Text Wire', 'No photos: big type, a numbered list and 
   fpRows(ns, pl.grid, 0, 84 * u).forEach((c, k) => { sRule(d, c.x, c.y, c.w, P.line, 2 * u); fpTile(d, g, P, k + 1, c.x, c.y + 2 * u, c.w, c.h - 2 * u, { mode: 'text', plain: true, num: k + 1, start: 36 }); });
 });
 
+
+/* ======================= five newspaper-front styles (15-19): the page structure of traditional print fronts, drawn with your own masthead ======================= */
+function fpEars(d, g, P, x, y, w, h, lines, o) { // the small boxed "ears" beside a masthead
+  const ctx = d.ctx, u = g.u; o = o || {}; ctx.save(); if (o.fill) { ctx.fillStyle = o.fill; ctx.fillRect(x, y, w, h); } if (o.stroke) { ctx.strokeStyle = o.stroke; ctx.lineWidth = 2 * u; ctx.strokeRect(x, y, w, h); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const lh = h / lines.length; lines.forEach((t, k) => { const sz = Math.min(22 * u, lh * 0.55); ctx.font = d.font('head', sz, k === 0 ? 800 : 600); ctx.fillStyle = o.color || P.ink; ctx.fillText(fitOne(d, String(t).toUpperCase(), w - 12 * u, 'head', k === 0 ? 800 : 600, sz, 10 * u), x + w / 2, y + lh * (k + 0.5)); }); ctx.restore();
+}
+const fpDate = d => Dt.weekday(d.cfg.dateISO) + ', ' + Dt.long(d.cfg.dateISO);
+
+/* 15 Daily Tabloid — heavy masthead with ears, a shouting lead headline over a wide photo, two-column second stories */
+defineFrontpageStyle(15, 'Daily Tabloid', 'Heavy masthead with date ears, a huge lead headline over a wide photo and tight second stories.', 'paper', (d, g, P) => {
+  sBg(d, P); const ctx = d.ctx, u = g.u, ns = d.cfg.slots.length - 1, w = g.right - g.left; let y = g.top;
+  const earW = Math.min(190 * u, w * 0.2), mh = (g.land ? 78 : 104) * u; ctx.fillStyle = P.accent; ctx.fillRect(g.left, y, w - earW - 12 * u, mh);
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const mt = (d.b.mastheadText || d.b.outletName || 'THE FRONTPAGE').toUpperCase(); let f = mh * 0.7; ctx.font = d.font('head', f, 800); while (ctx.measureText(mt).width > w - earW - 60 * u && f > 20 * u) { f *= 0.94; ctx.font = d.font('head', f, 800); } ctx.fillStyle = P.onAccent; ctx.fillText(mt, g.left + 22 * u, y + mh / 2 + 2 * u); ctx.restore();
+  fpEars(d, g, P, g.right - earW, y, earW, mh, [Dt.weekday(d.cfg.dateISO), Dt.short(d.cfg.dateISO)], { stroke: P.ink });
+  y += mh + 8 * u; sRule(d, g.left, y, w, P.ink, 6 * u); y += 20 * u;
+  const fh = 54 * u, fy = g.bottom - fh; fpFoot(d, g, P, g.left, fy, w); const box = { x: g.left, y, w, h: fy - 16 * u - y };
+  if (g.land) { const lw = Math.round(w * 0.58), L = { x: box.x, y: box.y, w: lw, h: box.h };
+    const hh = L.h * 0.42; fpCat(d, g, P, d.cfg.slots[0].category, L.x, L.y, L.w, { size: 22 }); sHead(d, g, P, d.cfg.slots[0].headline, L.x, L.y + 28 * u, L.w, hh - 28 * u, { start: 100, min: 26, lh: 0.95 }); fpImg(d, 0, L.x, L.y + hh + 8 * u, L.w, L.h - hh - 8 * u, { r: 0 });
+    fpRows(ns, { x: box.x + lw + 18 * u, y: box.y, w: w - lw - 18 * u, h: box.h }, 8 * u, 96 * u).forEach((c, k) => { sRule(d, c.x, c.y, c.w, P.ink, 2 * u); fpTile(d, g, P, k + 1, c.x, c.y + 4 * u, c.w, c.h - 4 * u, { mode: 'side', plain: true, num: k + 1, start: 30 }); }); return; }
+  const hh = box.h * (ns > 6 ? 0.26 : 0.3); fpCat(d, g, P, d.cfg.slots[0].category, box.x, box.y, w, { size: 24 });
+  sHead(d, g, P, d.cfg.slots[0].headline, box.x, box.y + 32 * u, w, hh - 32 * u, { start: 130, min: 30, lh: 0.93 });
+  const ph = box.h * (ns > 6 ? 0.3 : 0.34); fpImg(d, 0, box.x, box.y + hh, w, ph, { r: 0 }); const gy = box.y + hh + ph + 14 * u;
+  fpGrid(ns, { x: box.x, y: gy, w, h: box.y + box.h - gy }, 16 * u, 2.4).forEach((c, k) => { sRule(d, c.x, c.y, c.w, P.ink, 3 * u); fpTile(d, g, P, k + 1, c.x, c.y + 4 * u, c.w, c.h - 4 * u, { mode: c.h > 170 * u && c.w > 330 * u ? 'side' : 'text', plain: true, num: k + 1, start: 34 }); });
+});
+
+/* 16 Broadsheet — serif masthead between two ears under triple rules; three columns: briefs | lead | briefs */
+defineFrontpageStyle(16, 'Broadsheet', 'Serif masthead between two ears, triple rule and a three-column page with a wide lead.', 'paper', (d, g, P) => {
+  sBg(d, P); const ctx = d.ctx, u = g.u, ns = d.cfg.slots.length - 1, w = g.right - g.left; let y = g.top;
+  const earW = Math.min(170 * u, w * 0.17), mh = (g.land ? 70 : 96) * u;
+  fpEars(d, g, P, g.left, y + 6 * u, earW, mh - 12 * u, [d.b.tagline || 'Daily', Dt.short(d.cfg.dateISO)], { stroke: P.line }); fpEars(d, g, P, g.right - earW, y + 6 * u, earW, mh - 12 * u, ['Weather', 'See inside'], { stroke: P.line });
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const mt = d.b.mastheadText || d.b.outletName || 'The Frontpage'; let f = mh * 0.78; ctx.font = d.serif(f, 800); while (ctx.measureText(mt).width > w - earW * 2 - 40 * u && f > 20 * u) { f *= 0.94; ctx.font = d.serif(f, 800); } ctx.fillStyle = P.ink; ctx.fillText(mt, g.left + w / 2, y + mh / 2 + 4 * u); ctx.restore();
+  y += mh + 6 * u; sRule(d, g.left, y, w, P.ink, 5 * u); sRule(d, g.left, y + 10 * u, w, P.ink, 1.5 * u);
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = d.font('head', 20 * u, 700); ctx.fillStyle = P.sub; ctx.fillText(fpDate(d).toUpperCase(), g.left + w / 2, y + 20 * u); ctx.restore(); y += 56 * u;
+  const fh = 54 * u, fy = g.bottom - fh; fpFoot(d, g, P, g.left, fy, w); const box = { x: g.left, y, w, h: fy - 16 * u - y };
+  if (g.land || ns < 2) { const L = { x: box.x, y: box.y, w: Math.round(w * 0.5), h: box.h }; fpImg(d, 0, L.x, L.y, L.w, L.h * 0.55, { r: 0 }); let ty = L.y + L.h * 0.55 + 10 * u; ty += fpCat(d, g, P, d.cfg.slots[0].category, L.x, ty, L.w, { size: 20 }); sHead(d, g, P, d.cfg.slots[0].headline, L.x, ty, L.w, L.y + L.h - ty, { serif: true, upper: false, start: 84, min: 24, lh: 1.04 });
+    fpGrid(ns, { x: box.x + L.w + 20 * u, y: box.y, w: w - L.w - 20 * u, h: box.h }, 18 * u, 0.9, 2).forEach((c, k) => fpTile(d, g, P, k + 1, c.x, c.y, c.w, c.h, { mode: 'col', serif: true })); return; }
+  const left = Math.ceil(ns / 2), right = ns - left, gap = 18 * u, cw = Math.round(w * 0.24), mw = w - cw * 2 - gap * 2;
+  const colStack = (n, x0, first) => n ? fpGrid(n, { x: x0, y: box.y, w: cw, h: box.h }, 12 * u, 1, 1).forEach((c, k) => fpTile(d, g, P, first + k, c.x, c.y, c.w, c.h, { mode: 'col', serif: true, start: 30 })) : null;
+  colStack(left, box.x, 1); const mx = box.x + cw + gap; ctx.fillStyle = P.line; ctx.fillRect(mx - gap / 2, box.y, 2 * u, box.h); if (right) ctx.fillRect(mx + mw + gap / 2, box.y, 2 * u, box.h);
+  fpImg(d, 0, mx, box.y, mw, box.h * 0.46, { r: 0 }); let ty = box.y + box.h * 0.46 + 12 * u; ty += fpCat(d, g, P, d.cfg.slots[0].category, mx, ty, mw, { size: 20 });
+  sHead(d, g, P, d.cfg.slots[0].headline, mx, ty, mw, box.y + box.h - ty, { serif: true, upper: false, start: 96, min: 24, lh: 1.02 }); colStack(right, mx + mw + gap, 1 + left);
+});
+
+/* 17 Sunday Front — quiet, white space, one big picture, serif headline, three-up second stories */
+defineFrontpageStyle(17, 'Sunday Front', 'Quiet front: small masthead, one big picture, a serif headline and three-up second stories.', 'paper', (d, g, P) => {
+  sBg(d, P); const ctx = d.ctx, u = g.u, ns = d.cfg.slots.length - 1, w = g.right - g.left; let y = g.top;
+  ctx.save(); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const mt = d.b.mastheadText || d.b.outletName || 'The Frontpage'; let f = (g.land ? 44 : 56) * u; ctx.font = d.serif(f, 800, true); while (ctx.measureText(mt).width > w * 0.62 && f > 18 * u) { f *= 0.94; ctx.font = d.serif(f, 800, true); } ctx.fillStyle = P.ink; ctx.fillText(mt, g.left, y);
+  ctx.textAlign = 'right'; ctx.font = d.font('head', 20 * u, 700); ctx.fillStyle = P.sub; ctx.fillText(fpDate(d).toUpperCase(), g.right, y + f * 0.35); ctx.restore(); y += f * 1.2; sRule(d, g.left, y, w, P.ink, 2 * u); y += 18 * u;
+  const fh = 54 * u, fy = g.bottom - fh; fpFoot(d, g, P, g.left, fy, w); const box = { x: g.left, y, w, h: fy - 16 * u - y };
+  if (g.land) { const L = { x: box.x, y: box.y, w: Math.round(w * 0.6), h: box.h }; fpImg(d, 0, L.x, L.y, L.w, L.h, { r: 0 }); const rx = L.x + L.w + 24 * u, rw = w - L.w - 24 * u; let ty = box.y; ty += fpCat(d, g, P, d.cfg.slots[0].category, rx, ty, rw, { size: 20 });
+    const hh = box.h * 0.42; sHead(d, g, P, d.cfg.slots[0].headline, rx, ty, rw, hh, { serif: true, upper: false, start: 70, min: 22, lh: 1.05 }); fpRows(ns, { x: rx, y: ty + hh + 12 * u, w: rw, h: box.y + box.h - ty - hh - 12 * u }, 6 * u, 70 * u).forEach((c, k) => { sRule(d, c.x, c.y, c.w, P.line, 2 * u); fpTile(d, g, P, k + 1, c.x, c.y + 2 * u, c.w, c.h - 2 * u, { mode: 'text', plain: true, num: k + 1, serif: true, start: 28 }); }); return; }
+  const ph = box.h * (ns > 6 ? 0.44 : 0.54); fpImg(d, 0, box.x, box.y, w, ph, { r: 0 }); let ty = box.y + ph + 16 * u; ty += fpCat(d, g, P, d.cfg.slots[0].category, box.x, ty, w, { size: 22 });
+  const hh = box.h * (ns > 6 ? 0.18 : 0.2); sHead(d, g, P, d.cfg.slots[0].headline, box.x, ty, w, hh, { serif: true, upper: false, start: 90, min: 26, lh: 1.04 }); const gy = ty + hh + 12 * u;
+  fpGrid(ns, { x: box.x, y: gy, w, h: box.y + box.h - gy }, 22 * u, 1.0, ns <= 3 ? ns : 3).forEach((c, k) => fpTile(d, g, P, k + 1, c.x, c.y, c.w, c.h, { mode: 'col', serif: true, start: 32 }));
+});
+
+/* 18 Banner Front — full-width colour banner masthead, colour block headline beside the photo, kicker-barred grid */
+defineFrontpageStyle(18, 'Banner Front', 'Full-width colour banner, the lead headline on a colour block and kicker-barred second stories.', 'paper', (d, g, P) => {
+  sBg(d, P); const ctx = d.ctx, u = g.u, ns = d.cfg.slots.length - 1, w = g.right - g.left, bh = (g.land ? 100 : 140) * u;
+  ctx.fillStyle = P.accent; ctx.fillRect(0, g.safeT, d.W, bh); const blk = shade(P.accent, -0.62); ctx.fillStyle = blk; ctx.fillRect(0, g.safeT + bh, d.W, 8 * u);
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const mt = (d.b.mastheadText || d.b.outletName || 'THE FRONTPAGE').toUpperCase(); let f = bh * 0.62; ctx.font = d.font('head', f, 800); while (ctx.measureText(mt).width > w * 0.7 && f > 20 * u) { f *= 0.94; ctx.font = d.font('head', f, 800); } ctx.fillStyle = P.onAccent; ctx.fillText(mt, g.left, g.safeT + bh / 2 + 2 * u);
+  ctx.textAlign = 'right'; ctx.font = d.font('head', 22 * u, 700); ctx.fillText(fitOne(d, fpDate(d).toUpperCase(), w * 0.28, 'head', 700, 22 * u, 12 * u), g.right, g.safeT + bh / 2); ctx.restore();
+  const fh = 54 * u, fy = g.bottom - fh; fpFoot(d, g, P, g.left, fy, w); const top = g.safeT + bh + 8 * u + 18 * u, box = { x: g.left, y: top, w, h: fy - 16 * u - top }, pl = fpPlan(g, box, ns, { frac: ns > 6 ? 0.5 : 0.56 }), L = pl.lead;
+  if (g.land) { fpImg(d, 0, L.x, L.y, L.w, L.h * 0.62, { r: 0 }); ctx.fillStyle = blk; ctx.fillRect(L.x, L.y + L.h * 0.62, L.w, L.h * 0.38); sHead(d, g, { ink: P.bg }, d.cfg.slots[0].headline, L.x + 18 * u, L.y + L.h * 0.62 + 12 * u, L.w - 36 * u, L.h * 0.38 - 24 * u, { color: '#fff', start: 78, min: 22, valign: 'middle' }); }
+  else { const pw = Math.round(L.w * 0.56); fpImg(d, 0, L.x, L.y, pw, L.h, { r: 0 }); ctx.fillStyle = blk; ctx.fillRect(L.x + pw, L.y, L.w - pw, L.h); fpCat(d, g, { accent: P.accent }, d.cfg.slots[0].category, L.x + pw + 18 * u, L.y + 18 * u, L.w - pw - 36 * u, { size: 20 }); sHead(d, g, P, d.cfg.slots[0].headline, L.x + pw + 18 * u, L.y + 56 * u, L.w - pw - 36 * u, L.h - 76 * u, { color: '#fff', start: 84, min: 22, lh: 0.97 }); }
+  fpGrid(ns, pl.grid, 14 * u, 1.1).forEach((c, k) => { ctx.fillStyle = P.accent; ctx.fillRect(c.x, c.y, c.w, 8 * u); fpTile(d, g, P, k + 1, c.x, c.y + 8 * u, c.w, c.h - 8 * u, { mode: c.h > 230 * u ? 'below' : 'side', r: 0, num: k + 1, start: 34 }); });
+});
+
+/* 19 Gazette — old-style ruled front: ornamental rules, centred serif masthead, deck headline, text-first columns */
+defineFrontpageStyle(19, 'Gazette', 'Old-style ruled front: ornamental rules, deck headline and text-first columns with small pictures.', 'paper', (d, g, P) => {
+  sBg(d, P); const ctx = d.ctx, u = g.u, ns = d.cfg.slots.length - 1, w = g.right - g.left; let y = g.top;
+  sRule(d, g.left, y, w, P.ink, 2 * u); y += 8 * u; sRule(d, g.left, y, w, P.ink, 6 * u); y += 22 * u;
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; const mt = d.b.mastheadText || d.b.outletName || 'The Frontpage'; let f = (g.land ? 64 : 92) * u; ctx.font = d.serif(f, 800, true); while (ctx.measureText(mt).width > w * 0.9 && f > 22 * u) { f *= 0.94; ctx.font = d.serif(f, 800, true); } ctx.fillStyle = P.ink; ctx.fillText(mt, g.left + w / 2, y); y += f * 1.15; ctx.restore();
+  sRule(d, g.left, y, w, P.ink, 2 * u); y += 8 * u; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = d.font('head', 20 * u, 700); ctx.fillStyle = P.ink; ctx.fillText(fpDate(d).toUpperCase() + (d.b.tagline ? '   ◆   ' + d.b.tagline.toUpperCase() : ''), g.left + w / 2, y + 6 * u); ctx.restore(); y += 40 * u; sRule(d, g.left, y, w, P.ink, 5 * u); y += 20 * u;
+  const fh = 54 * u, fy = g.bottom - fh; fpFoot(d, g, P, g.left, fy, w); const box = { x: g.left, y, w, h: fy - 16 * u - y }, pl = fpPlan(g, box, ns, { frac: ns > 6 ? 0.42 : 0.48, lfrac: 0.52 }), L = pl.lead;
+  if (g.land) { fpImg(d, 0, L.x, L.y, L.w, L.h * 0.5, { r: 0 }); } else { const pw = Math.round(L.w * 0.42); fpImg(d, 0, L.x + L.w - pw, L.y, pw, L.h, { r: 0 }); L.w -= pw + 18 * u; }
+  const ly = g.land ? L.y + L.h * 0.5 + 12 * u : L.y, lh = g.land ? L.h * 0.5 - 12 * u : L.h; let ty = ly + fpCat(d, g, P, d.cfg.slots[0].category, L.x, ly, L.w, { size: 20 }); sHead(d, g, P, d.cfg.slots[0].headline, L.x, ty, L.w, ly + lh - ty, { serif: true, upper: false, start: 88, min: 24, lh: 1.02 });
+  fpGrid(ns, pl.grid, 14 * u, 1.2).forEach((c, k) => { sRule(d, c.x, c.y, c.w, P.ink, 2 * u); fpTile(d, g, P, k + 1, c.x, c.y + 4 * u, c.w, c.h - 4 * u, { mode: c.w > 300 * u && c.h > 150 * u ? 'side' : 'col', plain: true, serif: true, num: k + 1, start: 30 }); });
+});
+
 /* ---------- registry helpers used by the editor ---------- */
 function frontpageSizeLabel(id) { return studioSizeLabel(id); }
 function frontpageSample(n) {
@@ -3259,7 +3343,7 @@ function studioEditor(m, o) {
 const FP_MAX_SUP = 9, FP_MIN_SUP = 2;
 const Pulse = {
   draft: null,
-  blank() { return { dateISO: todayISO(), styleId: 0, tone: 'dark', sizeId: 'portrait', lead: null, supports: [], ov: {}, brandOv: {} }; },
+  blank() { return { dateISO: todayISO(), styleId: 0, tone: 'dark', sizeId: 'portrait', numbers: true, lead: null, supports: [], ov: {}, brandOv: {} }; },
   async load() { const r = await DB.get('kv', 'pulseDraft'); this.draft = Object.assign(this.blank(), r ? r.value : {}); this.sanitize(true); },
   save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft, updatedAt: Date.now() }).then(() => { if (typeof Sync !== 'undefined') Sync.schedule(); }).catch(() => { }); }, 250),
   eligible() { return Stories.list.filter(s => s.includeInPulse); },
@@ -3281,7 +3365,7 @@ const Pulse = {
     const st = Stories.get(id); if (!st) return null; const o = this.draft.ov[id] || {};
     return { storyId: id, headline: (o.headline || '').trim() || st.headline, category: st.category, photo: { src: st.photo, zoom: o.zoom || 1, x: o.x || 0, y: o.y || 0 }, url: storyLink(st) };
   },
-  cfg() { const d = this.draft; return { styleId: d.styleId, tone: d.tone, sizeId: d.sizeId, dateISO: d.dateISO, slots: [d.lead, ...d.supports].filter(Boolean).map(i => this.slot(i)).filter(Boolean) }; },
+  cfg() { const d = this.draft; return { numbers: d.numbers !== false, styleId: d.styleId, tone: d.tone, sizeId: d.sizeId, dateISO: d.dateISO, slots: [d.lead, ...d.supports].filter(Boolean).map(i => this.slot(i)).filter(Boolean) }; },
   canExport() { const d = this.draft; return !!d.lead && d.supports.length >= FP_MIN_SUP; }
 };
 
@@ -3342,7 +3426,7 @@ function viewPulse(m) {
   let stTimer;
   function paintStyles() { // 15 style cards, thumbnails drawn with sample content in the chosen size and tone
     const n = Math.max(3, Math.min(FRONTPAGE_MAX, (D.lead ? 1 : 0) + D.supports.length || 6)); const z = STUDIO_SIZES[D.sizeId];
-    const cards = Ent.styles().map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
+    const cards = Ent.styles().map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
     styleHost.replaceChildren(el('div', { class: 'stg', style: 'grid-template-columns:repeat(auto-fill,minmax(130px,1fr))' }, cards));
     clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.dataset.sid, D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
   }
@@ -3356,6 +3440,7 @@ function viewPulse(m) {
         wdOut = el('div', { style: 'margin:-4px 0 14px;font-weight:700;color:var(--red2)' }, Dt.weekday(D.dateISO) + ' · ' + Dt.long(D.dateISO)),
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
+        el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());

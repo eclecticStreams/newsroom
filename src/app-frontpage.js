@@ -3,7 +3,7 @@
 const FP_MAX_SUP = 9, FP_MIN_SUP = 2;
 const Pulse = {
   draft: null,
-  blank() { return { dateISO: todayISO(), styleId: 0, tone: 'dark', sizeId: 'portrait', lead: null, supports: [], ov: {}, brandOv: {} }; },
+  blank() { return { dateISO: todayISO(), styleId: 0, tone: 'dark', sizeId: 'portrait', numbers: true, lead: null, supports: [], ov: {}, brandOv: {} }; },
   async load() { const r = await DB.get('kv', 'pulseDraft'); this.draft = Object.assign(this.blank(), r ? r.value : {}); this.sanitize(true); },
   save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft, updatedAt: Date.now() }).then(() => { if (typeof Sync !== 'undefined') Sync.schedule(); }).catch(() => { }); }, 250),
   eligible() { return Stories.list.filter(s => s.includeInPulse); },
@@ -25,7 +25,7 @@ const Pulse = {
     const st = Stories.get(id); if (!st) return null; const o = this.draft.ov[id] || {};
     return { storyId: id, headline: (o.headline || '').trim() || st.headline, category: st.category, photo: { src: st.photo, zoom: o.zoom || 1, x: o.x || 0, y: o.y || 0 }, url: storyLink(st) };
   },
-  cfg() { const d = this.draft; return { styleId: d.styleId, tone: d.tone, sizeId: d.sizeId, dateISO: d.dateISO, slots: [d.lead, ...d.supports].filter(Boolean).map(i => this.slot(i)).filter(Boolean) }; },
+  cfg() { const d = this.draft; return { numbers: d.numbers !== false, styleId: d.styleId, tone: d.tone, sizeId: d.sizeId, dateISO: d.dateISO, slots: [d.lead, ...d.supports].filter(Boolean).map(i => this.slot(i)).filter(Boolean) }; },
   canExport() { const d = this.draft; return !!d.lead && d.supports.length >= FP_MIN_SUP; }
 };
 
@@ -86,7 +86,7 @@ function viewPulse(m) {
   let stTimer;
   function paintStyles() { // 15 style cards, thumbnails drawn with sample content in the chosen size and tone
     const n = Math.max(3, Math.min(FRONTPAGE_MAX, (D.lead ? 1 : 0) + D.supports.length || 6)); const z = STUDIO_SIZES[D.sizeId];
-    const cards = Ent.styles().map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
+    const cards = Ent.styles().map(s => { const cv = el('canvas'); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : ''), title: s.blurb, onclick: () => { D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
     styleHost.replaceChildren(el('div', { class: 'stg', style: 'grid-template-columns:repeat(auto-fill,minmax(130px,1fr))' }, cards));
     clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.dataset.sid, D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
   }
@@ -100,6 +100,7 @@ function viewPulse(m) {
         wdOut = el('div', { style: 'margin:-4px 0 14px;font-weight:700;color:var(--red2)' }, Dt.weekday(D.dateISO) + ' · ' + Dt.long(D.dateISO)),
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
+        el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());

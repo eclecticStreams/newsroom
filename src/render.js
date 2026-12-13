@@ -392,7 +392,8 @@ async function prepare(kind, cfg, brandEff) {
   const logoImg = await loadImage(logoSrc);
   const photos = kind === 'pulse' || kind === 'frontpage' ? cfg.slots.map(s => s && s.photo) : [cfg.photo];
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
-  return { kind, cfg, b: brandEff, logoImg, imgs };
+  const iconImg = kind === 'frontpage' && !logoImg ? await loadImage(MEDIARY_ASSETS.symbol) : null; // no logo yet: the Mediary icon stands in on a Frontpage
+  return { kind, cfg, b: brandEff, logoImg, iconImg, imgs };
 }
 function drawPrepared(canvas, prep, scale) {
   const { w, h } = sizeOf(prep.kind, prep.cfg); scale = scale || 1;
@@ -401,7 +402,7 @@ function drawPrepared(canvas, prep, scale) {
   ctx.clearRect(0, 0, w, h);
   const warnings = [];
   const d = {
-    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, imgs: prep.imgs,
+    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, iconImg: prep.iconImg, imgs: prep.imgs,
     font: (kind, size, weight, italic) => fontString(prep.b, kind, size, weight, italic),
     serif: (size, weight, italic) => (italic ? 'italic ' : '') + (weight || 700) + ' ' + size + 'px "Playfair Display",Georgia,"Liberation Serif","Times New Roman",serif',
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings

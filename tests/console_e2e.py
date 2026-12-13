@@ -51,9 +51,9 @@ try:
     o=[x for x in state()['organizations'] if x['slug']=='beta'][0]; ok(o['limits'].get('max_stories')==1 and o['features']['tones']==['dark'] and 4 not in o['features']['frontpage_styles'],'limits and allowed tones/styles saved')
     ok(any(a['action']=='outlet.limits' for a in state()['audit']) and any(a['action']=='outlet.features' for a in state()['audit']),'changes are written to the audit log')
     B.reload(); B.wait_for_function(READY); B.goto(URL+'#studio'); B.wait_for_selector('.tcard'); tones=B.locator('select').nth(2).inner_text() if B.locator('select').count()>2 else ''
-    ok(B.evaluate("Ent.tones().map(t=>t.id).join()")=='dark','outlet B now only has the Dark tone'); ok(B.evaluate("Ent.styles().length")==14,'outlet B has 14 of 15 Frontpage styles'); ok(B.evaluate("STUDIO.templates.filter(t=>Ent.templateOk(t.id)).length")==57,'outlet B sees 57 of 228 templates')
+    ok(B.evaluate("Ent.tones().map(t=>t.id).join()")=='dark','outlet B now only has the Dark tone'); ok(B.evaluate("Ent.styles().length")==19,'outlet B has 19 of 20 Frontpage styles'); ok(B.evaluate("STUDIO.templates.filter(t=>Ent.templateOk(t.id)).length")==57,'outlet B sees 57 of 228 templates')
     B.goto(URL+'#studio/new/overlay-light'); time.sleep(.6); ok('studio/new' not in B.evaluate("location.hash"),'opening a blocked template is refused')
-    B.goto(URL+'#pulse'); B.wait_for_selector('.stg .tcard'); ok(B.locator('.stg .tcard').count()==14 and B.locator('.toneb').count()==1,'Frontpage editor offers only allowed styles and tones')
+    B.goto(URL+'#pulse'); B.wait_for_selector('.stg .tcard'); ok(B.locator('.stg .tcard').count()==19 and B.locator('.toneb').count()==1,'Frontpage editor offers only allowed styles and tones')
     # suspend outlet
     A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); A.locator('input[placeholder^="Search outlets"]').fill('beta'); A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use')
     A.locator('select').first.select_option('suspended'); A.locator('input[placeholder^="e.g. Unpaid"]').fill('Unpaid invoice'); A.get_by_role('button',name='Save changes').click(); A.wait_for_selector('.modal button:has-text("Suspend outlet")'); A.locator('.modal button:has-text("Suspend outlet")').click(); time.sleep(1.2)

@@ -1,4 +1,10 @@
 # Changelog
+## 1.8.0 — 2026-12-13
+**Frontpage: 20 styles, number switch, default icon** (first part of the design-polish list).
+- Five new **newspaper-front styles** (15-19) that follow the page structure of traditional print fronts, using your own masthead and colours (no real newspaper's name or logo is copied): Daily Tabloid, Broadsheet, Sunday Front, Banner Front, Gazette. The Frontpage now has 20 styles x 4 tones x 4 sizes.
+- **Story numbers on/off:** a "Show story numbers" switch in the Frontpage editor; it applies to every style.
+- **Default icon:** until an outlet attaches its own logo, a Frontpage footer shows the Mediary icon and the outlet name.
+- Still queued from your list (next releases): news templates to 20, flyer redesign (Independence, back to school, New Year, Christmas, congratulations, birthday; 3 styles each), press release / rejoinder / memo styles, Frontpage PDF.
 ## 1.7.0 — 2026-12-13
 **Owner Console** — a dashboard for the platform owner (people with platform-owner access only).
 - Overview: outlets, people, stories, graphics, sign-ups over 30 days, and a "needs attention" list (suspended outlets or people, outlets near a limit, outlets with no activity for 30 days).
