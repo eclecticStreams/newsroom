@@ -1,4 +1,10 @@
 # Changelog
+## 1.8.2 — Occasions & greetings flyers
+- New Studio family "Occasions & greetings": Independence, Welcome back to school, New Year, Christmas, Congratulations and Birthday, three designed layouts each (18 layouts x 4 tones = 72 templates; Studio now has 300).
+- Each occasion has its own festive palette; the tone (Dark / Light / Brand / Ink) switches the page between deep colour, paper, brand colour and near-black. Logo, footer, QR and contacts still come from the Brand Kit.
+- All layouts adapt to Portrait, Story, Square and Landscape. Photo layouts (Independence arch, school photo wave, congratulations portrait, birthday photo) accept a photo; the rest work without one. New Year numerals and the birthday age badge use the "Big figure" field.
+- Existing Festive Greeting, Photo Greeting and Congratulations layouts in Announcements & promo are unchanged. No database change.
+
 ## 1.8.1 — News graphics: 20 styles
 - 10 new news-graphic styles (ids 10–19): Broadsheet Column, Bold Block, Sidebar, Quote Card, Photo Frame, Clean White, Roundel, Cover Story, Dispatch, Daily Date. Three sit on light paper.
 - News graphics now have 20 styles, matching The Frontpage. Existing graphics and styles 0–9 are unchanged.

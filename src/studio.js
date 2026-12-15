@@ -20,7 +20,8 @@ const STUDIO_FAMILIES = [
   { id: 'news', name: 'News core', blurb: 'Breaking, top stories, photo stories and text-only news cards.' },
   { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' },
   { id: 'sbp', name: 'Sports, business & politics', blurb: 'Scores and fixtures, market figures and rates, election results, polls and decisions.' },
-  { id: 'promo', name: 'Announcements & promo', blurb: 'Public notices, events, hiring, adverts, coupons and greetings.' }
+  { id: 'promo', name: 'Announcements & promo', blurb: 'Public notices, events, hiring, adverts, coupons and greetings.' },
+  { id: 'occasion', name: 'Occasions & greetings', blurb: 'Independence, back to school, New Year, Christmas, congratulations and birthday flyers, three designs each.' }
 ];
 const STUDIO = { templates: [], byId: {}, layouts: {} };
 
