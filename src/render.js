@@ -26,7 +26,17 @@ const STYLES = [
   { id: 6, name: 'Spotlight', blurb: 'Big photo on top with a bold colour headline card.' },
   { id: 7, name: 'Newsflash', blurb: 'Full-bleed photo, headline over the image, ticker strip.' },
   { id: 8, name: 'Statement', blurb: 'Slim photo banner and a huge, text-first headline.' },
-  { id: 9, name: 'Polaroid', blurb: 'Tilted photo frame with tape and a centred headline.' }
+  { id: 9, name: 'Polaroid', blurb: 'Tilted photo frame with tape and a centred headline.' },
+  { id: 10, name: 'Broadsheet Column', blurb: 'Cream paper, masthead band, serif headline, ruled like print.' },
+  { id: 11, name: 'Bold Block', blurb: 'Brand-colour slab with a huge headline; photo card cuts across it.' },
+  { id: 12, name: 'Sidebar', blurb: 'Tall colour spine with a vertical label, one clean column.' },
+  { id: 13, name: 'Quote Card', blurb: 'Round portrait, big quote mark, serif italic headline.' },
+  { id: 14, name: 'Photo Frame', blurb: 'Cream border, framed photo, white headline card.' },
+  { id: 15, name: 'Clean White', blurb: 'Photo first, soft corners, dark headline, lots of air.' },
+  { id: 16, name: 'Roundel', blurb: 'Circular photo with a halo ring, all centred.' },
+  { id: 17, name: 'Cover Story', blurb: 'Full-page photo, big masthead, serif headline.' },
+  { id: 18, name: 'Dispatch', blurb: 'Black-and-white photo on a colour block, stamp label.' },
+  { id: 19, name: 'Daily Date', blurb: 'Oversized day number with month and weekday.' }
 ];
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };

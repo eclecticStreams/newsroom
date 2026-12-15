@@ -1,4 +1,9 @@
 # Changelog
+## 1.8.1 — News graphics: 20 styles
+- 10 new news-graphic styles (ids 10–19): Broadsheet Column, Bold Block, Sidebar, Quote Card, Photo Frame, Clean White, Roundel, Cover Story, Dispatch, Daily Date. Three sit on light paper.
+- News graphics now have 20 styles, matching The Frontpage. Existing graphics and styles 0–9 are unchanged.
+- No database change.
+
 ## 1.8.0 — 2026-12-13
 **Frontpage: 20 styles, number switch, default icon** (first part of the design-polish list).
 - Five new **newspaper-front styles** (15-19) that follow the page structure of traditional print fronts, using your own masthead and colours (no real newspaper's name or logo is copied): Daily Tabloid, Broadsheet, Sunday Front, Banner Front, Gazette. The Frontpage now has 20 styles x 4 tones x 4 sizes.
