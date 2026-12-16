@@ -101,6 +101,7 @@ function viewPulse(m) {
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
         el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
+        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Morning Pulse structure', onclick: onePlusThree }, '1 lead + 3 stories')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());
@@ -135,6 +136,17 @@ function viewPulse(m) {
       await Graphics.add(rec); toast(`The Frontpage for ${Dt.long(D.dateISO)} saved to the library (version ${rec.version})`, 's'); return rec;
     } catch (e) { toast('Could not save: ' + e.message, 'e'); return null; }
   }
+  async function dlPdf() {
+    const rec = await saveRecord(); if (!rec) return;
+    try { const out = await exportPdf('frontpage', rec.cfg, Brand.merge(rec.brand, { studioScale: Brand.current.studioScale, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `frontpage-${rec.dateISO}-style${rec.styleId}-${rec.cfg.tone}-${rec.cfg.sizeId}-v${rec.version}.pdf`); toast('Downloaded PDF', 's'); } catch (e) { toast(e.message, 'e'); }
+  }
+  function onePlusThree() { // the Morning Pulse structure: 1 lead + 3 supporting
+    const pool = Pulse.eligible().map(s => s.id).filter(id => id !== D.lead);
+    if (!D.lead) D.lead = pool.shift() || null;
+    const keep = D.supports.filter(id => id !== D.lead).slice(0, 3); for (const id of pool) { if (keep.length >= 3) break; if (!keep.includes(id)) keep.push(id); }
+    D.supports = keep; Pulse.save(); paintComposer(); sched();
+    toast(keep.length >= FP_MIN_SUP ? `Set to 1 lead + ${keep.length} supporting` + (keep.length < 3 ? ' (only ' + keep.length + ' eligible stories saved)' : '') : 'Not enough eligible stories yet.', keep.length >= FP_MIN_SUP ? 's' : 'w');
+  }
   async function dl(all) {
     const rec = await saveRecord(); if (!rec) return;
     try {
@@ -145,7 +157,7 @@ function viewPulse(m) {
       if (all) toast('Downloaded all 4 sizes', 's');
     } catch (e) { toast(e.message, 'e'); }
   }
-  pv.append(el('div', { class: 'row', style: 'margin-bottom:12px' }, el('button', { class: 'btn pri', onclick: () => dl(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => dl(true) }, '⬇ All 4 sizes'), el('button', { class: 'btn', onclick: saveRecord }, 'Save to Library')),
+  pv.append(el('div', { class: 'row', style: 'margin-bottom:12px' }, el('button', { class: 'btn pri', onclick: () => dl(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => dl(true) }, '⬇ All 4 sizes'), el('button', { class: 'btn', onclick: dlPdf }, '⬇ PDF'), el('button', { class: 'btn', onclick: saveRecord }, 'Save to Library')),
     el('div', { class: 'canvas-wrap' }, canvas), info, readyHost, warnHost);
   m.append(el('div', { class: 'pulse' }, el('div', { class: 'pl' }, left, composer), pv));
   paintList(); paintComposer(); refresh(); App.cleanup = () => { token++; clearTimeout(stTimer); };

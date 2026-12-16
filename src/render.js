@@ -438,15 +438,16 @@ async function exportBlob(kind, cfg, brandEff) {
   const jpg = brandEff.exportFormat === 'jpg';
   return new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height, ext: jpg ? 'jpg' : 'png' }) : rej(new Error('Export failed — the image may be too large for this browser. Lower the export quality in Brand Settings.')), jpg ? 'image/jpeg' : 'image/png', 0.95));
 }
-/* A4 document export: one page, the artwork fills the sheet (595 x 842 pt). */
+/* PDF export: one page, the artwork fills the sheet (A4 for documents; other sizes keep their own proportions on a page 842 pt on the long side). */
 async function exportPdf(kind, cfg, brandEff) {
   const c = document.createElement('canvas'), s = Math.max(1, Math.min(2, exportScale(kind, brandEff))); await renderTo(c, kind, cfg, brandEff, s);
   const jpg = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PDF export failed — try a lower export quality in Brand Settings.')), 'image/jpeg', 0.93)), data = new Uint8Array(await jpg.arrayBuffer());
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0; const put = x => { const u8 = typeof x === 'string' ? enc.encode(x) : x; parts.push(u8); len += u8.length; };
   const obj = (n, body) => { offs[n] = len; put(n + ' 0 obj\n' + body + '\nendobj\n'); };
+  const a4 = kind === 'studio' && STUDIO_SIZES[studioSizeFor(studioTemplate(cfg.templateId), cfg.sizeId)].doc, L = 841.89, pw = a4 ? 595.28 : c.height >= c.width ? +(L * c.width / c.height).toFixed(2) : L, ph = a4 ? L : c.height >= c.width ? L : +(L * c.height / c.width).toFixed(2);
   put('%PDF-1.4\n'); obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
-  const cs = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'; obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+  const cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q'; obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
   offs[5] = len; put('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + c.width + ' /Height ' + c.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + data.length + ' >>\nstream\n'); put(data); put('\nendstream\nendobj\n');
   const xr = len; put('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
   return { blob: new Blob(parts, { type: 'application/pdf' }), w: c.width, h: c.height, ext: 'pdf' };

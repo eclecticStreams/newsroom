@@ -29,6 +29,12 @@ with sync_playwright() as p:
     pg.get_by_text('Show story numbers').click(); pg.wait_for_timeout(300); chk('numbers switch stored and passed to the render',pg.evaluate("Pulse.draft.numbers===false && Pulse.cfg().numbers===false"))
     pg.locator('button',has_text='Save to Library').click(); pg.wait_for_timeout(1200)
     chk('saved as kind frontpage',pg.evaluate("Graphics.list.some(g=>g.kind==='frontpage'&&g.cfg.slots.length===10&&g.cfg.styleId===12)"))
+    # 1.8.5: 1 lead + 3 shortcut and PDF download
+    pg.get_by_text('1 lead + 3 stories').click(); pg.wait_for_timeout(500)
+    chk('1+3 shortcut leaves 1 lead and 3 supporting',pg.evaluate("Pulse.draft.supports.length")==3 and pg.evaluate("!!Pulse.draft.lead"))
+    with pg.expect_download() as dlx: pg.locator('button',has_text='⬇ PDF').click()
+    fn=dlx.value.suggested_filename; path=dlx.value.path(); head=open(path,'rb').read(8)
+    chk('PDF downloads with .pdf name and PDF header',fn.endswith('.pdf') and head.startswith(b'%PDF-'))
     # an old Morning Pulse graphic opens in The Frontpage with the same style and stories
     pg.evaluate("""async()=>{const ids=Stories.list.slice(0,4).map(s=>s.id);await Graphics.add({id:'gfx_old',kind:'pulse',storyId:ids[0],title:'Morning Pulse',styleId:6,createdAt:Date.now(),dateISO:'2026-12-01',cfg:{styleId:6,dateISO:'2026-12-01',slots:[]},compose:{dateISO:'2026-12-01',styleId:6,lead:ids[0],supports:ids.slice(1),ov:{},partial:false,brandOv:{}},brand:clone(DEFAULT_BRAND),thumb:'',version:1})}""")
     pg.evaluate("location.hash='#library'"); pg.wait_for_selector('.gcard')

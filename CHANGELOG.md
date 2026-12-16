@@ -1,4 +1,9 @@
 # Changelog
+## 1.8.5 — Frontpage PDF and 1+3 shortcut
+- The Frontpage: "⬇ PDF" downloads the front page as a one-page PDF in the chosen size (portrait, story, square or landscape proportions).
+- "Layout shortcut: 1 lead + 3 stories" sets the original Morning Pulse structure in one click (keeps the lead and picks up to 3 supporting stories, topping up from eligible stories).
+- `exportPdf` now sizes the page to the artwork; A4 documents are unchanged. No database change.
+
 ## 1.8.4 — Per-template sizes, A4 documents
 - A template can now offer only the sizes that suit it (`sizes` option on `defineLayout`). Templates without it keep the four image sizes.
 - New A4 page size (210x297 mm). Press releases, rejoinders and memos are A4 only; their gallery cards show at A4 and the editor shows a fixed A4 size.

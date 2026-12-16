@@ -276,7 +276,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.8.4' };
+const PP = { VERSION: '1.8.5' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1258,15 +1258,16 @@ async function exportBlob(kind, cfg, brandEff) {
   const jpg = brandEff.exportFormat === 'jpg';
   return new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height, ext: jpg ? 'jpg' : 'png' }) : rej(new Error('Export failed — the image may be too large for this browser. Lower the export quality in Brand Settings.')), jpg ? 'image/jpeg' : 'image/png', 0.95));
 }
-/* A4 document export: one page, the artwork fills the sheet (595 x 842 pt). */
+/* PDF export: one page, the artwork fills the sheet (A4 for documents; other sizes keep their own proportions on a page 842 pt on the long side). */
 async function exportPdf(kind, cfg, brandEff) {
   const c = document.createElement('canvas'), s = Math.max(1, Math.min(2, exportScale(kind, brandEff))); await renderTo(c, kind, cfg, brandEff, s);
   const jpg = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PDF export failed — try a lower export quality in Brand Settings.')), 'image/jpeg', 0.93)), data = new Uint8Array(await jpg.arrayBuffer());
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0; const put = x => { const u8 = typeof x === 'string' ? enc.encode(x) : x; parts.push(u8); len += u8.length; };
   const obj = (n, body) => { offs[n] = len; put(n + ' 0 obj\n' + body + '\nendobj\n'); };
+  const a4 = kind === 'studio' && STUDIO_SIZES[studioSizeFor(studioTemplate(cfg.templateId), cfg.sizeId)].doc, L = 841.89, pw = a4 ? 595.28 : c.height >= c.width ? +(L * c.width / c.height).toFixed(2) : L, ph = a4 ? L : c.height >= c.width ? L : +(L * c.height / c.width).toFixed(2);
   put('%PDF-1.4\n'); obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
-  const cs = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'; obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+  const cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q'; obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
   offs[5] = len; put('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + c.width + ' /Height ' + c.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + data.length + ' >>\nstream\n'); put(data); put('\nendstream\nendobj\n');
   const xr = len; put('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
   return { blob: new Blob(parts, { type: 'application/pdf' }), w: c.width, h: c.height, ext: 'pdf' };
@@ -4158,6 +4159,7 @@ function viewPulse(m) {
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
         el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
+        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Morning Pulse structure', onclick: onePlusThree }, '1 lead + 3 stories')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());
@@ -4192,6 +4194,17 @@ function viewPulse(m) {
       await Graphics.add(rec); toast(`The Frontpage for ${Dt.long(D.dateISO)} saved to the library (version ${rec.version})`, 's'); return rec;
     } catch (e) { toast('Could not save: ' + e.message, 'e'); return null; }
   }
+  async function dlPdf() {
+    const rec = await saveRecord(); if (!rec) return;
+    try { const out = await exportPdf('frontpage', rec.cfg, Brand.merge(rec.brand, { studioScale: Brand.current.studioScale, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `frontpage-${rec.dateISO}-style${rec.styleId}-${rec.cfg.tone}-${rec.cfg.sizeId}-v${rec.version}.pdf`); toast('Downloaded PDF', 's'); } catch (e) { toast(e.message, 'e'); }
+  }
+  function onePlusThree() { // the Morning Pulse structure: 1 lead + 3 supporting
+    const pool = Pulse.eligible().map(s => s.id).filter(id => id !== D.lead);
+    if (!D.lead) D.lead = pool.shift() || null;
+    const keep = D.supports.filter(id => id !== D.lead).slice(0, 3); for (const id of pool) { if (keep.length >= 3) break; if (!keep.includes(id)) keep.push(id); }
+    D.supports = keep; Pulse.save(); paintComposer(); sched();
+    toast(keep.length >= FP_MIN_SUP ? `Set to 1 lead + ${keep.length} supporting` + (keep.length < 3 ? ' (only ' + keep.length + ' eligible stories saved)' : '') : 'Not enough eligible stories yet.', keep.length >= FP_MIN_SUP ? 's' : 'w');
+  }
   async function dl(all) {
     const rec = await saveRecord(); if (!rec) return;
     try {
@@ -4202,7 +4215,7 @@ function viewPulse(m) {
       if (all) toast('Downloaded all 4 sizes', 's');
     } catch (e) { toast(e.message, 'e'); }
   }
-  pv.append(el('div', { class: 'row', style: 'margin-bottom:12px' }, el('button', { class: 'btn pri', onclick: () => dl(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => dl(true) }, '⬇ All 4 sizes'), el('button', { class: 'btn', onclick: saveRecord }, 'Save to Library')),
+  pv.append(el('div', { class: 'row', style: 'margin-bottom:12px' }, el('button', { class: 'btn pri', onclick: () => dl(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => dl(true) }, '⬇ All 4 sizes'), el('button', { class: 'btn', onclick: dlPdf }, '⬇ PDF'), el('button', { class: 'btn', onclick: saveRecord }, 'Save to Library')),
     el('div', { class: 'canvas-wrap' }, canvas), info, readyHost, warnHost);
   m.append(el('div', { class: 'pulse' }, el('div', { class: 'pl' }, left, composer), pv));
   paintList(); paintComposer(); refresh(); App.cleanup = () => { token++; clearTimeout(stTimer); };
