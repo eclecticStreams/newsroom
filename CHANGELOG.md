@@ -1,4 +1,14 @@
 # Changelog
+## 1.9.0 — Assignments, schedule, profile and contributor desk
+- **Assignments** (new menu item; "My Assignments" for writers). Editors and owners create assignments with a title, brief, category, priority, writer, deadline and a note. Leave the writer empty to put it on the **pitch board** for any writer to claim.
+- Writers accept, decline (with a reason) or claim assignments, then use "Write the story", which opens a new story pre-filled from the assignment. Saving links the story; submitting it marks the assignment *submitted*; an editor publishing it marks it *done*. Editors see a **Team workload** table (active, overdue, in review, published in 30 days).
+- **Publication schedule** (new menu item for everyone, also in local-only mode): month calendar of planned stories, published stories and assignment deadlines; pick a day to plan a story or remove its date; "Due to publish" and "Ready but no date" lists. Stories have a new optional **Planned publish date**. Mediary does not publish automatically at that time; the date is the plan.
+- **Dashboard**: editors get a "Today's desk" card (due to publish, waiting for review, overdue and declined assignments, pitch board). Writers get a new **contributor home**: their stories by status, editor's change requests, assignments and deadlines.
+- **My Profile**: name, beat or role, default byline (pre-fills new stories), short bio, change password, and your own activity numbers.
+- Database: `supabase/migrate-1.8-to-1.9.sql` adds `assignments`, `stories.planned_date`, `profiles.bio/beat/default_byline` and the `respond_assignment` function. Writers can only answer their own assignments through that function; they cannot edit titles, deadlines or other people's rows. Visitors cannot reach any of it. `schema.sql`, `grants.sql` and `verify-database.sql` are updated.
+- The app keeps working before the migration is run: stories sync as before, and the new screens say exactly which step is missing.
+- Known limit: assignments are read online (a saved copy opens offline, read-only). If a story is submitted while offline, its assignment catches up the next time the writer opens My Assignments.
+
 ## 1.8.5 — Frontpage PDF and 1+3 shortcut
 - The Frontpage: "⬇ PDF" downloads the front page as a one-page PDF in the chosen size (portrait, story, square or landscape proportions).
 - "Layout shortcut: 1 lead + 3 stories" sets the original Morning Pulse structure in one click (keeps the lead and picks up to 3 supporting stories, topping up from eligible stories).

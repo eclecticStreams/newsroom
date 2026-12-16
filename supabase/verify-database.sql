@@ -76,6 +76,31 @@ with checks(area, what, ok) as (
   select 'console', 'outlet limit triggers installed', (select count(*) from pg_trigger where tgname in ('limit_stories','limit_graphics','limit_members') and not tgisinternal) = 3
   union all
   select 'console', 'at least one platform owner exists', exists (select 1 from public.profiles where is_platform_admin)
+  -- 1.9.0 assignments, schedule, profiles
+  union all
+  select 'assignments', 'table assignments exists with row-level security on', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.assignments')), false)
+  union all
+  select 'assignments', 'assignments.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'assignments' and column_name = c)
+    from unnest(array['title','brief','category','priority','assignee_id','assignee_name','due_date','status','story_id','editor_note','response_note','created_by','created_ms','updated_ms']) c
+  union all
+  select 'assignments', 'policy "' || p || '" on assignments', exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'assignments' and policyname = p)
+    from unnest(array['assignments read','assignments insert','assignments update','assignments delete']) p
+  union all
+  select 'assignments', 'function ' || f, exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f) from unnest(array['respond_assignment','assignment_check']) f
+  union all
+  select 'assignments', 'signed-in people can use assignments', has_table_privilege('authenticated', 'public.assignments', 'select') and has_table_privilege('authenticated', 'public.assignments', 'insert')
+  union all
+  select 'assignments', 'visitors can NOT reach assignments', not has_table_privilege('anon', 'public.assignments', 'select') and not has_table_privilege('anon', 'public.assignments', 'insert')
+  union all
+  select 'assignments', 'visitors can NOT run respond_assignment', not has_function_privilege('anon', 'public.respond_assignment(uuid, text, text, text, text)', 'execute')
+  union all
+  select 'schedule', 'stories.planned_date exists', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'stories' and column_name = 'planned_date')
+  union all
+  select 'schedule', 'visitors can NOT read stories.planned_date', not has_column_privilege('anon', 'public.stories', 'planned_date', 'select')
+  union all
+  select 'profile', 'profiles.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c) from unnest(array['bio','beat','default_byline']) c
+  union all
+  select 'profile', 'people can edit their own profile text but not is_platform_admin or suspended', has_column_privilege('authenticated', 'public.profiles', 'bio', 'update') and not has_column_privilege('authenticated', 'public.profiles', 'is_platform_admin', 'update') and not has_column_privilege('authenticated', 'public.profiles', 'suspended', 'update')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

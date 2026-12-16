@@ -63,7 +63,10 @@ const Auth = {
   async updatePassword(password) { return httpJson(CLOUD.url + '/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }, await this.token()); },
   async loadProfile() {
     try {
-      const rows = await Rest.get('profiles', 'select=id,email,display_name,is_platform_admin,suspended&id=eq.' + this.session.user.id);
+      const base = 'id,email,display_name,is_platform_admin,suspended';
+      let rows;
+      try { rows = await Rest.get('profiles', 'select=' + base + ',bio,beat,default_byline&id=eq.' + this.session.user.id); }
+      catch (e) { if (isNetErr(e) || e.status === 401) throw e; rows = await Rest.get('profiles', 'select=' + base + '&id=eq.' + this.session.user.id); } // 1.9 columns not added yet
       this.session.profile = rows[0] || {}; this.persist();
     } catch (e) { if (!isNetErr(e) || !this.session.profile) throw e; } // offline: keep cached role
   },
@@ -86,7 +89,8 @@ const Rest = {
     catch (e) { if (e.status === 401 && Auth.session) { await Auth.refresh(); return httpJson(CLOUD.url + '/rest/v1/' + path, opt, Auth.session.access_token); } throw e; }
   },
   get: (table, q) => Rest.call(table + (q ? '?' + q : ''), { method: 'GET' }),
-  upsert: (table, rows) => Rest.call(table + '?on_conflict=' + (table === 'settings' ? 'org_id,key' : table === 'story_private' ? 'org_id,story_id' : table === 'stories' || table === 'graphics' ? 'org_id,id' : 'id'), { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }),
+  upsert: (table, rows) => Rest.call(table + '?on_conflict=' + (table === 'settings' ? 'org_id,key' : table === 'story_private' ? 'org_id,story_id' : table === 'stories' || table === 'graphics' || table === 'assignments' ? 'org_id,id' : 'id'), { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }),
+  patch: (table, col, val, obj, extra) => Rest.call(table + '?' + col + '=eq.' + encodeURIComponent(val) + (extra || ''), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(obj) }),
   del: (table, col, val, extra) => Rest.call(table + '?' + col + '=eq.' + encodeURIComponent(val) + (extra || ''), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
   rpc: (fn, args) => Rest.call('rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
 };
@@ -178,7 +182,10 @@ const Sync = {
         if (s.photoRemote && s.photoRemote.hash === h) photo_url = s.photoRemote.url; else { photo_url = await uploadDataUrl(s.photo, Org.current.id + '/stories'); s.photoRemote = { hash: h, url: photo_url }; }
       } else photo_url = s.photo;
     }
-    return { org_id: Org.current.id, id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, author_id: (s.authorId && s.authorId !== 'local') ? s.authorId : Auth.session.user.id, author_name: s.authorName || null, tags: s.tags || [], seo_title: s.seoTitle || null, seo_description: s.seoDescription || null, frontpage_eligible: s.frontpageEligible !== false, published_ms: s.publishedMs || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
+    const row = { org_id: Org.current.id, id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, author_id: (s.authorId && s.authorId !== 'local') ? s.authorId : Auth.session.user.id, author_name: s.authorName || null, tags: s.tags || [], seo_title: s.seoTitle || null, seo_description: s.seoDescription || null, frontpage_eligible: s.frontpageEligible !== false, published_ms: s.publishedMs || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
+    // planned_date is only sent when set (or when clearing a value that was synced), so outlets that have not yet run migrate-1.8-to-1.9.sql keep syncing
+    if (s.plannedDate) { row.planned_date = s.plannedDate; s.plannedSynced = true; } else if (s.plannedSynced) { row.planned_date = null; s.plannedSynced = false; }
+    return row;
   },
   async pushStory(s) {
     const row = await this.storyRow(s); await Rest.upsert('stories', [row]);
@@ -190,7 +197,7 @@ const Sync = {
       if (l && l.photoRemote && l.photoRemote.url === r.photo_url && l.photo) { photo = l.photo; photoRemote = l.photoRemote; }
       else { photo = await urlToDataUrl(r.photo_url); photoRemote = { hash: photo.startsWith('data:') ? await sha256Hex(photo) : '', url: r.photo_url }; }
     }
-    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
+    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', plannedDate: r.planned_date || '', plannedSynced: !!r.planned_date, frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
     await DB.put('stories', s); const i = Stories.list.findIndex(x => x.id === s.id); if (i >= 0) Stories.list[i] = s; else Stories.list.push(s);
     Stories.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   },

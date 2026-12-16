@@ -30,3 +30,10 @@ grant execute on function public.is_member(uuid), public.is_org_owner(uuid), pub
   public.story_author(uuid, text), public.is_platform_admin(), public.shares_org(uuid), public.is_member_text(text) to anon, authenticated;
 grant execute on function public.org_active(uuid), public.user_ok() to anon, authenticated;
 grant select (status) on public.organizations to anon;
+
+-- v1.9.0
+revoke update on public.profiles from authenticated;
+grant update (display_name, bio, beat, default_byline) on public.profiles to authenticated;
+revoke all on public.assignments from anon;
+grant select, insert, update, delete on public.assignments to authenticated;
+grant execute on function public.respond_assignment(uuid, text, text, text, text) to authenticated;

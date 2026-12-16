@@ -131,6 +131,42 @@ ok "the last platform owner cannot be removed" "$(as authenticated $U1 "select p
 ok "people list includes outlets" "$(as authenticated $U1 "select jsonb_array_length(x->'outlets') from jsonb_array_elements(platform_users()) x where x->>'email'='writer@pp.test'")" 2
 ok "audit log recorded the actions" "$(as authenticated $U1 "select count(*) from jsonb_array_elements(platform_audit_log(50)) x where x->>'action' in ('outlet.suspend','outlet.restore','outlet.limits','outlet.features','user.suspend','user.restore')")" 6
 as authenticated $U2 "select touch_seen()" >/dev/null; ok "last seen is recorded" "$($P -d m -c "select last_seen_at is not null from profiles where id='$U2'")" t
+echo "--- 1.9.0 assignments, schedule, profiles"
+$P -d m -f $HERE/supabase/migrate-1.8-to-1.9.sql >/dev/null 2>$D/err; ok "migrate-1.8-to-1.9 runs" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
+$P -d m -f $HERE/supabase/migrate-1.8-to-1.9.sql >/dev/null 2>$D/err; ok "migrate-1.8-to-1.9 is safe to run again" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
+$P -d m -f $HERE/supabase/schema.sql >/dev/null 2>$D/err; ok "schema.sql (with 1.9 section) is safe to run again" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
+ROWS=$($P -d m -F'|' -f $HERE/supabase/verify-database.sql); BAD=$(echo "$ROWS" | grep -c '|f$'); ok "verify-database.sql (with 1.9 checks) all true" $([ "$BAD" = 0 ] && echo t || echo "$(echo "$ROWS" | grep '|f$' | head -5)")
+ok "verify includes the assignment checks" $([ "$(echo "$ROWS" | grep -c '^assignments|')" -ge 10 ] && echo t || echo no)
+as authenticated $U1 "insert into assignments(org_id,id,title,assignee_id,assignee_name,status,created_ms,updated_ms) values ('$O1','a1','For writer','$U2','Writer','open',1,1)" >/dev/null
+as authenticated $U1 "insert into assignments(org_id,id,title,status,created_ms,updated_ms) values ('$O1','a2','Pitch','open',1,1)" >/dev/null
+as authenticated $U1 "insert into assignments(org_id,id,title,assignee_id,status,created_ms,updated_ms) values ('$O1','a3','For the owner','$U1','open',1,1)" >/dev/null
+ok "owner sees all 3 assignments" "$(as authenticated $U1 'select count(*) from assignments')" 3
+ok "writer sees own + pitch board only (2)" "$(as authenticated $U2 'select count(*) from assignments')" 2
+ok "writer cannot see someone else's assignment" "$(as authenticated $U2 "select count(*) from assignments where id='a3'")" 0
+ok "writer cannot create assignments" "$(as authenticated $U2 "insert into assignments(org_id,id,title,status,created_ms,updated_ms) values ('$O1','x','x','open',1,1)" | grep -c 'row-level security')" 1
+ok "writer cannot edit assignment fields directly (update touches no rows)" "$(as authenticated $U2 "with u as (update assignments set title='hacked' where id='a1' returning 1) select count(*) from u")" 0
+ok "writer cannot delete assignments" "$(as authenticated $U2 "with d as (delete from assignments where id='a1' returning 1) select count(*) from d")" 0
+ok "assignee must belong to the outlet" "$(as authenticated $U1 "insert into assignments(org_id,id,title,assignee_id,status,created_ms,updated_ms) values ('$O1','a4','x','$U3','open',1,1)" | grep -c 'not a member')" 1
+ok "writer accepts their assignment" "$(as authenticated $U2 "select (respond_assignment('$O1','a1','accepted','on it')).status")" accepted
+ok "writer links their own story and submits" "$(as authenticated $U2 "select (respond_assignment('$O1','a1','submitted',null,'d1')).story_id")" d1
+ok "writer cannot mark done" "$(as authenticated $U2 "select respond_assignment('$O1','a1','done')" | grep -c 'Writers can accept')" 1
+ok "writer cannot touch someone else's assignment" "$(as authenticated $U2 "select respond_assignment('$O1','a3','accepted')" | grep -c 'belongs to someone else')" 1
+ok "writer cannot link another person's story" "$(as authenticated $U2 "select respond_assignment('$O1','a1','submitted',null,'p1')" | grep -c 'only link your own')" 1
+ok "writer claims a pitch" "$(as authenticated $U2 "select (respond_assignment('$O1','a2','accepted')).assignee_id")" "$U2"
+ok "editor can mark done" "$(as authenticated $U1 "select (respond_assignment('$O1','a1','done')).status")" done
+ok "writer cannot reopen a closed assignment" "$(as authenticated $U2 "select respond_assignment('$O1','a1','accepted')" | grep -c 'already closed')" 1
+ok "a visitor cannot read assignments" "$(as anon - 'select * from assignments' | grep -c 'permission denied')" 1
+ok "a visitor cannot run respond_assignment" "$(as anon - "select respond_assignment('$O1','a1','done')" | grep -c 'permission denied')" 1
+ok "visitor cannot read stories.planned_date" "$(as anon - 'select planned_date from stories' | grep -c 'permission denied')" 1
+ok "owner can set a planned date" "$(as authenticated $U1 "with u as (update stories set planned_date='2026-12-20' where id='a1' returning 1) select count(*) from u")" 1
+ok "people can edit their own bio and byline" "$(as authenticated $U2 "with u as (update profiles set bio='Covers the council', beat='Metro', default_byline='W. Writer' where id='$U2' returning 1) select count(*) from u")" 1
+ok "people cannot make themselves platform owner" "$(as authenticated $U2 "update profiles set is_platform_admin=true where id='$U2'" | grep -c 'permission denied')" 1
+ok "people cannot unsuspend themselves (still)" "$(as authenticated $U2 "update profiles set suspended=false where id='$U2'" | grep -c 'permission denied')" 1
+ok "people cannot edit someone else's profile" "$(as authenticated $U2 "with u as (update profiles set bio='x' where id='$U1' returning 1) select count(*) from u")" 0
+ok "an over-long bio is refused" "$(as authenticated $U2 "update profiles set bio=repeat('x',601) where id='$U2'" | grep -c 'violates check')" 1
+as authenticated $U1 "select platform_set_outlet('$O1','suspended','test','{}','{}','')" >/dev/null
+ok "suspended outlet: assignments are hidden" "$(as authenticated $U1 'select count(*) from assignments')" 0
+as authenticated $U1 "select platform_set_outlet('$O1','active',null,'{\"max_stories\":4,\"max_members\":2}','{}','')" >/dev/null
 echo "--- index used by public pages"
 $P -d m -c "set enable_seqscan=off; explain select id from stories where org_id='$O1' and status='published' and category='Politics' order by pub_date desc" | grep -q stories_public_category; ok "category page query can use its index" $([ $? = 0 ] && echo t || echo f)
 runuser -u postgres -- $BIN/pg_ctl -D $D/data stop >/dev/null; [ $FAILS = 0 ] && echo "DB [$MODE] ALL PASSED" || echo "DB [$MODE] $FAILS FAILED"; exit $FAILS

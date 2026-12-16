@@ -127,7 +127,7 @@ function showBlocked(kind, org) { // a suspended person or outlet sees why, and 
       el('button', { class: 'btn ghost', onclick: async () => { await Auth.signOut(); location.reload(); } }, 'Sign out')));
 }
 async function openConsole() {
-  const g = $('#gate'); if (g) g.remove(); Org.current = Org.platformOutlet; Sync.reset(); await DB.open(Org.dbName());
+  const g = $('#gate'); if (g) g.remove(); Org.current = Org.platformOutlet; Sync.reset(); Work.reset(); await DB.open(Org.dbName());
   Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
   document.title = 'Owner Console · Mediary'; history.replaceState(null, '', location.pathname + location.search + '#console'); startApp();
 }
@@ -143,7 +143,7 @@ let appStarted = false;
 async function openOutlet(org, legacyToCopy, keepHash) {
   if (org.status === 'suspended' && !org.platform) { showBlocked('outlet', org); return; }
   Org.current = org; if (Auth.session && !org.platform) Org.remember(org.id);
-  Sync.reset(); await DB.open(Org.dbName());
+  Sync.reset(); Work.reset(); await DB.open(Org.dbName());
   Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
   try { if (legacyToCopy) await copyLegacyInto(legacyToCopy); await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
   const g = $('#gate'); if (g) g.remove();

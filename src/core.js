@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.8.5' };
+const PP = { VERSION: '1.9.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -167,7 +167,7 @@ const Stories = {
   async load() { this.list = (await DB.all('stories')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); return this.list; },
   get(id) { return this.list.find(s => s.id === id); },
   blank() {
-    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
+    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: (Auth.session && Auth.session.profile && Auth.session.profile.default_byline) || '', plannedDate: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
   },
   async save(s) {
     s.updatedAt = Date.now();

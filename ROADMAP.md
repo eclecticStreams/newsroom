@@ -12,7 +12,12 @@
 - 1.9.0 Hardening: pagination, image optimisation, full QA pass, live Supabase and Vercel verification
 Deferred (not started): WordPress, Blogger, YouTube thumbnails, AdMarket, live broadcasting, custom domains, AI tools, billing automation.
 
-## Updated roadmap (after 1.8.4)
+## Updated roadmap (after 1.9.0)
+- Done: 1.8.5 Frontpage PDF + 1+3 shortcut; 1.9.0 assignments, contributor home, publication schedule, profile
+- Next: 1.10.0 Plans and entitlements (Free/Starter/Pro), audit logs
+- Then: 1.11.0 Hardening: pagination, image optimisation, full QA, live Supabase and Vercel verification
+
+## Earlier roadmap (after 1.8.4)
 - 1.8.5 Frontpage PDF export; 1+3 (4-story) structure once the owner decides: one-click shortcut or side-by-side of the original layouts
 - 1.9.0 Assignments, contributor dashboard, publication schedule, profile
 - 1.10.0 Plans and entitlements (Free/Starter/Pro), audit logs

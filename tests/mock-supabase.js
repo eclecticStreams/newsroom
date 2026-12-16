@@ -2,7 +2,7 @@
 const http = require('http'), url = require('url');
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 function make(port, opts = {}) {
-  const S = { users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], graphics: [], audit: [], notes: {}, settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
+  const S = { users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], assignments: [], graphics: [], audit: [], notes: {}, settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
   const jwt = (u, exp) => `${b64({ alg: 'HS256' })}.${b64({ sub: u.id, email: u.email, exp })}.sig`;
   const session = u => { const exp = Math.floor(Date.now() / 1000) + 3600; return { access_token: jwt(u, exp), refresh_token: 'r_' + u.id, expires_in: 3600, expires_at: exp, user: { id: u.id, email: u.email, user_metadata: { display_name: u.name } } }; };
   const userFrom = req => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return null; try { const p = JSON.parse(Buffer.from(m[1].split('.')[1], 'base64url')); return S.users.find(u => u.id === p.sub) || null; } catch (e) { return null; } };
@@ -44,7 +44,7 @@ function make(port, opts = {}) {
     const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', () => {
       const raw = Buffer.concat(chunks); let body = null; if (/json/.test(req.headers['content-type'] || '') && raw.length) body = JSON.parse(raw.toString());
       S.log.push(req.method + ' ' + u.pathname);
-      if (u.pathname === '/__state') return send(200, { audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, story_private: S.story_private, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
+      if (u.pathname === '/__state') return send(200, { audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, assignments: S.assignments, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
       let pm = /^\/storage\/v1\/object\/public\/(.+)$/.exec(u.pathname); if (pm) { const o = S.objects[pm[1]]; return o ? send(200, o.buf, o.type) : send(404, { message: 'not found' }); }
       if (!req.headers.apikey) return send(401, { message: 'No API key' });
       const path = u.pathname, me = userFrom(req);
@@ -87,6 +87,18 @@ function make(port, opts = {}) {
           if (fn === 'platform_set_admin') { const p = S.profiles.find(x => x.id === body.target); if (!p) return bad('Person not found'); if (!body.make_admin && p.id === me.id) return bad('You cannot remove your own owner access'); p.is_platform_admin = !!body.make_admin; audit(me, body.make_admin ? 'owner.grant' : 'owner.revoke', 'user', p.id, p.email); return send(200, null); }
           if (fn === 'platform_audit_log') return send(200, S.audit.slice().reverse());
         }
+        if (fn === 'respond_assignment') {
+          if (!mem(me, body.org)) return bad('Sign in to this outlet first'); const a = S.assignments.find(x => x.org_id === body.org && x.id === body.aid); if (!a) return bad('Assignment not found');
+          const ed = canEdit(me, body.org);
+          if (!['open', 'accepted', 'declined', 'submitted', 'done', 'cancelled'].includes(body.new_status)) return bad('Unknown status');
+          if (!ed) {
+            if (a.assignee_id && a.assignee_id !== me.id) return bad('This assignment belongs to someone else'); if (!['accepted', 'declined', 'submitted'].includes(body.new_status)) return bad('Writers can accept, decline or submit an assignment');
+            if (['done', 'cancelled'].includes(a.status)) return bad('This assignment is already closed');
+            const st = body.story && S.stories.find(x => x.org_id === body.org && x.id === body.story); if (st && st.author_id !== me.id) return bad('You can only link your own story');
+            if (!a.assignee_id) { a.assignee_id = me.id; a.assignee_name = (S.profiles.find(p => p.id === me.id) || {}).display_name; }
+          }
+          a.status = body.new_status; if (body.note != null) a.response_note = body.note; if (body.story) a.story_id = body.story; a.updated_ms = Date.now(); return send(200, a);
+        }
         if (fn === 'create_organization') {
           const slug = String(body.org_slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-'); if (S.organizations.some(o => o.slug === slug)) return bad('That outlet address is already taken');
           const o = { id: 'o' + (S.organizations.length + 1) + '-' + Math.random().toString(16).slice(2, 8), name: body.org_name, slug, created_by: me.id, created_at: new Date().toISOString() };
@@ -110,7 +122,7 @@ function make(port, opts = {}) {
       m = /^\/rest\/v1\/(\w+)$/.exec(path); if (!m || !S[m[1]] || !Array.isArray(S[m[1]])) return send(404, { message: 'unknown' });
       const t = m[1]; let rows = S[t];
       const anonOk = t === 'stories' || t === 'settings' || t === 'organizations'; if (!me && !anonOk) return send(401, { message: 'JWT required' });
-      const key = t === 'settings' ? ['org_id', 'key'] : t === 'story_private' ? ['org_id', 'story_id'] : (t === 'stories' || t === 'graphics') ? ['org_id', 'id'] : ['id'];
+      const key = t === 'settings' ? ['org_id', 'key'] : t === 'story_private' ? ['org_id', 'story_id'] : (t === 'stories' || t === 'graphics' || t === 'assignments') ? ['org_id', 'id'] : ['id'];
       if (req.method === 'GET') {
         let r = rows;
         if (t === 'profiles') r = rows.filter(x => me && (x.id === me.id || S.memberships.some(a => a.user_id === me.id && S.memberships.some(b => b.org_id === a.org_id && b.user_id === x.id))));
@@ -120,6 +132,7 @@ function make(port, opts = {}) {
         else if (t === 'stories') r = rows.filter(x => storyRead(me, x));
         else if (t === 'story_private') r = rows.filter(x => me && privOpen(me, x));
         else if (t === 'settings') r = rows.filter(x => x.key === 'brand' || mem(me, x.org_id));
+        else if (t === 'assignments') r = rows.filter(x => me && (canEdit(me, x.org_id) || (mem(me, x.org_id) && (x.assignee_id === me.id || x.assignee_id == null))));
         else r = rows.filter(x => mem(me, x.org_id));
         if (!me && ANON[t]) { // column grants: select=* or any non-granted column is refused for anon
           const cols = (q.select || '*').split(','), used = [...cols, ...Object.keys(q).filter(k => !['select', 'order', 'limit', 'offset', 'or'].includes(k))];
@@ -137,21 +150,30 @@ function make(port, opts = {}) {
       const rls = row => send(403, { message: 'new row violates row-level security policy for table "' + t + '"' });
       if (req.method === 'POST') {
         if (t === 'invites') { for (const row of body) { if (row.invited_by !== me.id || !(own(me, row.org_id) || (canEdit(me, row.org_id) && row.role === 'contributor'))) return rls(); if (S.invites.some(x => x.org_id === row.org_id && x.email === row.email)) return send(409, { message: 'duplicate key' }); S.invites.push(Object.assign({ id: 'i' + Math.random().toString(16).slice(2, 8), created_at: new Date().toISOString() }, row)); } return send(201, null); }
-        if (!['stories', 'story_private', 'graphics', 'settings'].includes(t)) return rls();
+        if (!['stories', 'story_private', 'graphics', 'settings', 'assignments'].includes(t)) return rls();
         for (const row of body) {
           const i = rows.findIndex(x => key.every(k => x[k] === row[k]));
           if (t === 'stories') { const okNew = canEdit(me, row.org_id) || (mem(me, row.org_id) && row.author_id === me.id && ['draft', 'pending'].includes(row.status)); if (!okNew || (i >= 0 && !storyOpen(me, rows[i]))) return rls(); }
           else if (t === 'story_private') { if (!privOpen(me, row)) return rls(); }
           else if (t === 'settings') { if (!canEdit(me, row.org_id)) return rls(); }
+          else if (t === 'assignments') { if (!canEdit(me, row.org_id)) return rls(); if (row.assignee_id && !S.memberships.some(x => x.org_id === row.org_id && x.user_id === row.assignee_id)) return send(400, { message: 'That person is not a member of this outlet' }); }
           else if (t === 'graphics') { if (!mem(me, row.org_id) || (i >= 0 && !canEdit(me, row.org_id))) return rls(); }
           if (i >= 0) rows[i] = row; else { if (t === 'stories' && rows.some(x => x.org_id === row.org_id && x.slug && x.slug === row.slug)) return send(409, { message: 'duplicate slug' }); rows.push(row); }
         }
         return send(201, null);
       }
       if (req.method === 'DELETE') {
-        const hit = filt(rows, q); const allowed = x => t === 'invites' ? (own(me, x.org_id) || (canEdit(me, x.org_id) && x.role === 'contributor') || x.email === me.email.toLowerCase()) : t === 'stories' ? storyOpen(me, x) : t === 'graphics' ? (canEdit(me, x.org_id) || x.created_by === me.id) : t === 'settings' ? canEdit(me, x.org_id) : false;
+        const hit = filt(rows, q); const allowed = x => t === 'invites' ? (own(me, x.org_id) || (canEdit(me, x.org_id) && x.role === 'contributor') || x.email === me.email.toLowerCase()) : t === 'stories' ? storyOpen(me, x) : t === 'graphics' ? (canEdit(me, x.org_id) || x.created_by === me.id) : t === 'settings' ? canEdit(me, x.org_id) : t === 'assignments' ? canEdit(me, x.org_id) : false;
         if (t === 'stories') { const gone = hit.filter(allowed); S.story_private = S.story_private.filter(p => !gone.some(g => g.org_id === p.org_id && g.id === p.story_id)); }
         S[t] = rows.filter(x => !(hit.includes(x) && allowed(x))); return send(204);
+      }
+      if (req.method === 'PATCH') {
+        const hit = filt(rows, q); if (!body) return send(400, { message: 'no body' });
+        const patch = Array.isArray(body) ? body[0] : body;
+        if (t === 'profiles') { const ok = ['display_name', 'bio', 'beat', 'default_byline']; if (Object.keys(patch).some(k => !ok.includes(k))) return send(403, { message: 'permission denied for table profiles' }); if (S.noProfileCols && Object.keys(patch).some(k => k !== 'display_name')) return send(400, { code: 'PGRST204', message: "Could not find the 'bio' column of 'profiles' in the schema cache" });
+          hit.forEach(x => { if (x.id !== me.id) return; Object.assign(x, patch); }); return send(204); }
+        if (t === 'assignments') { if (!hit.every(x => canEdit(me, x.org_id))) return rls(); if (patch.assignee_id && hit.some(x => !S.memberships.some(mm => mm.org_id === x.org_id && mm.user_id === patch.assignee_id))) return send(400, { message: 'That person is not a member of this outlet' }); hit.forEach(x => Object.assign(x, patch)); return send(204); }
+        return send(405, { message: 'no' });
       }
       send(405, { message: 'no' });
     });
