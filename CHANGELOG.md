@@ -1,4 +1,16 @@
 # Changelog
+## 1.8.3 — Statements & memos
+- New Studio family "Statements & memos": Press release, Rejoinder and Memo, three designs each (9 layouts x 4 tones = 36 templates; Studio now 336).
+- Standard structures. Press release: FOR IMMEDIATE RELEASE, dateline, headline, body, key points, media contact and ###. Rejoinder: the statement being responded to, our position, numbered points, closing, signature and date. Memo: TO / FROM / DATE / REF block, subject, body, action items.
+- Layouts: Press release (Classic, Sidebar, Banner); Rejoinder (Point by Point, Claim vs Response, Formal Letter); Memo (Classic, Boxed, Sidebar). Square and Landscape use two columns.
+- Fields are relabelled per document (e.g. "Dateline (city)", "Statement responded to", "To", "Action items") via a new per-layout `labels` option. Existing Press Statement and Formal Notice layouts are unchanged. No database change.
+
+## 1.8.3 — Statements & memos
+- New Studio family "Statements & memos": Press release, Rejoinder and Memo, three designs each (9 layouts x 4 tones = 36 templates; Studio now 336).
+- Standard structures. Press release: FOR IMMEDIATE RELEASE, dateline, headline, body, key points, media contact and ###. Rejoinder: the statement being responded to, our position, numbered points, closing, signature and date. Memo: TO / FROM / DATE / REF block, subject, body, action items.
+- Layouts: Press release (Classic, Sidebar, Banner); Rejoinder (Point by Point, Claim vs Response, Formal Letter); Memo (Classic, Boxed, Sidebar). Square and Landscape use two columns.
+- Fields are relabelled per document (e.g. "Dateline (city)", "Statement responded to", "To", "Action items") via a new per-layout `labels` option. Existing Press Statement and Formal Notice layouts are unchanged. No database change.
+
 ## 1.8.2 — Occasions & greetings flyers
 - New Studio family "Occasions & greetings": Independence, Welcome back to school, New Year, Christmas, Congratulations and Birthday, three designed layouts each (18 layouts x 4 tones = 72 templates; Studio now has 300).
 - Each occasion has its own festive palette; the tone (Dark / Light / Brand / Ink) switches the page between deep colour, paper, brand colour and near-black. Logo, footer, QR and contacts still come from the Brand Kit.

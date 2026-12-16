@@ -21,7 +21,8 @@ const STUDIO_FAMILIES = [
   { id: 'people', name: 'Quotes & people', blurb: 'Quote cards, profiles, lower thirds, appointments, interviews and tributes.' },
   { id: 'sbp', name: 'Sports, business & politics', blurb: 'Scores and fixtures, market figures and rates, election results, polls and decisions.' },
   { id: 'promo', name: 'Announcements & promo', blurb: 'Public notices, events, hiring, adverts, coupons and greetings.' },
-  { id: 'occasion', name: 'Occasions & greetings', blurb: 'Independence, back to school, New Year, Christmas, congratulations and birthday flyers, three designs each.' }
+  { id: 'occasion', name: 'Occasions & greetings', blurb: 'Independence, back to school, New Year, Christmas, congratulations and birthday flyers, three designs each.' },
+  { id: 'statement', name: 'Statements & memos', blurb: 'Press releases, rejoinders and memos with a standard structure, three designs each.' }
 ];
 const STUDIO = { templates: [], byId: {}, layouts: {} };
 
@@ -63,7 +64,7 @@ const STUDIO_SAMPLE = {
 function defineLayout(family, key, name, blurb, o, draw) {
   o = o || {}; STUDIO.layouts[key] = { family, key, name, blurb, photo: o.photo || 'optional', defaults: o.defaults || {}, sample: o.sample || {} };
   (o.tones || STUDIO_TONES.map(t => t.id)).forEach(tone => {
-    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], defaults: o.defaults || {}, sample: o.sample || {}, draw };
+    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', labels: o.labels || {}, uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], defaults: o.defaults || {}, sample: o.sample || {}, draw };
     STUDIO.templates.push(t); STUDIO.byId[t.id] = t;
   });
 }

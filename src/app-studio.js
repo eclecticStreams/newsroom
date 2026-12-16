@@ -90,7 +90,7 @@ function studioEditor(m, o) {
     const fieldsHost = el('div');
   function paintFields() {
     const use = studioTemplate(cfg.templateId).uses, order = ['headline', 'person', 'role', 'quote', 'teamA', 'scoreA', 'teamB', 'scoreB', 'status', 'venue', 'figure', 'figureLabel', 'change', 'when', 'rows', 'summary', 'dates', 'cta', 'contact', 'label', 'dateISO', 'byline'];
-    fieldsHost.replaceChildren(...order.filter(k => use.includes(k)).map(k => { const f = STUDIO_FIELDS[k];
+    fieldsHost.replaceChildren(...order.filter(k => use.includes(k)).map(k => { const f = Object.assign({}, STUDIO_FIELDS[k], (studioTemplate(cfg.templateId).labels || {})[k]);
       const inp = f.type === 'textarea' ? el('textarea', { rows: f.rows, 'data-f': k, oninput: e => { cfg[k] = e.target.value; touch(); } }, cfg[k] || '') : el('input', { type: f.type, 'data-f': k, value: cfg[k] || '', oninput: e => { cfg[k] = e.target.value; if (k === 'byline' && cfg.byline) cfg.showByline = true; touch(); } });
       return field(f.label + (k === 'headline' && use.includes('person') && !use.includes('quote') ? '' : ''), inp, f.hint); }));
   }

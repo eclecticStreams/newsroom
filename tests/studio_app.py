@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.goto('file://'+ROOT+'/dist/Mediary.html'); pg.wait_for_selector('.nav')
     chk('nav has Graphic Studio',pg.locator('[data-nav=studio]').count()==1)
     pg.evaluate("location.hash='#studio'"); pg.wait_for_selector('.tcard')
-    chk('gallery lists 300 templates',pg.locator('.tcard').count()==300)
+    chk('gallery lists 336 templates',pg.locator('.tcard').count()==336)
     pg.select_option('.studio-bar select >> nth=0','people'); pg.wait_for_selector('.tcard'); chk('family filter: 44 people templates',pg.locator('.tcard').count()==44)
     pg.select_option('.studio-bar select >> nth=0','sbp'); pg.wait_for_selector('.tcard'); chk('family filter: 64 sports/business/politics templates',pg.locator('.tcard').count()==64)
     pg.select_option('.studio-bar select >> nth=0','promo'); pg.wait_for_selector('.tcard'); chk('family filter: 80 announcements & promo templates',pg.locator('.tcard').count()==80)
