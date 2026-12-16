@@ -12,7 +12,15 @@
 - 1.9.0 Hardening: pagination, image optimisation, full QA pass, live Supabase and Vercel verification
 Deferred (not started): WordPress, Blogger, YouTube thumbnails, AdMarket, live broadcasting, custom domains, AI tools, billing automation.
 
-## Queued next (1.8.0 design polish — before any other feature)
+## Updated roadmap (after 1.8.4)
+- 1.8.5 Frontpage PDF export; 1+3 (4-story) structure once the owner decides: one-click shortcut or side-by-side of the original layouts
+- 1.9.0 Assignments, contributor dashboard, publication schedule, profile
+- 1.10.0 Plans and entitlements (Free/Starter/Pro), audit logs
+- 1.11.0 Hardening: pagination, image optimisation, full QA, live Supabase and Vercel verification
+- Deferred: WordPress, Blogger, YouTube thumbnails, AdMarket, live broadcasting, advanced audio/video, advanced analytics, custom domains, AI tools, advanced billing
+- Done in 1.8.x: flyers/occasions, 20 news styles, 20 Frontpage styles, number switch, Mediary default icon, statements (A4)
+
+## Original 1.8.0 design-polish queue (kept for history)
 - Flyers redesigned to look intentional and clean: Independence, Welcome back to school, New Year, Christmas, congratulations, birthday — 3 styles each.
 - Press release, rejoinder and memo: standard structure, at least 3 styles each.
 - Frontpage default icon: use the Mediary logo icon until an outlet attaches its own logo.

@@ -40,7 +40,7 @@ const STYLES = [
 ];
 const SIZES = { individual: { w: 1024, h: 1536 }, pulse: { w: 1149, h: 1369 } };
 const TEMPLATES = { individual: {}, pulse: {} };
-function sizeOf(kind, cfg) { if (kind === 'studio' || kind === 'frontpage') { const z = STUDIO_SIZES[(cfg && cfg.sizeId) || 'portrait'] || STUDIO_SIZES.portrait; return { w: z.w, h: z.h }; } return SIZES[kind]; }
+function sizeOf(kind, cfg) { if (kind === 'studio' || kind === 'frontpage') { let id = (cfg && cfg.sizeId) || 'portrait'; if (kind === 'studio' && cfg && cfg.templateId) id = studioSizeFor(studioTemplate(cfg.templateId), id); const z = STUDIO_SIZES[id] || STUDIO_SIZES.portrait; return { w: z.w, h: z.h }; } return SIZES[kind]; }
 
 /* ---------- fonts ---------- */
 const HEAD_FALLBACK = '"Barlow Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif';
@@ -437,6 +437,19 @@ async function exportBlob(kind, cfg, brandEff) {
   await renderTo(c, kind, cfg, brandEff, s);
   const jpg = brandEff.exportFormat === 'jpg';
   return new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height, ext: jpg ? 'jpg' : 'png' }) : rej(new Error('Export failed — the image may be too large for this browser. Lower the export quality in Brand Settings.')), jpg ? 'image/jpeg' : 'image/png', 0.95));
+}
+/* A4 document export: one page, the artwork fills the sheet (595 x 842 pt). */
+async function exportPdf(kind, cfg, brandEff) {
+  const c = document.createElement('canvas'), s = Math.max(1, Math.min(2, exportScale(kind, brandEff))); await renderTo(c, kind, cfg, brandEff, s);
+  const jpg = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PDF export failed — try a lower export quality in Brand Settings.')), 'image/jpeg', 0.93)), data = new Uint8Array(await jpg.arrayBuffer());
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0; const put = x => { const u8 = typeof x === 'string' ? enc.encode(x) : x; parts.push(u8); len += u8.length; };
+  const obj = (n, body) => { offs[n] = len; put(n + ' 0 obj\n' + body + '\nendobj\n'); };
+  put('%PDF-1.4\n'); obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+  const cs = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'; obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+  offs[5] = len; put('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + c.width + ' /Height ' + c.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + data.length + ' >>\nstream\n'); put(data); put('\nendstream\nendobj\n');
+  const xr = len; put('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
+  return { blob: new Blob(parts, { type: 'application/pdf' }), w: c.width, h: c.height, ext: 'pdf' };
 }
 async function makeThumb(kind, cfg, brandEff) {
   const c = document.createElement('canvas'); await renderTo(c, kind, cfg, brandEff, 360 / sizeOf(kind, cfg).w);

@@ -47,7 +47,7 @@
   }
   const split = (d, g, f, ratio) => { const gap = 64 * g.u, lw = (f.w - gap) * (ratio || 0.42); return { L: { x: f.x, w: lw }, R: { x: f.x + lw + gap, w: f.w - lw - gap } }; };
   const labelBar = (d, g, P, x, y, text, o) => has(text) ? sLabel(d, g, P, x, y, text, (o && o.style) || 'bar', { size: (o && o.size) || 26 }) : { h: 0 };
-  const defn = (key, name, blurb, uses, labels, defaults, sample, draw) => defineLayout(F, key, name, blurb, { photo: 'none', uses, labels, defaults, sample }, draw);
+  const defn = (key, name, blurb, uses, labels, defaults, sample, draw) => defineLayout(F, key, name, blurb, { photo: 'none', sizes: ['a4'], uses, labels, defaults, sample }, draw);
 
   /* ====================== PRESS RELEASE ====================== */
   const PR = ['headline', 'venue', 'summary', 'rows', 'person', 'role', 'contact', 'label', 'dateISO'];

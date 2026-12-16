@@ -8,9 +8,9 @@ const studioDefaultLabel = key => (STUDIO.layouts[key] && STUDIO.layouts[key].de
 const studioSizeLabel = id => { const z = STUDIO_SIZES[id] || STUDIO_SIZES.portrait; return z.name + ' ' + z.ratio; };
 function studioTitle(cfg) { return (cfg.headline || cfg.person || cfg.quote || 'Studio graphic').slice(0, 90); }
 
-function studioSegSizes(cur, onPick) {
-  const wrap = el('div', { class: 'seg' });
-  const paint = c => wrap.replaceChildren(...STUDIO_SIZE_LIST.map(id => { const z = STUDIO_SIZES[id]; return el('button', { type: 'button', class: 'segb' + (id === c ? ' on' : ''), title: z.use + ' · ' + z.w + '×' + z.h, onclick: () => { paint(id); onPick(id); } }, el('b', {}, z.name), el('span', {}, z.ratio)); }));
+function studioSegSizes(cur, onPick, list) {
+  const wrap = el('div', { class: 'seg' }); list = list || STUDIO_SIZE_LIST;
+  const paint = c => wrap.replaceChildren(...list.map(id => { const z = STUDIO_SIZES[id]; return el('button', { type: 'button', class: 'segb' + (id === c ? ' on' : ''), title: z.use + ' · ' + z.w + '×' + z.h, onclick: () => { paint(id); onPick(id); } }, el('b', {}, z.name), el('span', {}, z.ratio)); }));
   paint(cur); return wrap;
 }
 
@@ -37,12 +37,12 @@ function viewStudio(m, args) {
   function paint() {
     const my = ++seq; if (io) io.disconnect();
     const L = STUDIO.templates.filter(t => Ent.templateOk(t.id) && (!Studio.family || t.family === Studio.family) && (!Studio.layout || t.layout === Studio.layout) && (!Studio.tone || t.tone === Studio.tone));
-    count.textContent = L.length + ' template' + (L.length === 1 ? '' : 's') + ' · ' + studioSizeLabel(Studio.sizeId) + ' (' + STUDIO_SIZES[Studio.sizeId].w + '×' + STUDIO_SIZES[Studio.sizeId].h + ')';
+    count.textContent = L.length + ' template' + (L.length === 1 ? '' : 's') + ' · ' + studioSizeLabel(Studio.sizeId) + ' (' + STUDIO_SIZES[Studio.sizeId].w + '×' + STUDIO_SIZES[Studio.sizeId].h + ') · documents such as press releases and memos always show at A4';
     const z = STUDIO_SIZES[Studio.sizeId]; let busy = Promise.resolve();
-    io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const cv = en.target, t = studioTemplate(cv.dataset.t);
-      busy = busy.then(async () => { if (my !== seq || !cv.isConnected) return; try { await studioThumb(cv, t.id, Studio.sizeId, B(), content(), 360); cv.classList.add('ready'); } catch (e) { console.error(e); } }); }), { rootMargin: '300px' });
-    grid.replaceChildren(...L.map(t => { const cv = el('canvas', { 'data-t': t.id, style: 'aspect-ratio:' + z.w + '/' + z.h }); io.observe(cv);
-      return el('a', { class: 'tcard', href: '#studio/new/' + t.id, title: t.blurb }, cv, el('div', { class: 'tn' }, el('b', {}, STUDIO.layouts[t.layout].name), el('span', {}, STUDIO_TONES.find(x => x.id === t.tone).name))); }));
+    io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const cv = en.target, t = studioTemplate(cv.dataset.t), sid = studioSizeFor(t, Studio.sizeId);
+      busy = busy.then(async () => { if (my !== seq || !cv.isConnected) return; try { await studioThumb(cv, t.id, sid, B(), content(), 360); cv.classList.add('ready'); } catch (e) { console.error(e); } }); }), { rootMargin: '300px' });
+    grid.replaceChildren(...L.map(t => { const zt = STUDIO_SIZES[studioSizeFor(t, Studio.sizeId)], cv = el('canvas', { 'data-t': t.id, style: 'aspect-ratio:' + zt.w + '/' + zt.h }); io.observe(cv);
+      return el('a', { class: 'tcard', href: '#studio/new/' + t.id, title: t.blurb }, cv, el('div', { class: 'tn' }, el('b', {}, STUDIO.layouts[t.layout].name), el('span', {}, (t.sizes ? STUDIO_SIZES[t.sizes[0]].name + ' · ' : '') + STUDIO_TONES.find(x => x.id === t.tone).name))); }));
   }
   paint(); App.cleanup = () => { seq++; if (io) io.disconnect(); };
 }
@@ -56,7 +56,7 @@ function studioEditor(m, o) {
   } else {
     if (!Ent.templateOk(o.templateId)) { toast('That template is not available for this outlet.', 'w'); App.go('studio'); return; }
     const t = studioTemplate(o.templateId); st = Studio.story ? Stories.get(Studio.story) : null; const B = Brand.current;
-    cfg = { templateId: t.id, sizeId: Studio.sizeId, headline: st ? st.headline : '', summary: st ? st.summary : '', quote: '', person: '', role: '', dates: '', teamA: '', teamB: '', scoreA: '', scoreB: '', status: (STUDIO.layouts[t.layout].sample || {}).status || '', venue: '', figure: '', figureLabel: '', change: '', when: '', cta: (STUDIO.layouts[t.layout].sample || {}).cta || '', contact: '', rows: (STUDIO.layouts[t.layout].sample || {}).rows || '', label: studioDefaultLabel(t.layout) === 'NEWS' || !STUDIO.layouts[t.layout].defaults.label ? (st ? (B.labelIndividual || (st.category || 'News').toUpperCase()) : (B.labelIndividual || 'NEWS')) : STUDIO.layouts[t.layout].defaults.label, dateISO: st && st.pubDate || todayISO(),
+    cfg = { templateId: t.id, sizeId: studioSizeFor(t, Studio.sizeId), headline: st ? st.headline : '', summary: st ? st.summary : '', quote: '', person: '', role: '', dates: '', teamA: '', teamB: '', scoreA: '', scoreB: '', status: (STUDIO.layouts[t.layout].sample || {}).status || '', venue: '', figure: '', figureLabel: '', change: '', when: '', cta: (STUDIO.layouts[t.layout].sample || {}).cta || '', contact: '', rows: (STUDIO.layouts[t.layout].sample || {}).rows || '', label: studioDefaultLabel(t.layout) === 'NEWS' || !STUDIO.layouts[t.layout].defaults.label ? (st ? (B.labelIndividual || (st.category || 'News').toUpperCase()) : (B.labelIndividual || 'NEWS')) : STUDIO.layouts[t.layout].defaults.label, dateISO: st && st.pubDate || todayISO(),
       byline: st ? st.byline || '' : '', showByline: !!(st && st.byline), url: st ? storyLink(st) : '', qr: true, showHandle: true, photo: { src: st ? st.photo || null : null, zoom: 1, x: 0, y: 0 } };
   }
   let dirty = !gr, savedOnce = false, busy = false, token = 0;
@@ -77,12 +77,18 @@ function studioEditor(m, o) {
 
   /* template: layout + tone chosen separately */
   const tpl = studioTemplate(cfg.templateId);
-  const layoutSel = el('select', { onchange: e => { const old = studioTemplate(cfg.templateId).layout, nl = e.target.value; if (!cfg.label || cfg.label === studioDefaultLabel(old)) cfg.label = studioDefaultLabel(nl); if (!(cfg.rows || '').trim()) cfg.rows = (STUDIO.layouts[nl].sample || {}).rows || ''; cfg.templateId = nl + '-' + studioTemplate(cfg.templateId).tone; paintTone(); paintFields(); touch(); } }, studioLayoutOptions(tpl.layout));
-  const toneBox = el('div', { class: 'tones' });
+  const layoutSel = el('select', { onchange: e => { const old = studioTemplate(cfg.templateId).layout, nl = e.target.value; if (!cfg.label || cfg.label === studioDefaultLabel(old)) cfg.label = studioDefaultLabel(nl); if (!(cfg.rows || '').trim()) cfg.rows = (STUDIO.layouts[nl].sample || {}).rows || ''; cfg.templateId = nl + '-' + studioTemplate(cfg.templateId).tone; cfg.sizeId = studioSizeFor(studioTemplate(cfg.templateId), cfg.sizeId); paintSize(); paintTone(); paintFields(); touch(); } }, studioLayoutOptions(tpl.layout));
+  const toneBox = el('div', { class: 'tones' }), sizeBox = el('div');
+  function paintSize() {
+    const t = studioTemplate(cfg.templateId), L = studioSizesOf(t); cfg.sizeId = studioSizeFor(t, cfg.sizeId);
+    sizeBox.replaceChildren(L.length > 1 ? studioSegSizes(cfg.sizeId, v => { cfg.sizeId = v; touch(); }, L) : el('div', { class: 'muted small' }, el('b', {}, STUDIO_SIZES[L[0]].name + ' · ' + STUDIO_SIZES[L[0]].ratio), ' — the standard format for this kind of document. Other sizes are not offered.'));
+    if (typeof paintActions === 'function') paintActions();
+  }
+  const isDoc = () => !!STUDIO_SIZES[cfg.sizeId].doc;
   function paintTone() { const cur = studioTemplate(cfg.templateId).tone; toneBox.replaceChildren(...studioTonesAllowed(cur).map(t => el('button', { type: 'button', class: 'toneb' + (t.id === cur ? ' on' : ''), title: t.blurb, onclick: () => { cfg.templateId = studioTemplate(cfg.templateId).layout + '-' + t.id; paintTone(); touch(); } }, el('i', { style: 'background:' + studioPalette({ c: Brand.current.colors }, t.id).bg }), t.name))); }
-  paintTone();
+  paintTone(); let paintActions = null; paintSize();
   const tplCard = el('div', { class: 'card' }, el('h3', {}, 'Template'), field('Layout', layoutSel, studioLayoutList().length + ' layouts'), el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBox),
-    el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(cfg.sizeId, v => { cfg.sizeId = v; touch(); })));
+    el('div', { class: 'f' }, el('span', {}, 'Size'), sizeBox));
 
   const fieldCard = el('div', { class: 'card' }, el('h3', {}, 'Content'), el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'Edits here only change this graphic — the story stays untouched.'));
   if (!gr) fieldCard.append(field('Fill from a story', el('select', { onchange: e => { const s = Stories.get(e.target.value); if (!s) return; st = s; Object.assign(cfg, { headline: s.headline, summary: s.summary, dateISO: s.pubDate || cfg.dateISO, byline: s.byline || '', showByline: !!s.byline, url: storyLink(s), label: Brand.current.labelIndividual || (s.category || 'News').toUpperCase() }); Object.assign(cfg.photo, { src: s.photo || null, zoom: 1, x: 0, y: 0 }); paintFields(); touch(); } },
@@ -110,15 +116,19 @@ function studioEditor(m, o) {
     } catch (e) { toast('Could not save graphic: ' + e.message, 'e'); return null; } finally { busy = false; }
   }
   const fileName = (sizeId, ext) => `${slug(Brand.current.outletName || 'news')}-${slug(cfg.headline || cfg.person || cfg.quote || 'graphic').slice(0, 60)}-${studioTemplate(cfg.templateId).id}-${sizeId}.${ext}`;
-  async function doDownload(all) {
+  async function doDownload(all, pdf) {
     if (!['headline', 'person', 'quote'].some(k => (cfg[k] || '').trim())) { toast('Add some text before exporting.', 'w'); return; }
     if (dirty || !savedOnce) { const r = await saveRecord(); if (!r) return; }
     try {
-      for (const sid of all ? STUDIO_SIZE_LIST : [cfg.sizeId]) { const c2 = Object.assign({}, cfg, { sizeId: sid }); const out = await exportBlob('studio', c2, effBrand()); download(out.blob, fileName(sid, out.ext)); if (all) await new Promise(r => setTimeout(r, 350)); }
-      toast(all ? 'Downloaded all four sizes' : 'Downloaded', 's');
+      for (const sid of all ? studioSizesOf(studioTemplate(cfg.templateId)) : [cfg.sizeId]) { const c2 = Object.assign({}, cfg, { sizeId: sid }); const out = pdf ? await exportPdf('studio', c2, effBrand()) : await exportBlob('studio', c2, effBrand()); download(out.blob, fileName(sid, out.ext)); if (all) await new Promise(r => setTimeout(r, 350)); }
+      toast(all ? 'Downloaded all sizes' : pdf ? 'Downloaded PDF' : 'Downloaded', 's');
     } catch (e) { toast(e.message, 'e'); }
   }
-  const actions = el('div', { class: 'row', style: 'margin-bottom:12px;gap:8px;flex-wrap:wrap' }, el('button', { class: 'btn pri', onclick: () => doDownload(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => doDownload(true) }, '⬇ All 4 sizes'), el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'));
+  const actions = el('div', { class: 'row', style: 'margin-bottom:12px;gap:8px;flex-wrap:wrap' });
+  paintActions = () => actions.replaceChildren(...(isDoc()
+    ? [el('button', { class: 'btn pri', onclick: () => doDownload(false, true) }, '⬇ Download PDF (A4)'), el('button', { class: 'btn', onclick: () => doDownload(false, false) }, '⬇ Download image')]
+    : [el('button', { class: 'btn pri', onclick: () => doDownload(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => doDownload(true) }, '⬇ All 4 sizes')]), el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'));
+  paintActions();
   m.append(el('div', { class: 'editor' }, el('div', { class: 'ctl' }, tplCard, fieldCard, photoCard), el('div', { class: 'prev' }, actions, el('div', { class: 'canvas-wrap' }, canvas), info, warnHost)));
   App.cleanup = () => { token++; };
   refresh();

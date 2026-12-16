@@ -7,9 +7,12 @@ const STUDIO_SIZES = {
   portrait: { id: 'portrait', name: 'Portrait', ratio: '4:5', w: 1080, h: 1350, use: 'Instagram and Facebook feed' },
   story: { id: 'story', name: 'Story', ratio: '9:16', w: 1080, h: 1920, use: 'Stories, Reels cover, Status' },
   square: { id: 'square', name: 'Square', ratio: '1:1', w: 1080, h: 1080, use: 'All-round, WhatsApp, X' },
-  landscape: { id: 'landscape', name: 'Landscape', ratio: '16:9', w: 1920, h: 1080, use: 'X, LinkedIn, YouTube, TV' }
+  landscape: { id: 'landscape', name: 'Landscape', ratio: '16:9', w: 1920, h: 1080, use: 'X, LinkedIn, YouTube, TV' },
+  a4: { id: 'a4', name: 'A4', ratio: '210×297 mm', w: 1080, h: 1527, use: 'Printed or emailed document (PDF)', doc: true }
 };
-const STUDIO_SIZE_LIST = ['portrait', 'story', 'square', 'landscape'];
+const STUDIO_SIZE_LIST = ['portrait', 'story', 'square', 'landscape']; // the image sizes; a template may offer only some of them, or a document size (A4), through its `sizes`
+const studioSizesOf = t => (t && t.sizes && t.sizes.length) ? t.sizes : STUDIO_SIZE_LIST;
+const studioSizeFor = (t, id) => { const L = studioSizesOf(t); return L.includes(id) ? id : L[0]; };
 const STUDIO_TONES = [
   { id: 'dark', name: 'Dark', blurb: 'Brand background colour' },
   { id: 'light', name: 'Light', blurb: 'Clean light surface' },
@@ -62,9 +65,9 @@ const STUDIO_SAMPLE = {
 
 /* ---------- registry ---------- */
 function defineLayout(family, key, name, blurb, o, draw) {
-  o = o || {}; STUDIO.layouts[key] = { family, key, name, blurb, photo: o.photo || 'optional', defaults: o.defaults || {}, sample: o.sample || {} };
+  o = o || {}; STUDIO.layouts[key] = { family, key, name, blurb, photo: o.photo || 'optional', defaults: o.defaults || {}, sample: o.sample || {}, sizes: o.sizes || null };
   (o.tones || STUDIO_TONES.map(t => t.id)).forEach(tone => {
-    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', labels: o.labels || {}, uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], defaults: o.defaults || {}, sample: o.sample || {}, draw };
+    const tn = STUDIO_TONES.find(t => t.id === tone), t = { id: key + '-' + tone, family, layout: key, tone, name: name + ' · ' + tn.name, blurb, photo: o.photo || 'optional', labels: o.labels || {}, sizes: o.sizes || null, uses: o.uses || ['headline', 'summary', 'label', 'dateISO', 'byline'], defaults: o.defaults || {}, sample: o.sample || {}, draw };
     STUDIO.templates.push(t); STUDIO.byId[t.id] = t;
   });
 }

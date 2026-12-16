@@ -1,4 +1,10 @@
 # Changelog
+## 1.8.4 — Per-template sizes, A4 documents
+- A template can now offer only the sizes that suit it (`sizes` option on `defineLayout`). Templates without it keep the four image sizes.
+- New A4 page size (210x297 mm). Press releases, rejoinders and memos are A4 only; their gallery cards show at A4 and the editor shows a fixed A4 size.
+- A4 templates download as a one-page A4 PDF (and optionally as an image); "All 4 sizes" is hidden for them. Old saved statement graphics reopen at A4.
+- No database change.
+
 ## 1.8.3 — Statements & memos
 - New Studio family "Statements & memos": Press release, Rejoinder and Memo, three designs each (9 layouts x 4 tones = 36 templates; Studio now 336).
 - Standard structures. Press release: FOR IMMEDIATE RELEASE, dateline, headline, body, key points, media contact and ###. Rejoinder: the statement being responded to, our position, numbered points, closing, signature and date. Memo: TO / FROM / DATE / REF block, subject, body, action items.
