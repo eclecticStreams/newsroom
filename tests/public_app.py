@@ -35,7 +35,7 @@ try:
     ok(info['len']*0.75<orig*0.45,'compressed to under 45%% of the original (%d KB vs %d KB)'%(info['len']*0.75//1024,orig//1024))
     pg.locator('label.f:has-text("Status") select').select_option('published'); pg.get_by_role('button',name='Save story').click(); pg.wait_for_selector('text=Edit story'); time.sleep(3.3)
     pg.wait_for_function("Sync.state==='ok' && !Sync.running",timeout=8000)
-    st=state(); up=st['uploads']; ok(any('/stories/' in u['path'] and u['cache']=='max-age=31536000' for u in up),'photo upload sends a long cache-control header')
+    st=state(); up=st['uploads']; ok(any('/news-images/' in u['path'] and u['cache']=='max-age=31536000' for u in up),'photo upload sends a long cache-control header')
     s=st['stories'][0]; ok(s['status']=='published' and s['slug'],'story published with slug')
     link=pg.evaluate("storyLink(Stories.list[0])"); ok(link=='https://news.example/pulsepoint/story/'+s['slug'],'storyLink -> '+link)
     ok(pg.evaluate("publicStoryUrl(Stories.list[0])")==link,'publicStoryUrl matches')

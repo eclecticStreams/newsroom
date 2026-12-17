@@ -1,8 +1,10 @@
 # Changelog
-## 1.10.1 — Fix: 1.9 to 1.10 migration failed on grandfathering
-- `migrate-1.9-to-1.10.sql` stopped with `42804: column "current_period_end" is of type timestamp with time zone but expression is of type text`. The grandfathering insert gave the end date as a bare `null` inside a `SELECT DISTINCT`, which PostgreSQL treats as text. It is now `null::timestamptz`. Same fix in `schema.sql` (fresh installs).
-- The migration, a second run of it, `grants.sql`, `verify-database.sql`, `plans-selftest.sql` and a fresh `schema.sql` install were all run on a real PostgreSQL 16, starting from a v1.3.2 database with an outlet in it.
-- If the failed migration was run in the Supabase SQL Editor it rolled back completely (single transaction); just run the corrected file.
+## 1.11.0 — Storage service and Cloudflare R2
+- Every image upload is now validated by the database (JPEG, PNG, WebP, GIF, SVG; up to 10 MB), counted against the outlet's plan allowance before upload, and stored once per outlet (identical pictures are reused). Large photos are shrunk to 2000 px.
+- Cloudflare R2 support: the owner chooses where new photos go. Uploads use short-lived signed links made by a small server function; the R2 secret never reaches the browser.
+- Owner Console, Storage: provider settings, a three-step move of existing photos to R2 (copy, point saved references at R2, delete old copies), unused-file finder, usage by provider, plan and outlet, and a log of upload problems.
+- Every stored file now has a record (provider, path, size, uploader, date).
+- Database: `migrate-1.10-to-1.11.sql`, `storage-selftest.sql`. Setup: SETUP-v1.11.0.md. The SQL and real R2 have not been exercised yet (no PostgreSQL or R2 account in the build environment).
 ## 1.10.0 — Plans, usage limits and template access
 - **Plans**: Free, Starter and Pro (prices, limits, features and template access are all editable data in the Owner Console, not code), plus a hidden complimentary **Founding** plan. Everyone who already owned an outlet, and every platform owner, is placed on Founding so nothing they use is limited. New accounts start on Free.
 - **Limits enforced by the database**: outlets you own, contributors per outlet (invitations count), stories per month, graphic exports per month, Frontpage editions per month, storage per outlet. Editing existing content is never blocked; nothing is deleted when a plan changes.

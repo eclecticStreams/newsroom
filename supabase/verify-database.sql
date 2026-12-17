@@ -121,6 +121,17 @@ with checks(area, what, ok) as (
     from unnest(array['limit_contributors_members','limit_contributors_invites','collab_members','collab_invites','story_quota','graphic_rules','assignments_feature','brand_kit_rule']) t
   union all
   select 'plans', 'photo uploads are checked against the outlet storage allowance', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and with_check like '%storage_ok%')
+  -- 1.11.0 storage service
+  union all
+  select 'storage', 'table ' || t || ' exists with row-level security on and no visitor access', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false) and not has_table_privilege('anon', 'public.' || t, 'select') and not has_table_privilege('authenticated', 'public.' || t, 'select')
+    from unnest(array['media_files','media_errors']) t
+  union all
+  select 'storage', 'function ' || f || ' exists', to_regproc('public.' || f) is not null
+    from unnest(array['request_upload','confirm_upload','media_registered','platform_media_to_move','platform_media_mark_moved','platform_media_rewrite_urls','platform_media_orphans','platform_media_delete','platform_media_legacy','media_for_signing']) f
+  union all
+  select 'storage', 'every stored photo has a file record (run this file again if not)', not exists (select 1 from storage.objects so join public.organizations o on o.id::text = split_part(so.name, '/', 1) where so.bucket_id = 'photos' and not exists (select 1 from public.media_files m where m.provider in ('supabase') and m.path = so.name) and not exists (select 1 from public.media_files m where m.legacy_path = so.name))
+  union all
+  select 'storage', 'photo uploads must be registered first', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and with_check like '%media_registered%')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

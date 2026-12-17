@@ -50,7 +50,7 @@ try:
     A.get_by_role('button',name='Save story').click(); A.wait_for_selector('text=Edit story'); time.sleep(3.2); wait_sync(A)
     st=state(); s=st['stories'][0] if st['stories'] else {}
     ok(len(st['stories'])==1 and s.get('org_id')==PP,'story saved under the outlet')
-    ok(s.get('photo_url','').startswith('http://localhost:54321/storage/v1/object/public/photos/'+PP+'/stories/'),'photo uploaded under outlet folder')
+    ok(s.get('photo_url','').startswith('http://localhost:54321/storage/v1/object/public/photos/'+PP+'/news-images/'),'photo uploaded under outlet folder')
     A.goto(URL+'#news'); A.wait_for_selector('table'); A.get_by_role('button',name='Generate Graphic').first.click(); A.wait_for_selector('.editor canvas'); time.sleep(.8)
     A.get_by_role('button',name='Save to Library').click(); time.sleep(3.5); wait_sync(A)
     st=state(); g=st['graphics'][0] if st['graphics'] else {}

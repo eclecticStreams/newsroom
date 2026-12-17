@@ -3,6 +3,7 @@
   "buildCommand": "node build.js",
   "outputDirectory": "public",
   "trailingSlash": false,
+  "functions": { "api/media.js": { "maxDuration": 60 } },
   "rewrites": [
     { "source": "/app", "destination": "/app.html" },
     { "source": "/", "destination": "/api/site?route=platform" },

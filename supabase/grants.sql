@@ -54,3 +54,20 @@ grant execute on function public.storage_ok(text), public.record_export(uuid, te
   public.platform_plans(), public.platform_save_plan(jsonb, text), public.platform_accounts(), public.platform_set_account(uuid, text, text, text, timestamptz, int, jsonb, jsonb, text),
   public.platform_usage(), public.platform_storage(), public.platform_set_config(text, jsonb, text), public.platform_outlets() to authenticated;
 
+
+-- v1.11.0
+revoke all on public.media_files, public.media_errors from anon, authenticated;
+revoke all on sequence public.media_errors_id_seq from anon, authenticated;
+revoke all on function public.media_cfg(text), public.media_base(text), public.org_storage_bytes(uuid), public.enforce_brand_kit() from public, anon, authenticated;
+revoke all on function public.media_registered(text), public.request_upload(uuid, text, text, text, bigint, text), public.confirm_upload(uuid), public.log_media_error(uuid, text, text),
+  public.platform_set_config(text, jsonb, text), public.platform_media_to_move(int), public.platform_media_mark_moved(uuid[]), public.platform_media_rewrite_urls(text, text),
+  public.platform_media_legacy(int), public.platform_media_legacy_done(uuid[]), public.platform_media_orphans(), public.platform_media_delete(uuid[], text), public.platform_storage() from public, anon;
+grant execute on function public.media_registered(text), public.request_upload(uuid, text, text, text, bigint, text), public.confirm_upload(uuid), public.log_media_error(uuid, text, text),
+  public.platform_set_config(text, jsonb, text), public.platform_media_to_move(int), public.platform_media_mark_moved(uuid[]), public.platform_media_rewrite_urls(text, text),
+  public.platform_media_legacy(int), public.platform_media_legacy_done(uuid[]), public.platform_media_orphans(), public.platform_media_delete(uuid[], text), public.platform_storage() to authenticated;
+insert into public.platform_config (key, value) values ('media_provider', '"supabase"') on conflict (key) do nothing;
+insert into public.platform_config (key, value) values ('media_public_base', '""') on conflict (key) do nothing;
+
+-- v1.11.0 (upload service)
+revoke all on function public.media_for_signing(uuid) from public, anon;
+grant execute on function public.media_for_signing(uuid) to authenticated;

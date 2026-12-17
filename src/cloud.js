@@ -115,15 +115,6 @@ function urlToDataUrl(url) {
     .catch(() => url); // fall back to the plain URL (still displayable)
   URL_MEMO.set(url, p); return p;
 }
-async function uploadDataUrl(dataUrl, folder) {
-  const hash = await sha256Hex(dataUrl), blob = dataUrlToBlob(dataUrl);
-  const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' })[blob.type] || 'bin';
-  const path = `${folder}/${hash}.${ext}`;
-  const put = async tok => httpJson(CLOUD.url + '/storage/v1/object/photos/' + path, { method: 'POST', headers: { 'Content-Type': blob.type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' }, body: blob }, tok);
-  if (typeof Ent !== 'undefined' && Ent.storageFull()) { const er = new Error('This outlet has used its storage allowance, so new photos cannot be saved. Upgrade, or remove files you no longer need.'); Ent.upsell(er.message, 'upgrade:' + ((Ent.e() && Ent.e().next_plan && Ent.e().next_plan.id) || '')); throw er; }
-  try { await put(await Auth.token()); } catch (e) { if (e.status === 401) { await Auth.refresh(); await put(Auth.session.access_token); } else if (e.status === 403 && typeof Ent !== 'undefined' && Ent.e()) { throw new Error('The photo was refused: this outlet has probably used its storage allowance.'); } else throw e; }
-  return Cloud.pub() + 'photos/' + path;
-}
 async function mapStrings(node, test, fn, memo) {
   memo = memo || new Map();
   if (typeof node === 'string') { if (!test(node)) return node; if (!memo.has(node)) memo.set(node, fn(node)); return memo.get(node); }
@@ -132,7 +123,7 @@ async function mapStrings(node, test, fn, memo) {
   return node;
 }
 const upImages = (obj, folder) => mapStrings(obj, s => s.startsWith('data:image/'), s => uploadDataUrl(s, folder));
-const downImages = obj => mapStrings(obj, s => s.startsWith(Cloud.pub()), s => urlToDataUrl(s));
+const downImages = obj => mapStrings(obj, s => Media.isOurs(s), s => urlToDataUrl(s));
 
 /* ---------- sync ---------- */
 const Sync = {
