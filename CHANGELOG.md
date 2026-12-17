@@ -1,4 +1,8 @@
 # Changelog
+## 1.10.1 — Fix: 1.9 to 1.10 migration failed on grandfathering
+- `migrate-1.9-to-1.10.sql` stopped with `42804: column "current_period_end" is of type timestamp with time zone but expression is of type text`. The grandfathering insert gave the end date as a bare `null` inside a `SELECT DISTINCT`, which PostgreSQL treats as text. It is now `null::timestamptz`. Same fix in `schema.sql` (fresh installs).
+- The migration, a second run of it, `grants.sql`, `verify-database.sql`, `plans-selftest.sql` and a fresh `schema.sql` install were all run on a real PostgreSQL 16, starting from a v1.3.2 database with an outlet in it.
+- If the failed migration was run in the Supabase SQL Editor it rolled back completely (single transaction); just run the corrected file.
 ## 1.10.0 — Plans, usage limits and template access
 - **Plans**: Free, Starter and Pro (prices, limits, features and template access are all editable data in the Owner Console, not code), plus a hidden complimentary **Founding** plan. Everyone who already owned an outlet, and every platform owner, is placed on Founding so nothing they use is limited. New accounts start on Free.
 - **Limits enforced by the database**: outlets you own, contributors per outlet (invitations count), stories per month, graphic exports per month, Frontpage editions per month, storage per outlet. Editing existing content is never blocked; nothing is deleted when a plan changes.
