@@ -120,7 +120,7 @@ with checks(area, what, ok) as (
   select 'plans', 'trigger ' || t || ' is installed', exists (select 1 from pg_trigger where tgname = t and not tgisinternal)
     from unnest(array['limit_contributors_members','limit_contributors_invites','collab_members','collab_invites','story_quota','graphic_rules','assignments_feature','brand_kit_rule']) t
   union all
-  select 'plans', 'photo uploads are checked against the outlet storage allowance', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and with_check like '%storage_ok%')
+  select 'plans', 'photo uploads are checked against the outlet storage allowance', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and (with_check like '%media_registered%' or with_check like '%storage_ok%'))  -- 1.11.0 moved the allowance check into request_upload(); the policy only accepts files registered through it
   -- 1.11.0 storage service
   union all
   select 'storage', 'table ' || t || ' exists with row-level security on and no visitor access', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false) and not has_table_privilege('anon', 'public.' || t, 'select') and not has_table_privilege('authenticated', 'public.' || t, 'select')

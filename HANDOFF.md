@@ -1,4 +1,4 @@
-# Mediary handoff — v1.11.0 (paste into a new chat)
+# Mediary handoff — v1.11.1 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.

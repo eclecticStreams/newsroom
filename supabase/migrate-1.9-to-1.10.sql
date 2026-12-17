@@ -586,7 +586,7 @@ begin
     ('founding', 'Founding (complimentary)', 'Everything, no limits', 900, true, false, 0, 0, '{}',
       '{"brand_kit":"full","studio":true,"frontpage":true,"assignments":true,"collaboration":true,"support":"priority"}', '{"all":true}');
   insert into public.subscriptions (account_id, plan_id, cycle, status, source, current_period_end, reason)
-    select distinct a.id, 'founding', 'annual', 'active', 'admin', null, 'Grandfathered when plans were introduced (1.10.0): keeps everything it had'
+    select distinct a.id, 'founding', 'annual', 'active', 'admin', null::timestamptz, 'Grandfathered when plans were introduced (1.10.0): keeps everything it had'
     from (select owner_id id from public.organizations where owner_id is not null union select id from public.profiles where is_platform_admin) a
     where a.id is not null
     on conflict (account_id) do nothing;

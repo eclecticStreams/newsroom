@@ -1,10 +1,14 @@
 # Changelog
+## 1.11.1 — Fix: database check for photo uploads, and the 1.10.1 migration fix restored
+- `verify-database.sql` reported **false** for "photo uploads are checked against the outlet storage allowance". Not a database fault: 1.11.0 moved the allowance check from the storage policy (`storage_ok`) into `request_upload()`, and the policy now only accepts files registered through it (`media_registered`). The check now looks for the 1.11 policy.
+- The 1.11.0 package was built from 1.10.0 files and lost the 1.10.1 fix, so `migrate-1.9-to-1.10.sql` failed again with `42804 ... current_period_end ... timestamp with time zone but expression is of type text`. Restored (`null::timestamptz`) in that file and in `schema.sql`.
+- Run on PostgreSQL 16 from a v1.3.2 database: every migration to 1.11 (each of the last two run twice), grants, verify-database (211 checks, 0 false), plans-selftest (13 pass), storage-selftest (8 pass), and a fresh schema.sql install. Cloudflare R2 itself is still untested.
 ## 1.11.0 — Storage service and Cloudflare R2
 - Every image upload is now validated by the database (JPEG, PNG, WebP, GIF, SVG; up to 10 MB), counted against the outlet's plan allowance before upload, and stored once per outlet (identical pictures are reused). Large photos are shrunk to 2000 px.
 - Cloudflare R2 support: the owner chooses where new photos go. Uploads use short-lived signed links made by a small server function; the R2 secret never reaches the browser.
 - Owner Console, Storage: provider settings, a three-step move of existing photos to R2 (copy, point saved references at R2, delete old copies), unused-file finder, usage by provider, plan and outlet, and a log of upload problems.
 - Every stored file now has a record (provider, path, size, uploader, date).
-- Database: `migrate-1.10-to-1.11.sql`, `storage-selftest.sql`. Setup: SETUP-v1.11.0.md. The SQL and real R2 have not been exercised yet (no PostgreSQL or R2 account in the build environment).
+- Database: `migrate-1.10-to-1.11.sql`, `storage-selftest.sql`. Setup: SETUP-v1.11.0.md. The SQL was exercised in 1.11.1; real R2 has not been.
 ## 1.10.0 — Plans, usage limits and template access
 - **Plans**: Free, Starter and Pro (prices, limits, features and template access are all editable data in the Owner Console, not code), plus a hidden complimentary **Founding** plan. Everyone who already owned an outlet, and every platform owner, is placed on Founding so nothing they use is limited. New accounts start on Free.
 - **Limits enforced by the database**: outlets you own, contributors per outlet (invitations count), stories per month, graphic exports per month, Frontpage editions per month, storage per outlet. Editing existing content is never blocked; nothing is deleted when a plan changes.
