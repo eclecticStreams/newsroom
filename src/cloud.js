@@ -18,7 +18,10 @@ async function httpJson(url, opt, token) {
   let body = null; const txt = await res.text(); try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = txt; }
   if (!res.ok) {
     const er = new Error((body && (body.msg || body.error_description || body.message || body.error)) || ('Request failed (' + res.status + ')'));
-    er.status = res.status; er.body = body; throw er;
+    er.status = res.status; er.body = body;
+    /* v1.10: a refused plan limit carries a hint; in the foreground the person gets an upgrade prompt (background sync only shows its badge) */
+    if (body && typeof body.hint === 'string' && /^(upgrade:|contact$)/.test(body.hint)) { er.plan = body.hint; if (!(typeof Sync !== 'undefined' && Sync.running)) setTimeout(() => Ent.upsell(er.message, body.hint), 0); }
+    throw er;
   }
   return body;
 }
@@ -117,7 +120,8 @@ async function uploadDataUrl(dataUrl, folder) {
   const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' })[blob.type] || 'bin';
   const path = `${folder}/${hash}.${ext}`;
   const put = async tok => httpJson(CLOUD.url + '/storage/v1/object/photos/' + path, { method: 'POST', headers: { 'Content-Type': blob.type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' }, body: blob }, tok);
-  try { await put(await Auth.token()); } catch (e) { if (e.status === 401) { await Auth.refresh(); await put(Auth.session.access_token); } else throw e; }
+  if (typeof Ent !== 'undefined' && Ent.storageFull()) { const er = new Error('This outlet has used its storage allowance, so new photos cannot be saved. Upgrade, or remove files you no longer need.'); Ent.upsell(er.message, 'upgrade:' + ((Ent.e() && Ent.e().next_plan && Ent.e().next_plan.id) || '')); throw er; }
+  try { await put(await Auth.token()); } catch (e) { if (e.status === 401) { await Auth.refresh(); await put(Auth.session.access_token); } else if (e.status === 403 && typeof Ent !== 'undefined' && Ent.e()) { throw new Error('The photo was refused: this outlet has probably used its storage allowance.'); } else throw e; }
   return Cloud.pub() + 'photos/' + path;
 }
 async function mapStrings(node, test, fn, memo) {
@@ -276,6 +280,7 @@ const Org = {
       const iv = await Rest.get('invites', 'select=id,role,organizations(id,name)&email=eq.' + encodeURIComponent(email));
       this.invites = iv.filter(i => i.organizations).map(i => ({ id: i.id, role: i.role, orgId: i.organizations.id, name: i.organizations.name }));
       try { localStorage.setItem(this.cacheKey(), JSON.stringify(this.list)); } catch (e) { }
+      await Ent.refresh();
     } catch (e) {
       if (!isNetErr(e)) console.error('Org.load', e); // fall back to the last known list rather than signing the person out
       try { this.list = JSON.parse(localStorage.getItem(this.cacheKey()) || '[]'); } catch (e2) { this.list = []; } this.invites = [];
@@ -311,9 +316,12 @@ const Ent = {
   tones() { const t = this.f().tones; return STUDIO_TONES.filter(x => !Array.isArray(t) || !t.length || t.includes(x.id)); },
   toneOk(id) { return this.tones().some(t => t.id === id); },
   familyOk(id) { const t = this.f().families; return !Array.isArray(t) || !t.length || t.includes(id); },
-  layoutOk(key) { const L = STUDIO.layouts[key], b = this.f().blocked_layouts; return !!L && this.familyOk(L.family) && !(Array.isArray(b) && b.includes(key)); },
+  layoutVisible(key) { const L = STUDIO.layouts[key], b = this.f().blocked_layouts; return !!L && this.familyOk(L.family) && !(Array.isArray(b) && b.includes(key)); },
+  layoutOk(key) { return this.layoutVisible(key) && this.planLayoutOk(key); },   // v1.10: also part of the outlet's plan
+  templateVisible(id) { const t = studioTemplate(id); return !!t && this.toneOk(t.tone) && this.layoutVisible(t.layout); },
   templateOk(id) { const t = studioTemplate(id); return !!t && this.toneOk(t.tone) && this.layoutOk(t.layout); },
-  styles() { const t = this.f().frontpage_styles; return FRONTPAGE_STYLES.filter(x => !Array.isArray(t) || !t.length || t.includes(x.id)); },
+  stylesVisible() { const t = this.f().frontpage_styles; return FRONTPAGE_STYLES.filter(x => !Array.isArray(t) || !t.length || t.includes(x.id)); },
+  styles() { return this.stylesVisible().filter(x => this.planStyleOk('frontpage', x.id)); },
   limit(k) { const v = Org.current && Org.current.limits && Org.current.limits[k]; return v == null || v === '' ? null : +v; },
   restricted() { const f = this.f(); return ['tones', 'families', 'blocked_layouts', 'frontpage_styles'].some(k => Array.isArray(f[k]) && f[k].length); }
 };

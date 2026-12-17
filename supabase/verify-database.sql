@@ -101,6 +101,26 @@ with checks(area, what, ok) as (
   select 'profile', 'profiles.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c) from unnest(array['bio','beat','default_byline']) c
   union all
   select 'profile', 'people can edit their own profile text but not is_platform_admin or suspended', has_column_privilege('authenticated', 'public.profiles', 'bio', 'update') and not has_column_privilege('authenticated', 'public.profiles', 'is_platform_admin', 'update') and not has_column_privilege('authenticated', 'public.profiles', 'suspended', 'update')
+  -- 1.10.0 plans and limits
+  union all
+  select 'plans', 'table ' || t || ' exists with row-level security on and no visitor access', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false) and not has_table_privilege('anon', 'public.' || t, 'select')
+    from unnest(array['plans','subscriptions','account_overrides','export_log','platform_config']) t
+  union all
+  select 'plans', 'people cannot read or write the private tables directly', not has_table_privilege('authenticated', 'public.account_overrides', 'select') and not has_table_privilege('authenticated', 'public.export_log', 'insert') and not has_table_privilege('authenticated', 'public.subscriptions', 'insert')
+  union all
+  select 'plans', 'plan ' || p || ' exists', exists (select 1 from public.plans where id = p) from unnest(array['free','starter','pro','founding']) p
+  union all
+  select 'plans', 'every outlet has an owner account', not exists (select 1 from public.organizations where owner_id is null)
+  union all
+  select 'plans', 'stories.created_at and graphics.created_at exist', (select count(*) from information_schema.columns where table_schema = 'public' and column_name = 'created_at' and table_name in ('stories','graphics')) = 2
+  union all
+  select 'plans', 'function ' || f || ' exists', to_regproc('public.' || f) is not null
+    from unnest(array['my_entitlements','org_entitlements','record_export','template_allowed','platform_plans','platform_save_plan','platform_accounts','platform_set_account','platform_usage','platform_storage']) f
+  union all
+  select 'plans', 'trigger ' || t || ' is installed', exists (select 1 from pg_trigger where tgname = t and not tgisinternal)
+    from unnest(array['limit_contributors_members','limit_contributors_invites','collab_members','collab_invites','story_quota','graphic_rules','assignments_feature','brand_kit_rule']) t
+  union all
+  select 'plans', 'photo uploads are checked against the outlet storage allowance', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and with_check like '%storage_ok%')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

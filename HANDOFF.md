@@ -1,4 +1,4 @@
-# Mediary handoff — v1.9.0 (paste into a new chat)
+# Mediary handoff — v1.10.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -44,3 +44,13 @@ Run migrate-1.4-to-1.5.sql, migrate-1.5-to-1.6.sql, migrate-1.6-to-1.7.sql, then
 1. (1.9.0 done) Next: 1.10.0 Plans & entitlements (Free/Starter/Pro), audit logs
 2. 1.11.0 Hardening: pagination, image optimisation, full QA, live Supabase/Vercel verification
 Optional: tune A4 statement layouts to fill the page.
+
+## 1.10.0 notes (plans, entitlements, limits)
+- DB (`supabase/migrate-1.9-to-1.10.sql`, also appended to schema.sql/grants.sql/verify-database.sql): `plans`, `subscriptions`, `account_overrides`, `export_log`, `platform_config`; `organizations.owner_id`; `stories.created_at`/`graphics.created_at` (server time, set by trigger). Effective limits = plan < account override < outlet override (`organizations.limits`; -1 = unlimited). Functions: `account_plan_id`, `account_effective`, `org_effective`, `org_usage`, `template_allowed`, `plan_raise` (error hint `upgrade:<plan>` or `contact`), `record_export`, `my_entitlements`, `org_entitlements`, `platform_plans/save_plan/accounts/set_account/usage/storage/set_config`; `platform_outlets` now also returns plan, eff_limits, usage.
+- Enforced in the database: owned outlets (create_organization), contributors + invitations, Editor role (collaboration), stories/month, Frontpage editions/month, template access on save and export, Studio/Frontpage/Assignments feature flags, Brand Kit basic vs full (logoAlt, fonts, weights, corners, tagline, whatsapp, email), storage (photo upload policy via `storage_ok`), exports/month (via `record_export`).
+- First-time seed (run once, keyed on the `founding` plan existing): Free/Starter/Pro/Founding; every existing outlet owner and platform owner is granted the complimentary Founding plan (no limits). New accounts are Free.
+- Template rate rule chosen by the owner: News styles 3/12/20, Frontpage 2/12/20 (of 20), other Studio families get the same SHARE of layouts per plan (15% / 60% / all, rounded up per family: 15 and 52 of 84 layouts).
+- Client: `src/plans.js` (Ent extensions: `Ent.refresh`, `e()`, `lim`, `use`, `planLayoutOk`, `planStyleOk`, `upsell`, `exportGate`, `storyBlocked`), `src/app-plans.js` (Plan & usage page), `src/app-console-plans.js` (Plans, Templates, Accounts, Usage, Storage tabs). Locked templates are dimmed with a lock chip; every export goes through `exportBlob/exportPdf` -> `Ent.exportGate`. Without plan data (offline, not migrated) the app behaves as before.
+- Tests: `tests/plans_e2e.py` (mock started with MOCK_PLANS=1; the mock re-implements the plan rules, it does not test the SQL).
+- **NOT VERIFIED**: the sandbox had no PostgreSQL, so the 1.10.0 SQL has never been executed. First job next session / for the owner: run `migrate-1.9-to-1.10.sql`, `verify-database.sql`, `plans-selftest.sql` and `tests/db_test.sh` (which still needs a 1.10.0 section) on real PostgreSQL / a Supabase branch and fix anything they report.
+- Known limits: exports are counted when the app asks the database (offline exports are allowed and not counted); deleting a story frees a monthly slot; storage is checked per new upload (one file may overshoot); analytics tiers are not implemented so they are not listed as plan features; no payments yet (1.12.0).

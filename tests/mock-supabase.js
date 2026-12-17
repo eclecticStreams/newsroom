@@ -2,7 +2,7 @@
 const http = require('http'), url = require('url');
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 function make(port, opts = {}) {
-  const S = { users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], assignments: [], graphics: [], audit: [], notes: {}, settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
+  const S = { plans: [], subs: {}, overrides: {}, exportLog: [], config: { storage_capacity_mb: 1024 }, users: [], profiles: [], organizations: [], memberships: [], invites: [], stories: [], story_private: [], assignments: [], graphics: [], audit: [], notes: {}, settings: [], objects: {}, recoveries: [], uploads: [], log: [], confirm: !!opts.confirm };
   const jwt = (u, exp) => `${b64({ alg: 'HS256' })}.${b64({ sub: u.id, email: u.email, exp })}.sig`;
   const session = u => { const exp = Math.floor(Date.now() / 1000) + 3600; return { access_token: jwt(u, exp), refresh_token: 'r_' + u.id, expires_in: 3600, expires_at: exp, user: { id: u.id, email: u.email, user_metadata: { display_name: u.name } } }; };
   const userFrom = req => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return null; try { const p = JSON.parse(Buffer.from(m[1].split('.')[1], 'base64url')); return S.users.find(u => u.id === p.sub) || null; } catch (e) { return null; } };
@@ -37,6 +37,34 @@ function make(port, opts = {}) {
   const sortRows = (r, order) => { if (!order) return r; const keys = order.split(',').map(o => { const [c, ...f] = o.split('.'); return [c, f.includes('desc') ? -1 : 1]; });
     return r.slice().sort((a, b) => { for (const [c, d] of keys) { const x = a[c], y = b[c]; if (x == y) continue; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : 1) * d; } return 0; }); };
   const orgOf = id => S.organizations.find(o => o.id === id);
+
+  /* ---- plans (1.10.0): a small copy of the database rules, switched on with MOCK_PLANS=1 so older tests keep their unlimited outlets ---- */
+  const PLANS_ON = process.env.MOCK_PLANS === '1' || opts.plans;
+  if (PLANS_ON) {
+    const seed = require('./fixtures/plans-seed.json'), all = { all: true };
+    S.plans = [
+      { id: 'free', name: 'Free', tagline: 'Explore Mediary', sort: 10, active: true, listed: true, price_monthly_kobo: 0, price_annual_kobo: 0, limits: { max_owned_outlets: 1, max_contributors: 1, max_stories_month: 10, max_exports_month: 5, storage_mb: 100, max_editions_month: 1 }, features: { brand_kit: 'basic', studio: true, frontpage: true, assignments: false, collaboration: false, support: 'standard' }, templates: seed.free },
+      { id: 'starter', name: 'Starter', tagline: 'Run your newsroom', sort: 20, active: true, listed: true, price_monthly_kobo: 250000, price_annual_kobo: 2500000, limits: { max_owned_outlets: 1, max_contributors: 5, max_stories_month: 300, max_exports_month: 100, storage_mb: 500, max_editions_month: 5 }, features: { brand_kit: 'full', studio: true, frontpage: true, assignments: true, collaboration: true, support: 'standard' }, templates: seed.starter },
+      { id: 'pro', name: 'Pro', tagline: 'Grow your publication', sort: 30, active: true, listed: true, price_monthly_kobo: 500000, price_annual_kobo: 5000000, limits: { max_owned_outlets: 3, max_contributors: 15, max_exports_month: 250, storage_mb: 2048 }, features: { brand_kit: 'full', studio: true, frontpage: true, assignments: true, collaboration: true, support: 'priority' }, templates: all },
+      { id: 'founding', name: 'Founding (complimentary)', tagline: '', sort: 900, active: true, listed: false, price_monthly_kobo: 0, price_annual_kobo: 0, limits: {}, features: { brand_kit: 'full' }, templates: all }];
+  }
+  const monthStart = () => { const n = new Date(Date.now() + 3600000); return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - 3600000; };
+  const planId = acct => { const b = S.subs[acct]; if (b && ['active', 'cancelled', 'past_due'].includes(b.status) && (!b.current_period_end || Date.now() <= Date.parse(b.current_period_end) + (b.grace_days == null ? 7 : b.grace_days) * 86400000)) return b.plan_id; return 'free'; };
+  const normL = j => Object.fromEntries(Object.entries(j || {}).filter(([k, v]) => typeof v === 'number' && v >= 0));
+  const acctEff = acct => { const p = S.plans.find(x => x.id === planId(acct)) || S.plans[0], ov = S.overrides[acct] || {}, b = S.subs[acct];
+    return { plan_id: p.id, plan_name: p.name, sort: p.sort, status: b ? b.status : 'free', cycle: b && b.cycle, period_end: b && b.current_period_end || null, subscribed_plan: b && b.plan_id || null, limits: normL(Object.assign({}, p.limits, ov.limits)), features: Object.assign({}, p.features, ov.features), owned_outlets: S.organizations.filter(o => (o.owner_id || o.created_by) === acct).length }; };
+  const orgEff = org => { const o = orgOf(org); if (!o) return null; const a = acctEff(o.owner_id || o.created_by), p = S.plans.find(x => x.id === a.plan_id);
+    return { org, plan_id: a.plan_id, plan_name: a.plan_name, status: a.status, limits: normL(Object.assign({}, p.limits, (S.overrides[o.owner_id || o.created_by] || {}).limits, o.limits)), features: a.features, templates: p.templates, org_features: o.features || {} }; };
+  const orgUse = org => { const ms = monthStart(), os = Object.keys(S.objects).filter(k => k.split('/')[1] === org).reduce((n, k) => n + (S.objects[k].buf ? S.objects[k].buf.length : 0), 0);
+    return { stories_month: S.stories.filter(x => x.org_id === org && x.created_srv >= ms).length, stories_total: S.stories.filter(x => x.org_id === org).length, exports_month: S.exportLog.filter(x => x.org_id === org && x.at >= ms).length,
+      editions_month: new Set(S.graphics.filter(g => g.org_id === org && g.kind === 'frontpage' && g.created_srv >= ms).map(g => g.date_iso || g.id)).size, contributors: S.memberships.filter(x => x.org_id === org && x.role !== 'owner').length + S.invites.filter(x => x.org_id === org).length, graphics: S.graphics.filter(g => g.org_id === org).length, storage_bytes: os }; };
+  const nextPlan = pid => { const cur = S.plans.find(x => x.id === pid); return S.plans.filter(x => x.active && x.listed && x.sort > (cur ? cur.sort : 0)).sort((a, b) => a.sort - b.sort)[0] || null; };
+  const denyPlan = (pid, msg) => { const n = nextPlan(pid); return [400, { message: msg + (n ? ' Upgrade to ' + n.name + ' to continue.' : ' Ask the platform owner to raise this limit.'), hint: n ? 'upgrade:' + n.id : 'contact' }]; };
+  const tplOk = (org, kind, ref) => { const e = orgEff(org), t = e.templates || {}; if (ref == null || ref === '') return true;
+    if (kind === 'studio') { const lay = String(ref).replace(/-(dark|light|brand|ink)$/, ''); if (((e.org_features || {}).blocked_layouts || []).includes(lay)) return false; return !!t.all || (t.studio || []).includes(lay); }
+    if (kind === 'individual') return !/^\d+$/.test(ref) || !!t.all || (t.news || []).includes(+ref);
+    if (kind === 'frontpage') return !/^\d+$/.test(ref) || !!t.all || (t.frontpage || []).includes(+ref); return true; };
+  const entFor = org => { const e = orgEff(org), n = nextPlan(e.plan_id); return Object.assign({}, e, { usage: orgUse(org), next_plan: n ? { id: n.id, name: n.name } : null }); };
   const server = http.createServer((req, res) => {
     const u = url.parse(req.url, true), q = u.query;
     const send = (code, body, type) => { res.writeHead(code, { 'Access-Control-Allow-Origin': '*', 'Content-Type': type || 'application/json' }); res.end(body == null ? '' : (Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body))); };
@@ -44,7 +72,7 @@ function make(port, opts = {}) {
     const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', () => {
       const raw = Buffer.concat(chunks); let body = null; if (/json/.test(req.headers['content-type'] || '') && raw.length) body = JSON.parse(raw.toString());
       S.log.push(req.method + ' ' + u.pathname);
-      if (u.pathname === '/__state') return send(200, { audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, assignments: S.assignments, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
+      if (u.pathname === '/__state') return send(200, { plans: S.plans, subs: S.subs, overrides: S.overrides, exportLog: S.exportLog, audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, assignments: S.assignments, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
       let pm = /^\/storage\/v1\/object\/public\/(.+)$/.exec(u.pathname); if (pm) { const o = S.objects[pm[1]]; return o ? send(200, o.buf, o.type) : send(404, { message: 'not found' }); }
       if (!req.headers.apikey) return send(401, { message: 'No API key' });
       const path = u.pathname, me = userFrom(req);
@@ -69,11 +97,20 @@ function make(port, opts = {}) {
       m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(path);
       if (m) {
         if (!me) return send(401, { message: 'JWT required' }); const fn = m[1], bad = msg => send(400, { message: msg });
+        if (PLANS_ON) {
+          const out = r => send(r[0], r[1]);
+          if (fn === 'my_entitlements') { const a = acctEff(me.id), n = nextPlan(a.plan_id); return send(200, { account: Object.assign({}, a, { next_plan: n ? { id: n.id, name: n.name } : null }), orgs: Object.fromEntries(S.memberships.filter(x => x.user_id === me.id && orgOk(me, x.org_id)).map(x => [x.org_id, entFor(x.org_id)])) }); }
+          if (fn === 'record_export') { if (!mem(me, body.org)) return bad('Not allowed'); const e = orgEff(body.org), n = Math.max(1, Math.min(20, body.n || 1));
+            if (['studio', 'frontpage', 'individual'].includes(body.export_kind) && !tplOk(body.org, body.export_kind, body.ref)) return out(denyPlan(e.plan_id, `That template is not included in your ${e.plan_name} plan, so it cannot be exported.`));
+            const used = orgUse(body.org).exports_month, lim = e.limits.max_exports_month; if (lim != null && used + n > lim) return out(denyPlan(e.plan_id, `Your ${e.plan_name} plan allows ${lim} graphic exports a month for this outlet and ${used} have been used.`));
+            for (let i = 0; i < n; i++) S.exportLog.push({ org_id: body.org, user_id: me.id, kind: body.export_kind, ref: body.ref, at: Date.now() }); return send(200, { used: used + n, limit: lim == null ? null : lim }); }
+          if (fn === 'create_organization') { const a = acctEff(me.id), lim = a.limits.max_owned_outlets; if (lim != null && a.owned_outlets >= lim) return out(denyPlan(a.plan_id, `Your ${a.plan_name} plan includes ${lim} outlet${lim === 1 ? '' : 's'} that you own, and you already own ${a.owned_outlets}.`)); }
+        }
         if (fn === 'touch_seen') { const pr = S.profiles.find(x => x.id === me.id); if (pr) pr.last_seen_at = new Date().toISOString(); return send(200, null); }
         if (fn.startsWith('platform_')) {
           if (!isAdm(me)) return bad('Platform owner access only');
           const cnt = (a, f) => a.filter(f).length, outletRow = o => ({ id: o.id, name: o.name, slug: o.slug, status: o.status || 'active', suspended_reason: o.suspended_reason || null, created_at: o.created_at, limits: o.limits || {}, features: o.features || {}, note: S.notes[o.id] || '',
-            owner_email: ((S.profiles.find(p => p.id === (S.memberships.find(m => m.org_id === o.id && m.role === 'owner') || {}).user_id)) || {}).email || null, members: cnt(S.memberships, m => m.org_id === o.id),
+            owner_email: ((S.profiles.find(p => p.id === (S.memberships.find(m => m.org_id === o.id && m.role === 'owner') || {}).user_id)) || {}).email || null, plan_id: PLANS_ON ? orgEff(o.id).plan_id : null, plan_name: PLANS_ON ? orgEff(o.id).plan_name : null, eff_limits: PLANS_ON ? orgEff(o.id).limits : {}, usage: PLANS_ON ? orgUse(o.id) : {}, members: cnt(S.memberships, m => m.org_id === o.id),
             stories: cnt(S.stories, x => x.org_id === o.id), published: cnt(S.stories, x => x.org_id === o.id && x.status === 'published'), graphics: cnt(S.graphics, x => x.org_id === o.id), last_activity_ms: Math.max(0, ...S.stories.filter(x => x.org_id === o.id).map(x => x.updated_ms || 0)) || null });
           if (fn === 'platform_overview') { const kinds = {}; S.graphics.forEach(g => kinds[g.kind] = (kinds[g.kind] || 0) + 1); const day = new Date().toISOString().slice(0, 10);
             return send(200, { outlets: S.organizations.length, suspended_outlets: cnt(S.organizations, o => o.status === 'suspended'), users: S.profiles.length, suspended_users: cnt(S.profiles, p => p.suspended), active_users_7d: cnt(S.profiles, p => p.last_seen_at), stories: S.stories.length, published: cnt(S.stories, x => x.status === 'published'), graphics: S.graphics.length, new_outlets_30d: S.organizations.length, new_users_30d: S.profiles.length, graphics_by_kind: kinds, signups: [{ day, users: S.profiles.length }] }); }
@@ -85,6 +122,18 @@ function make(port, opts = {}) {
             o.status = body.new_status; o.suspended_reason = body.new_status === 'suspended' ? body.reason || null : null; o.limits = body.new_limits || {}; o.features = body.new_features || {}; S.notes[o.id] = body.new_note || ''; return send(200, null); }
           if (fn === 'platform_set_user') { const p = S.profiles.find(x => x.id === body.target); if (!p) return bad('Person not found'); if (p.id === me.id) return bad('You cannot suspend your own account'); if (p.is_platform_admin) return bad('Remove platform-owner access first, then suspend'); p.suspended = !!body.new_suspended; audit(me, p.suspended ? 'user.suspend' : 'user.restore', 'user', p.id, p.email); return send(200, null); }
           if (fn === 'platform_set_admin') { const p = S.profiles.find(x => x.id === body.target); if (!p) return bad('Person not found'); if (!body.make_admin && p.id === me.id) return bad('You cannot remove your own owner access'); p.is_platform_admin = !!body.make_admin; audit(me, body.make_admin ? 'owner.grant' : 'owner.revoke', 'user', p.id, p.email); return send(200, null); }
+          if (fn === 'platform_plans') return send(200, S.plans.slice().sort((a, b) => a.sort - b.sort).map(p => Object.assign({}, p, { subscribers: Object.values(S.subs).filter(b => b.plan_id === p.id).length })));
+          if (fn === 'platform_save_plan') { const P = body.plan; if (!/^[a-z0-9_-]{2,30}$/.test(P.id || '')) return bad('Plan id: 2 to 30 lowercase letters, numbers, - or _'); if (P.id === 'free' && P.active === false) return bad('The Free plan cannot be deactivated');
+            const old = S.plans.find(x => x.id === P.id), nw = Object.assign({ active: true, listed: true, limits: {}, features: {}, templates: {} }, P, { limits: normL(P.limits) }); if (old) Object.assign(old, nw); else S.plans.push(nw);
+            audit(me, old ? 'plan.update' : 'plan.create', 'plan', P.id, nw.name, { summary: body.reason || 'no reason given', reason: body.reason }); return send(200, null); }
+          if (fn === 'platform_accounts') return send(200, S.profiles.map(p => ({ id: p.id, email: p.email, name: p.display_name, created_at: p.created_at, suspended: !!p.suspended, account: acctEff(p.id), subscription: S.subs[p.id] || null, overrides: S.overrides[p.id] || null })));
+          if (fn === 'platform_set_account') { if (!String(body.reason || '').trim()) return bad('Give a reason: it is recorded in the activity log'); if (!S.plans.some(x => x.id === body.new_plan)) return bad('Unknown plan');
+            if (body.new_plan === 'free' && ['free', 'active'].includes(body.new_status)) delete S.subs[body.target]; else S.subs[body.target] = { account_id: body.target, plan_id: body.new_plan, cycle: body.new_cycle, status: body.new_status === 'free' ? 'active' : body.new_status, current_period_end: body.new_period_end, grace_days: body.new_grace == null ? 7 : body.new_grace };
+            if (Object.keys(body.new_limits || {}).length || Object.keys(body.new_features || {}).length) S.overrides[body.target] = { limits: body.new_limits || {}, features: body.new_features || {} }; else delete S.overrides[body.target];
+            audit(me, 'account.plan', 'account', body.target, (S.profiles.find(x => x.id === body.target) || {}).email, { summary: 'Plan change. Reason: ' + body.reason, reason: body.reason }); return send(200, null); }
+          if (fn === 'platform_usage') { const ms = monthStart(); return send(200, { accounts: S.profiles.length, owners: new Set(S.organizations.map(o => o.owner_id || o.created_by)).size, outlets: S.organizations.length, by_plan: S.profiles.reduce((m, p) => { const k = planId(p.id); m[k] = (m[k] || 0) + 1; return m; }, {}), stories_month: S.stories.filter(x => x.created_srv >= ms).length, exports_month: S.exportLog.filter(x => x.at >= ms).length, editions_month: 0, contributors: S.memberships.filter(x => x.role !== 'owner').length, expiring: [], outlets_usage: S.organizations.map(o => ({ id: o.id, name: o.name, plan_id: orgEff(o.id).plan_id, limits: orgEff(o.id).limits, usage: orgUse(o.id) })) }); }
+          if (fn === 'platform_storage') return send(200, { capacity_mb: S.config.storage_capacity_mb, total_bytes: Object.values(S.objects).reduce((n, o) => n + (o.buf ? o.buf.length : 0), 0), files: Object.keys(S.objects).length, uploaded_7d: 0, uploaded_30d: 0, outlets: S.organizations.map(o => ({ id: o.id, name: o.name, plan_id: orgEff(o.id).plan_id, bytes: orgUse(o.id).storage_bytes, limit_mb: orgEff(o.id).limits.storage_mb == null ? null : orgEff(o.id).limits.storage_mb })), largest: [] });
+          if (fn === 'platform_set_config') { S.config[body.cfg_key] = body.cfg_value; audit(me, 'config.set', 'config', body.cfg_key, body.cfg_key, { summary: body.cfg_key + ' set to ' + body.cfg_value }); return send(200, null); }
           if (fn === 'platform_audit_log') return send(200, S.audit.slice().reverse());
         }
         if (fn === 'respond_assignment') {
@@ -126,6 +175,7 @@ function make(port, opts = {}) {
       if (req.method === 'GET') {
         let r = rows;
         if (t === 'profiles') r = rows.filter(x => me && (x.id === me.id || S.memberships.some(a => a.user_id === me.id && S.memberships.some(b => b.org_id === a.org_id && b.user_id === x.id))));
+        else if (t === 'plans') r = rows.filter(x => isAdm(me) || (x.active && x.listed));
         else if (t === 'organizations') r = rows;
         else if (t === 'memberships') r = rows.filter(x => me && (x.user_id === me.id || mem(me, x.org_id)));
         else if (t === 'invites') r = rows.filter(x => me && (canEdit(me, x.org_id) || x.email === me.email.toLowerCase()));
@@ -149,6 +199,11 @@ function make(port, opts = {}) {
       if (req.method === 'POST' && body && !Array.isArray(body)) body = [body];
       const rls = row => send(403, { message: 'new row violates row-level security policy for table "' + t + '"' });
       if (req.method === 'POST') {
+        if (PLANS_ON && t === 'invites') { for (const row of body) { const e = orgEff(row.org_id); if (!e) continue; if (row.role === 'editor' && e.features.collaboration === false) { const r = denyPlan(e.plan_id, 'The Editor role (collaboration) is not included in your plan.'); return send(r[0], r[1]); } const lim = e.limits.max_contributors; if (row.role !== 'owner' && lim != null && orgUse(row.org_id).contributors >= lim) { const r = denyPlan(e.plan_id, `Your ${e.plan_name} plan allows ${lim} contributor${lim === 1 ? '' : 's'} per outlet and this outlet has ${orgUse(row.org_id).contributors} (including invitations).`); return send(r[0], r[1]); } } }
+        if (PLANS_ON && (t === 'stories' || t === 'graphics')) { for (const row of body) { if (rows.some(x => key.every(k => x[k] === row[k]))) continue; const e = orgEff(row.org_id); if (!e) continue; let r = null;
+          if (t === 'stories') { const lim = e.limits.max_stories_month; if (lim != null && orgUse(row.org_id).stories_month >= lim) r = denyPlan(e.plan_id, `Your ${e.plan_name} plan allows ${lim} stories a month for this outlet and ${orgUse(row.org_id).stories_month} have been created this month.`); row.created_srv = Date.now(); }
+          else { const ref = row.kind === 'studio' ? (row.record && row.record.cfg || {}).templateId : String(row.style_id); if (['studio', 'frontpage', 'individual'].includes(row.kind) && !tplOk(row.org_id, row.kind, ref)) r = denyPlan(e.plan_id, `That template is not included in your ${e.plan_name} plan.`); row.created_srv = Date.now(); }
+          if (r) return send(r[0], r[1]); } }
         if (t === 'invites') { for (const row of body) { if (row.invited_by !== me.id || !(own(me, row.org_id) || (canEdit(me, row.org_id) && row.role === 'contributor'))) return rls(); if (S.invites.some(x => x.org_id === row.org_id && x.email === row.email)) return send(409, { message: 'duplicate key' }); S.invites.push(Object.assign({ id: 'i' + Math.random().toString(16).slice(2, 8), created_at: new Date().toISOString() }, row)); } return send(201, null); }
         if (!['stories', 'story_private', 'graphics', 'settings', 'assignments'].includes(t)) return rls();
         for (const row of body) {
@@ -158,7 +213,7 @@ function make(port, opts = {}) {
           else if (t === 'settings') { if (!canEdit(me, row.org_id)) return rls(); }
           else if (t === 'assignments') { if (!canEdit(me, row.org_id)) return rls(); if (row.assignee_id && !S.memberships.some(x => x.org_id === row.org_id && x.user_id === row.assignee_id)) return send(400, { message: 'That person is not a member of this outlet' }); }
           else if (t === 'graphics') { if (!mem(me, row.org_id) || (i >= 0 && !canEdit(me, row.org_id))) return rls(); }
-          if (i >= 0) rows[i] = row; else { if (t === 'stories' && rows.some(x => x.org_id === row.org_id && x.slug && x.slug === row.slug)) return send(409, { message: 'duplicate slug' }); rows.push(row); }
+          if (i >= 0) { if (rows[i].created_srv) row.created_srv = rows[i].created_srv; rows[i] = row; } else { if (t === 'stories' && rows.some(x => x.org_id === row.org_id && x.slug && x.slug === row.slug)) return send(409, { message: 'duplicate slug' }); rows.push(row); }
         }
         return send(201, null);
       }

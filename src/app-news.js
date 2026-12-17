@@ -1,6 +1,7 @@
 /* Mediary — app shell, shared UI parts, Dashboard, News Manager, Graphic Editor. */
 
 const ICONS = {
+  plan: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
   dashboard: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   news: '<svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></svg>',
   pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
@@ -15,7 +16,7 @@ const ICONS = {
 };
 const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
 const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], ['assignments', 'My Assignments'], ['schedule', 'Schedule'], ['library', 'Graphics Library'], ['profile', 'My Profile']];
-const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['profile', 'My Profile'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
+const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ['profile', 'My Profile'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const STATUS = { draft: 'Draft', pending: 'Pending review', approved: 'Approved', published: 'Published', archived: 'Archived' };
 const statusChip = s => el('span', { class: 'chip st-' + (STATUS[s] ? s : 'draft') }, STATUS[s] || 'Draft');
@@ -47,9 +48,9 @@ function slider(label, val, min, max, step, onInput, fmt) {
   return el('label', { class: 'f' }, el('span', {}, label, out), i);
 }
 function stylePicker(cur, onPick, list) {
-  list = list || STYLES;
+  const news = !list; list = list || STYLES;   // v1.10: the news styles follow the plan
   const wrap = el('div', { class: 'styles' });
-  const paint = c => { wrap.replaceChildren(...list.map(s => el('button', { type: 'button', class: 'sty' + (s.id === c ? ' on' : ''), onclick: () => { paint(s.id); onPick(s.id); } }, el('b', {}, s.id + ' · ' + s.name), el('span', {}, s.blurb)))); };
+  const paint = c => { wrap.replaceChildren(...list.map(s => { const lk = news && !Ent.newsStyleOk(s.id) && s.id !== cur; return el('button', { type: 'button', class: 'sty' + (s.id === c ? ' on' : '') + (lk ? ' locked' : ''), onclick: () => { if (lk) return Ent.upsellTemplate('News style “' + s.name + '”'); paint(s.id); onPick(s.id); } }, el('b', {}, (lk ? '🔒 ' : '') + s.id + ' · ' + s.name), el('span', {}, s.blurb)); })); };
   paint(cur); return wrap;
 }
 function photoControls(photo, onChange, opts) {
@@ -79,7 +80,7 @@ function route() {
   const main = $('#main'); main.replaceChildren(); window.scrollTo(0, 0);
   let page = parts[0];
   if (Perm.isContributor() && !['dashboard', 'news', 'library', 'editor', 'assignments', 'schedule', 'profile'].includes(page)) { page = 'dashboard'; parts[0] = page; }
-  const map = { dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, brand: viewBrand, editor: viewEditor, team: viewTeam, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, profile: viewProfile };
+  const map = { dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, profile: viewProfile };
   if (Org.current && Org.current.platform) page = parts[0] = 'console';
   if (page === 'console' && !Perm.isPlatformAdmin()) page = parts[0] = 'dashboard';
   setActiveNav(page === 'editor' ? 'news' : page);
@@ -153,6 +154,7 @@ function viewNews(m, args) {
 }
 
 function viewStoryForm(m, id, asgId) {
+  if (id === 'new' && Ent.storyBlocked()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Monthly story limit reached'), el('p', { class: 'muted' }, Ent.storyBlocked()), el('a', { class: 'btn primary', href: '#plan' }, 'See plans'), ' ', el('a', { class: 'btn', href: '#news' }, 'Back'))); Ent.upsell(Ent.storyBlocked(), Ent.nextHint()); return; }
   /* v1.9: a story can be written for an assignment (#news/edit/new/<assignment id>) */
   if (asgId && !Work.find(asgId) && Work.loadedFor !== (Org.current && Org.current.id) && Sync.ready()) {
     m.append(el('div', { class: 'card empty' }, 'Loading the assignment…')); Work.load().then(() => route()).catch(() => { Work.loadedFor = Org.current.id; route(); }); return;

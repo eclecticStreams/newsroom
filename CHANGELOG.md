@@ -1,4 +1,12 @@
 # Changelog
+## 1.10.0 — Plans, usage limits and template access
+- **Plans**: Free, Starter and Pro (prices, limits, features and template access are all editable data in the Owner Console, not code), plus a hidden complimentary **Founding** plan. Everyone who already owned an outlet, and every platform owner, is placed on Founding so nothing they use is limited. New accounts start on Free.
+- **Limits enforced by the database**: outlets you own, contributors per outlet (invitations count), stories per month, graphic exports per month, Frontpage editions per month, storage per outlet. Editing existing content is never blocked; nothing is deleted when a plan changes.
+- **Templates by plan**: News styles 3 / 12 / all, Frontpage styles 2 / 12 / all, and the Studio families get the same share of layouts (15 and 52 of 84). Locked templates stay visible with a 🔒 and an upgrade prompt, cannot be opened, saved or exported. Brand Kit is Basic (name, one logo, colours) or Full (alternative logo, fonts, tagline, contact details). Assignments and the Editor role follow the plan too.
+- **Plan & usage** page (new menu item): current plan, this outlet's usage bars, what is included, and the plan comparison. Upgrade prompts name the next plan.
+- **Owner Console**: new Plans, Templates (matrix with "fill by share"), Accounts (assign a plan, complimentary access, per-account overrides; a reason is required and logged), Usage and Storage tabs; each outlet page shows its plan and can override allowances. Every change is written to Activity.
+- Database: `supabase/migrate-1.9-to-1.10.sql` (one transaction, safe to re-run), `plans-selftest.sql` (rolls itself back). **Not yet run against a real database** (see SETUP-v1.10.0.md).
+- No payments yet: plans are assigned by the owner until online payment arrives (planned 1.12.0).
 ## 1.9.0 — Assignments, schedule, profile and contributor desk
 - **Assignments** (new menu item; "My Assignments" for writers). Editors and owners create assignments with a title, brief, category, priority, writer, deadline and a note. Leave the writer empty to put it on the **pitch board** for any writer to claim.
 - Writers accept, decline (with a reason) or claim assignments, then use "Write the story", which opens a new story pre-filled from the assignment. Saving links the story; submitting it marks the assignment *submitted*; an editor publishing it marks it *done*. Editors see a **Team workload** table (active, overdue, in review, published in 30 days).

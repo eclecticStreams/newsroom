@@ -99,7 +99,7 @@ async function showOutlets(note) {
   createBtn.onclick = () => busy(createBtn, async () => {
     const n = nameIn.value.trim(), sl = slugIn.value.trim().toLowerCase();
     if (n.length < 2) throw new Error('Give your outlet a name.'); if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(sl)) throw new Error('The outlet address needs 2–41 letters, numbers or dashes.');
-    const o = await Org.create(n, sl); await openOutlet(o, copyBox && copyBox.checked ? legacy : null);
+    const o = await Org.create(n, sl).catch(er => { if (er.plan) Ent.upsell(er.message, er.plan); throw er; }); await openOutlet(o, copyBox && copyBox.checked ? legacy : null);
   });
   const rows = Org.list.map(o => el('button', { class: 'outlet-row', onclick: () => openOutlet(o) }, el('b', {}, o.name), el('span', { class: 'muted small', style: 'text-transform:capitalize' }, o.role + ' · /' + o.slug + (o.status === 'suspended' ? ' · suspended' : ''))));
   const inv = Org.invites.map(i => el('div', { class: 'outlet-row inv' }, el('div', {}, el('b', {}, i.name), el('div', { class: 'muted small' }, 'Invited as ' + i.role)),
@@ -191,7 +191,7 @@ async function viewTeam(m) {
   try {
     const ms = await Rest.get('memberships', 'select=user_id,role,created_at&org_id=eq.' + org.id + '&order=created_at.asc');
     const ids = ms.map(x => x.user_id), profs = ids.length ? await Rest.get('profiles', 'select=id,email,display_name&id=in.(' + ids.join(',') + ')') : [], pm = new Map(profs.map(p => [p.id, p]));
-    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg, 's'); route(); } catch (er) { toast(er.message, 'e'); route(); } };
+    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg, 's'); route(); } catch (er) { toast(er.message, 'e'); if (er.plan) Ent.upsell(er.message, er.plan); route(); } };
     box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Email'), el('th', {}, 'Role'), el('th', {}, ''))), el('tbody', {}, ms.map(r => { const p = pm.get(r.user_id) || {};
       return el('tr', {}, el('td', {}, el('b', {}, p.display_name || '—'), r.user_id === me ? el('span', { class: 'muted small' }, '  (you)') : null), el('td', { class: 'muted' }, p.email || ''),
         el('td', { style: 'width:160px' }, isAdmin ? el('select', { onchange: e => act(async () => { await Rest.rpc('set_member_role', { org: org.id, target: r.user_id, new_role: e.target.value }); if (r.user_id === me) { await Org.load(); Org.current = Org.list.find(o => o.id === org.id) || Org.current; } }, `${p.email} is now ${e.target.value}`) }, ['owner', 'editor', 'contributor'].map(x => el('option', { value: x, selected: x === r.role }, x[0].toUpperCase() + x.slice(1)))) : el('span', { style: 'text-transform:capitalize' }, r.role)),

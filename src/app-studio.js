@@ -36,13 +36,14 @@ function viewStudio(m, args) {
   const content = () => story ? { headline: story.headline, summary: story.summary, byline: story.byline || '', label: B().labelIndividual || (story.category || 'News').toUpperCase(), photo: story.photo ? { src: story.photo, zoom: 1, x: 0, y: 0 } : undefined } : {};
   function paint() {
     const my = ++seq; if (io) io.disconnect();
-    const L = STUDIO.templates.filter(t => Ent.templateOk(t.id) && (!Studio.family || t.family === Studio.family) && (!Studio.layout || t.layout === Studio.layout) && (!Studio.tone || t.tone === Studio.tone));
+    const L = STUDIO.templates.filter(t => Ent.templateVisible(t.id) && (!Studio.family || t.family === Studio.family) && (!Studio.layout || t.layout === Studio.layout) && (!Studio.tone || t.tone === Studio.tone));
     count.textContent = L.length + ' template' + (L.length === 1 ? '' : 's') + ' · ' + studioSizeLabel(Studio.sizeId) + ' (' + STUDIO_SIZES[Studio.sizeId].w + '×' + STUDIO_SIZES[Studio.sizeId].h + ') · documents such as press releases and memos always show at A4';
     const z = STUDIO_SIZES[Studio.sizeId]; let busy = Promise.resolve();
     io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const cv = en.target, t = studioTemplate(cv.dataset.t), sid = studioSizeFor(t, Studio.sizeId);
       busy = busy.then(async () => { if (my !== seq || !cv.isConnected) return; try { await studioThumb(cv, t.id, sid, B(), content(), 360); cv.classList.add('ready'); } catch (e) { console.error(e); } }); }), { rootMargin: '300px' });
     grid.replaceChildren(...L.map(t => { const zt = STUDIO_SIZES[studioSizeFor(t, Studio.sizeId)], cv = el('canvas', { 'data-t': t.id, style: 'aspect-ratio:' + zt.w + '/' + zt.h }); io.observe(cv);
-      return el('a', { class: 'tcard', href: '#studio/new/' + t.id, title: t.blurb }, cv, el('div', { class: 'tn' }, el('b', {}, STUDIO.layouts[t.layout].name), el('span', {}, (t.sizes ? STUDIO_SIZES[t.sizes[0]].name + ' · ' : '') + STUDIO_TONES.find(x => x.id === t.tone).name))); }));
+      const lk = !Ent.templateOk(t.id);
+      return el('a', Object.assign({ class: 'tcard' + (lk ? ' locked' : ''), href: lk ? '#plan' : '#studio/new/' + t.id, title: lk ? 'Not included in your plan' : t.blurb }, lk ? { onclick: e => { e.preventDefault(); Ent.upsellTemplate(STUDIO.layouts[t.layout].name); } } : {}), lk ? el('span', { class: 'lockchip' }, '🔒 Plan') : null, cv, el('div', { class: 'tn' }, el('b', {}, STUDIO.layouts[t.layout].name), el('span', {}, (t.sizes ? STUDIO_SIZES[t.sizes[0]].name + ' · ' : '') + STUDIO_TONES.find(x => x.id === t.tone).name))); }));
   }
   paint(); App.cleanup = () => { seq++; if (io) io.disconnect(); };
 }

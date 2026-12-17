@@ -9,17 +9,17 @@ const Con = {
   csv(rows, cols) { const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; return [cols.map(c => q(c[0])).join(',')].concat(rows.map(r => cols.map(c => q(c[1](r))).join(','))).join('\n'); },
   save(name, text) { download(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }), name); }
 };
-const CON_ACTIONS = { 'outlet.suspend': 'Suspended an outlet', 'outlet.restore': 'Restored an outlet', 'outlet.limits': 'Changed limits', 'outlet.features': 'Changed what the outlet may use', 'user.suspend': 'Suspended a person', 'user.restore': 'Restored a person', 'owner.grant': 'Made a platform owner', 'owner.revoke': 'Removed platform-owner access' };
+const CON_ACTIONS = { 'outlet.suspend': 'Suspended an outlet', 'outlet.restore': 'Restored an outlet', 'outlet.limits': 'Changed limits', 'outlet.features': 'Changed what the outlet may use', 'user.suspend': 'Suspended a person', 'user.restore': 'Restored a person', 'owner.grant': 'Made a platform owner', 'owner.revoke': 'Removed platform-owner access', 'plan.create': 'Created a plan', 'plan.update': 'Changed a plan', 'plan.grandfather': 'Introduced plans', 'account.plan': 'Changed an account’s plan', 'config.set': 'Changed a platform setting' };
 
 function viewConsole(m, args) {
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'The Owner Console needs cloud mode'), el('p', {}, 'Connect Mediary to Supabase to manage outlets and people.'))); return; }
-  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['activity', 'Activity']];
+  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['storage', 'Storage'], ['activity', 'Activity']];
   m.append(pageHead('Owner Console', 'Everything on the platform: outlets, people, what each outlet may use, and a record of every change you make.', []));
   m.append(el('div', { class: 'seg', style: 'margin-bottom:16px' }, tabs.map(([id, l]) => el('a', { class: 'segb' + ((tab === id || (id === 'outlets' && tab === 'outlet')) ? ' on' : ''), href: '#console/' + id }, l))));
   const host = el('div'); m.append(host);
   const fail = e => host.replaceChildren(el('div', { class: 'warnbox' }, e && /Platform owner access only/.test(e.message) ? 'This account is not a platform owner. Run the one-line SQL in SETUP-v1.7.0.md to make your account the owner.' : 'Could not load: ' + (e && e.message || e)));
   host.append(el('div', { class: 'muted' }, 'Loading…'));
-  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
+  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, accounts: conAccounts, usage: conUsage, storage: conStorage, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
 }
 
 function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls || '') }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l), sub ? el('div', { class: 'muted small', style: 'margin-top:4px' }, sub) : null); }
@@ -119,6 +119,9 @@ async function conOutlet(host, a, fail) {
       el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Access'), field('Status', statusSel), reasonF),
       el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Limits'), el('p', { class: 'muted small', style: 'margin:-6px 0 10px' }, 'Leave a box empty for no limit. The database refuses new items past a limit; existing items can still be edited.'),
         el('div', { class: 'cols3' }, ...[['max_stories', 'Stories', 'stories'], ['max_members', 'People', 'members'], ['max_graphics', 'Saved graphics', 'graphics']].map(([k, l, f]) => { const fl = num(k, l + ' (' + lim(k, f) + ')'); fl.querySelector('input').dataset.lim = k; return fl; }))),
+      el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Plan & allowances'),
+        el('p', { class: 'muted small', style: 'margin:-6px 0 10px' }, `${x.plan_name || 'Free'} plan, from ${x.owner_email || 'the owner'}'s account. Change the plan under Accounts. A box here overrides the plan for THIS outlet only: empty follows the plan, −1 means unlimited. Used now: ${((x.usage || {}).stories_month || 0)} stories and ${((x.usage || {}).exports_month || 0)} exports this month, ${(((x.usage || {}).storage_bytes || 0) / 1048576).toFixed(1)} MB stored.`),
+        el('div', { class: 'cols3' }, ...[['storage_mb', 'Storage (MB)'], ['max_contributors', 'Contributors'], ['max_stories_month', 'Stories per month'], ['max_exports_month', 'Exports per month'], ['max_editions_month', 'Frontpage editions per month']].map(([k, l]) => field(l, el('input', { type: 'number', min: -1, placeholder: 'Plan: ' + (x.eff_limits && x.eff_limits[k] != null ? x.eff_limits[k] : 'unlimited'), value: S.limits[k] == null ? '' : S.limits[k], oninput: e => { const v = e.target.value.trim(); if (v === '') delete S.limits[k]; else S.limits[k] = Math.max(-1, Math.floor(+v)); touch(); } }))))),
       el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'What this outlet may use'), el('p', { class: 'muted small', style: 'margin:-6px 0 10px' }, 'Switch off what this outlet should not see. Saved graphics are never deleted; the options simply stop appearing. This shapes the app’s menus; it is not a security boundary like suspension and limits are.'),
         el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => preset('all') }, 'Allow everything'), el('button', { class: 'btn sm', title: 'Dark and Light tones, News family, 4 Frontpage styles, 50 stories, 3 people, 60 graphics — edit freely', onclick: () => preset('basic') }, 'Basic preset')),
         el('h4', {}, 'Studio tones'), toneBox, el('h4', { style: 'margin-top:12px' }, 'Studio families'), famBox, el('h4', { style: 'margin-top:12px' }, 'Individual layouts'), layoutBox, el('h4', { style: 'margin-top:12px' }, 'Frontpage styles'), stylesBox),
@@ -152,7 +155,7 @@ async function conActivity(host, _a, fail) {
   try {
     const L = await Con.get('platform_audit_log', { max_rows: 300 });
     host.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
-      el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
+      el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.summary ? d.summary : d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
         return el('tr', {}, el('td', { class: 'small', style: 'white-space:nowrap' }, Dt.stamp(Date.parse(a.at))), el('td', { class: 'small' }, a.actor_email || '—'), el('td', {}, CON_ACTIONS[a.action] || a.action), el('td', {}, a.target_name || '—'), el('td', { class: 'small muted' }, det)); }))) : el('div', { class: 'empty' }, 'No changes recorded yet. Every suspension, limit and permission change you make is listed here.')));
   } catch (e) { fail(e); }
 }

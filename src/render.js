@@ -432,6 +432,7 @@ function exportScale(kind, brand) {
   return (clamp(w, 300, 4000) / base) * (brand.exportQuality || 1);
 }
 async function exportBlob(kind, cfg, brandEff) {
+  await Ent.exportGate(kind, cfg);   // v1.10: counts the file against the plan, or refuses
   const c = document.createElement('canvas'); let s = exportScale(kind, brandEff);
   const sz = sizeOf(kind, cfg), maxDim = 8000; const big = Math.max(sz.w, sz.h) * s; if (big > maxDim) s *= maxDim / big;
   await renderTo(c, kind, cfg, brandEff, s);
@@ -440,6 +441,7 @@ async function exportBlob(kind, cfg, brandEff) {
 }
 /* PDF export: one page, the artwork fills the sheet (A4 for documents; other sizes keep their own proportions on a page 842 pt on the long side). */
 async function exportPdf(kind, cfg, brandEff) {
+  await Ent.exportGate(kind, cfg);
   const c = document.createElement('canvas'), s = Math.max(1, Math.min(2, exportScale(kind, brandEff))); await renderTo(c, kind, cfg, brandEff, s);
   const jpg = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PDF export failed — try a lower export quality in Brand Settings.')), 'image/jpeg', 0.93)), data = new Uint8Array(await jpg.arrayBuffer());
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0; const put = x => { const u8 = typeof x === 'string' ? enc.encode(x) : x; parts.push(u8); len += u8.length; };

@@ -32,12 +32,12 @@ function viewBrand(m) {
   m.append(pageHead('Brand Settings', 'Applies to every newly generated graphic. Saved graphics keep the branding they were made with.', [ind,
     el('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Reset all brand settings?', 'Logos, colours, contact details and export options return to the defaults. Saved graphics are not changed.', 'Reset to default')) { await Brand.reset(); toast('Brand settings reset', 's'); route(); } } }, 'Reset to Default')]));
   let t; const persist = () => { if (typeof kitCheck === 'function') kitCheck(); clearTimeout(t); t = setTimeout(async () => { try { await Brand.save(); ind.classList.add('on'); setTimeout(() => ind.classList.remove('on'), 1500); } catch (e) { toast('Could not save settings: ' + e.message, 'e'); } preview(); }, 350); };
-  const txt = (k, label, hint, type) => field(label, el('input', { type: type || 'text', value: B[k] == null ? '' : B[k], oninput: e => { B[k] = type === 'number' ? +e.target.value : e.target.value; persist(); } }), hint);
+  const txt = (k, label, hint, type) => field(label, el('input', Object.assign({ type: type || 'text', value: B[k] == null ? '' : B[k], oninput: e => { B[k] = type === 'number' ? +e.target.value : e.target.value; persist(); } }, brandLocked(k) ? { disabled: true } : {})), brandLocked(k) ? '🔒 Part of the full Brand Kit (higher plan)' : hint);
   const chk = (k, label) => el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: B[k], onchange: e => { B[k] = e.target.checked; persist(); } }), label);
   function logoBox(key, title, light) {
     const host = el('div');
     const draw = () => host.replaceChildren(el('b', {}, title), el('div', { class: 'logo-prev' + (light ? ' light' : '') }, B[key] ? el('img', { src: B[key], alt: title }) : el('span', { class: 'muted small' }, key === 'logoPrimary' ? 'Default wordmark (your outlet name) in use' : 'None. The primary logo is used')),
-      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B[key] = await fileToDataURL(f, 900, true); draw(); persist(); toast('Logo updated', 's'); findColours(key); } catch (er) { toast(er.message, 'e'); } } }).click() }, B[key] ? 'Replace logo' : 'Upload logo'), B[key] ? el('button', { class: 'btn sm ghost', onclick: () => { B[key] = null; draw(); persist(); } }, 'Remove') : null));
+      el('div', { class: 'row' }, el('button', Object.assign({ class: 'btn sm' }, brandLocked(key) ? { disabled: true, title: 'Part of the full Brand Kit (higher plan)' } : {}, { onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B[key] = await fileToDataURL(f, 900, true); draw(); persist(); toast('Logo updated', 's'); findColours(key); } catch (er) { toast(er.message, 'e'); } } }).click() }), brandLocked(key) ? '🔒 Alternative logo' : B[key] ? 'Replace logo' : 'Upload logo'), B[key] ? el('button', { class: 'btn sm ghost', onclick: () => { B[key] = null; draw(); persist(); } }, 'Remove') : null));
     draw(); return host;
   }
   const colorEls = {};
@@ -66,7 +66,7 @@ function viewBrand(m) {
         el('span', { class: 'row', style: 'gap:4px' }, ROLES.map(([r, l]) => el('span', { class: 'pal-mini', style: 'background:' + sug[r], title: l + ' ' + sug[r].toUpperCase() }))),
         el('button', { class: 'btn sm ghost', onclick: () => palHost.replaceChildren() }, 'Keep my current colours'))));
   }
-  const selIn = (k, label, opts, num) => field(label, el('select', { onchange: e => { B[k] = num ? +e.target.value : e.target.value; persist(); } }, opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return el('option', { value: v, selected: String(B[k]) === String(v) }, l); })));
+  const selIn = (k, label, opts, num) => field(label, el('select', Object.assign({ onchange: e => { B[k] = num ? +e.target.value : e.target.value; persist(); } }, brandLocked(k) ? { disabled: true } : {}), opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return el('option', { value: v, selected: String(B[k]) === String(v) }, l); })), brandLocked(k) ? '🔒 Part of the full Brand Kit (higher plan)' : undefined);
 
   const kitHost = el('div', { class: 'kitcheck' });
   function kitCheck() {

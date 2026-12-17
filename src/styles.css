@@ -144,3 +144,11 @@ td.late,.late{color:#ff8791;font-weight:700}.soon{color:#ffcb6b;font-weight:600}
 .desk-tile .n{font:800 32px "Barlow Condensed",sans-serif;line-height:1}.desk-tile .l{color:var(--mu);font-weight:600;margin-top:3px;font-size:13px}
 .desk-tile.warn .n{color:#ffcb6b}.desk-tile.bad .n{color:#ff8791}
 @media(max-width:700px){.calc{min-height:64px}.ci{font-size:10px;padding:1px 4px}.cal{gap:2px}}
+
+/* v1.10 plans */
+.tcard.locked,.sty.locked{opacity:.55;position:relative;cursor:pointer}.lockchip{position:absolute;top:10px;right:10px;z-index:2;background:#0b1230cc;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:11px}
+.tcard{position:relative}
+.usebar{height:8px;border-radius:99px;background:#16224f;overflow:hidden}.usebar i{display:block;height:100%;background:#3d7bff}.usebar.warn i{background:#f5a524}.usebar.full i{background:#ef4b5f}
+.plans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.plancard.cur{border-color:#3d7bff}
+.plancard ul{margin:10px 0;padding-left:18px}.plancard li{margin:3px 0}.price{font-size:26px;font-weight:700}
+.mtable{width:100%;border-collapse:collapse}.mtable th,.mtable td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}.mtable td.c,.mtable th.c{text-align:center}

@@ -37,3 +37,20 @@ grant update (display_name, bio, beat, default_byline) on public.profiles to aut
 revoke all on public.assignments from anon;
 grant select, insert, update, delete on public.assignments to authenticated;
 grant execute on function public.respond_assignment(uuid, text, text, text, text) to authenticated;
+
+-- v1.10.0
+revoke all on public.plans, public.subscriptions, public.account_overrides, public.export_log, public.platform_config from anon;
+revoke all on public.account_overrides, public.export_log, public.platform_config from authenticated;
+grant select on public.plans, public.subscriptions to authenticated;
+revoke all on sequence public.export_log_id_seq from anon, authenticated;
+revoke all on function public.obj(jsonb), public.norm_limits(jsonb), public.month_start(), public.account_plan_id(uuid), public.account_effective(uuid), public.org_effective(uuid),
+  public.org_limit(uuid, text), public.org_feature_on(uuid, text), public.org_feature_text(uuid, text), public.org_storage_bytes(uuid), public.org_usage(uuid),
+  public.plan_raise(text, text), public.template_allowed(uuid, text, text), public.brand_norm(jsonb, jsonb),
+  public.enforce_contributor_limit(), public.enforce_collaboration(), public.enforce_story_quota(), public.enforce_graphic_rules(), public.enforce_assignments_feature(), public.enforce_brand_kit() from public, anon, authenticated;
+revoke all on function public.storage_ok(text), public.record_export(uuid, text, text, int), public.org_entitlements(uuid), public.my_entitlements(), public.create_organization(text, text),
+  public.platform_plans(), public.platform_save_plan(jsonb, text), public.platform_accounts(), public.platform_set_account(uuid, text, text, text, timestamptz, int, jsonb, jsonb, text),
+  public.platform_usage(), public.platform_storage(), public.platform_set_config(text, jsonb, text), public.platform_outlets() from public, anon;
+grant execute on function public.storage_ok(text), public.record_export(uuid, text, text, int), public.org_entitlements(uuid), public.my_entitlements(), public.create_organization(text, text),
+  public.platform_plans(), public.platform_save_plan(jsonb, text), public.platform_accounts(), public.platform_set_account(uuid, text, text, text, timestamptz, int, jsonb, jsonb, text),
+  public.platform_usage(), public.platform_storage(), public.platform_set_config(text, jsonb, text), public.platform_outlets() to authenticated;
+
