@@ -1,4 +1,4 @@
-# PulsePoint Newsroom MVP
+# MEDIARY Newsroom MVP
 
 Open `Mediary.html` in Chrome, Edge, Firefox or Safari. No server, no install, no paid services.
 Source is in `src/` (`node build.js` rebuilds the single file).
