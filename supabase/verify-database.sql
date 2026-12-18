@@ -132,6 +132,23 @@ with checks(area, what, ok) as (
   select 'storage', 'every stored photo has a file record (run this file again if not)', not exists (select 1 from storage.objects so join public.organizations o on o.id::text = split_part(so.name, '/', 1) where so.bucket_id = 'photos' and not exists (select 1 from public.media_files m where m.provider in ('supabase') and m.path = so.name) and not exists (select 1 from public.media_files m where m.legacy_path = so.name))
   union all
   select 'storage', 'photo uploads must be registered first', exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'photos members insert' and with_check like '%media_registered%')
+  -- 1.12.0 billing
+  union all
+  select 'billing', 'table ' || t || ' exists with row-level security on and no visitor access', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false) and not has_table_privilege('anon', 'public.' || t, 'select')
+    from unnest(array['payments','billing_events','billing_secrets']) t
+  union all
+  select 'billing', 'people can read their own payments but cannot write them, and cannot read the secret or the event log', has_table_privilege('authenticated', 'public.payments', 'select') and not has_table_privilege('authenticated', 'public.payments', 'insert') and not has_table_privilege('authenticated', 'public.payments', 'update')
+    and not has_table_privilege('authenticated', 'public.billing_secrets', 'select') and not has_table_privilege('authenticated', 'public.billing_events', 'select')
+  union all
+  select 'billing', 'payments are readable only by their own account', exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'payments' and policyname = 'payments read own')
+  union all
+  select 'billing', 'subscriptions.' || c, exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'subscriptions' and column_name = c) from unnest(array['pending_plan_id','pending_cycle','cancelled_at','last_payment_id']) c
+  union all
+  select 'billing', 'function ' || f || ' exists', to_regproc('public.' || f) is not null
+    from unnest(array['my_billing','billing_start_checkout','billing_cancel','billing_resume','billing_confirm_payment','billing_secret_ok','billing_price','platform_payments']) f
+  union all
+  select 'billing', 'only the payment server path can confirm a payment: visitors may call it (it needs the secret) but cannot call the account functions', has_function_privilege('anon', 'public.billing_confirm_payment(text,text,bigint,text,text,text,timestamptz)', 'execute')
+    and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

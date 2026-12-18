@@ -116,7 +116,7 @@ async function conUsage(host, a, fail) {
       el('div', { class: 'card' }, el('h3', {}, 'Accounts by plan'), el('table', { class: 'mtable' }, el('tbody', {}, Object.entries(u.by_plan || {}).map(([k, n]) => el('tr', {}, el('td', {}, pn(k)), el('td', { class: 'c' }, n)))))),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Close to a limit (80% or more)'), near.length ? el('table', { class: 'mtable' }, el('tbody', {}, near.sort((x, y) => y[2] - x[2]).map(([o, t, p]) => el('tr', {}, el('td', {}, el('a', { href: '#console/outlet/' + o.id }, o.name)), el('td', {}, pn(o.plan_id)), el('td', {}, t), el('td', { class: 'c' }, p + '%'))))) : el('p', { class: 'muted' }, 'No outlet is close to a limit.')),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Subscriptions ending within 14 days'), (u.expiring || []).length ? el('table', { class: 'mtable' }, el('tbody', {}, u.expiring.map(x => el('tr', {}, el('td', {}, x.email), el('td', {}, pn(x.plan_id)), el('td', {}, x.status), el('td', {}, Con.day(x.period_end)))))) : el('p', { class: 'muted' }, 'None.')),
-      el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Payments'), el('p', { class: 'muted', style: 'margin:0' }, 'Failed payments, renewals and revenue appear here once online payment is added (planned for 1.12.0). Until then plans are assigned under Accounts.')));
+      el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Payments'), el('p', { class: 'muted', style: 'margin:0' }, 'Revenue, failed payments and receipts are on the ', el('a', { href: '#console/payments' }, 'Payments tab'), '.')));
   } catch (e) { fail(e); }
 }
 
@@ -158,5 +158,40 @@ async function conStorage(host, a, fail) {
         el('tbody', {}, (s.outlets || []).slice().sort((x, y) => y.bytes - x.bytes).map(o => el('tr', {}, el('td', {}, el('a', { href: '#console/outlet/' + o.id }, o.name)), el('td', {}, pn(o.plan_id)), el('td', {}, conBytes(o.bytes)), el('td', {}, o.limit_mb == null ? 'Unlimited' : o.limit_mb + ' MB (' + Math.round(o.bytes / 1048576 / o.limit_mb * 100) + '%)')))))),
       el('div', { class: 'card', style: 'margin-top:14px;overflow-x:auto' }, el('h3', {}, 'Largest files'), el('table', { class: 'mtable' }, el('tbody', {}, (s.largest || []).map(f => el('tr', {}, el('td', { class: 'small' }, f.name), el('td', {}, f.outlet || ''), el('td', {}, f.provider), el('td', {}, conBytes(f.bytes)), el('td', {}, Con.day(f.at))))))),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent upload problems'), (s.errors || []).length ? el('table', { class: 'mtable' }, el('tbody', {}, s.errors.map(e => el('tr', {}, el('td', {}, Con.day(e.at)), el('td', {}, e.outlet || ''), el('td', {}, e.provider || ''), el('td', { class: 'small' }, e.message))))) : el('p', { class: 'muted', style: 'margin:0' }, 'None reported.')));
+  } catch (e) { fail(e); }
+}
+
+/* ----- Payments (v1.12.0) ----- */
+async function conPayments(host, a, fail) {
+  try {
+    const [P, api] = await Promise.all([Con.get('platform_payments'), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
+    const T = P.totals || {}, ps = (api && api.paystack) || {}, rows = P.rows || [];
+    let flt = 'all';
+    const tick = (ok, yes, no) => el('li', { style: 'margin:4px 0' }, el('b', { style: 'color:' + (ok ? '#5fe3ad' : '#ffcb6b') }, ok ? '✓ ' : '✗ '), ok ? yes : no);
+    const stChip = st => el('span', { class: 'chip' + (st === 'success' ? ' pub' : st === 'review' ? ' mp' : st === 'pending' ? '' : ' draft') }, BILL_STATUS[st] || st);
+    const hook = location.origin + '/api/paystack-webhook';
+    const tbl = el('div', { style: 'overflow-x:auto' });
+    const draw = () => {
+      const list = rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review'));
+      tbl.replaceChildren(list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
+        el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
+          el('td', {}, stChip(r.status), r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null), el('td', { class: 'small' }, r.receipt_no ? el('b', {}, r.receipt_no) : null, el('div', { class: 'muted' }, r.reference)))))) : el('div', { class: 'empty' }, 'No payments here yet.'));
+    };
+    const bar = el('div', { class: 'seg', style: 'margin-bottom:10px' });
+    [['all', 'All'], ['paid', 'Paid'], ['failed', 'Failed or not completed (' + (T.failed || 0) + ')'], ['review', 'Needs a check (' + (T.review || 0) + ')']].forEach(([id, l]) => bar.append(el('a', { class: 'segb' + (flt === id ? ' on' : ''), href: '#', onclick: e => { e.preventDefault(); flt = id; [...bar.children].forEach(c => c.classList.toggle('on', c === e.target)); draw(); } }, l)));
+    draw();
+    host.replaceChildren(el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px' },
+      conStat(fmtNaira(T.revenue_month_kobo || 0), 'Received this month'), conStat(fmtNaira(T.revenue_total_kobo || 0), 'Received in total'), conStat(T.success || 0, 'Successful payments'),
+      conStat(T.failed || 0, 'Failed or not completed'), conStat(T.review || 0, 'Need a check', 'Amount did not match', T.review ? 'warn' : '')),
+      el('div', { class: 'card' }, el('h3', {}, 'Online payment status'), el('ul', { style: 'list-style:none;padding:0;margin:0' },
+        tick(ps.configured, 'Paystack key found on the server' + (ps.mode ? ' (' + ps.mode + ' mode)' : ''), 'Paystack key not found on the server (Vercel: PAYSTACK_SECRET_KEY)'),
+        tick(ps.db_secret, 'Payment secret found on the server', 'Payment secret not found on the server (Vercel: BILLING_DB_SECRET)'),
+        tick(P.online_payment, 'Payment secret set in the database: online payment is ON', 'Payment secret not set in the database, so online payment is OFF (see SETUP-v1.12.0.md)'),
+        tick(ps.webhook_secret, 'Webhook signing secret found (optional)', 'No webhook signing secret: the older X-Paystack-Signature check is used (this works)')),
+        el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Paystack webhook address: ', el('code', {}, hook), '. Event: charge.success. Mediary never asks for secrets in chat; they live only in Vercel and your SQL Editor.')),
+      el('div', { class: 'card', style: 'margin-top:14px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('h3', { style: 'margin:0' }, 'Payments'),
+        el('button', { class: 'btn sm', onclick: () => Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])) }, 'Download CSV')),
+        el('div', { style: 'margin-top:10px' }, bar, tbl)),
+      (P.events || []).length ? el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent payment-server events'), el('table', { class: 'mtable' }, el('tbody', {}, P.events.map(e => el('tr', {}, el('td', { class: 'small' }, Con.day(e.at)), el('td', {}, e.outcome), el('td', { class: 'small muted' }, (e.reference || '') + (e.detail ? ' · ' + e.detail : ''))))))) : null);
   } catch (e) { fail(e); }
 }

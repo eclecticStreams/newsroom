@@ -1,0 +1,131 @@
+/* ---------- Billing (v1.12.0) ----------
+   Paying, renewing, cancelling and receipts. The browser only asks; the database decides the price and records everything, and a payment is
+   believed only after the Mediary server has asked Paystack about it (api/billing.js, api/paystack-webhook.js). Nothing here activates a plan. */
+const BILL_STATUS = { free: 'Free', pending: 'Pending', active: 'Active', past_due: 'Past due', cancelled: 'Cancelled', expired: 'Expired', suspended: 'Suspended', success: 'Paid', failed: 'Failed', abandoned: 'Not completed', review: 'Needs a check' };
+const fmtDay = iso => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }) : '';
+const cycleName = c => c === 'annual' ? 'annual' : 'monthly';
+const planPrice = (p, cyc) => cyc === 'annual' ? (p.promo_annual_kobo != null ? p.promo_annual_kobo : p.price_annual_kobo) : (p.promo_monthly_kobo != null ? p.promo_monthly_kobo : p.price_monthly_kobo);
+
+const Bill = {
+  data: null,
+  async load() {
+    if (!Cloud.enabled() || !Auth.session) { this.data = null; return null; }
+    try { this.data = await Rest.rpc('my_billing', {}); }
+    catch (e) { this.data = null; if (!isNetErr(e) && e.status !== 404) console.error('Bill.load', e); }   // 404 = the database has not been updated to 1.12.0 yet
+    return this.data;
+  },
+  async api(body) { return httpJson('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, await Auth.token()); },
+  sub() { return this.data ? this.data.subscription : null; },
+  paid() { const s = this.sub(); return !!s && ['active', 'past_due', 'cancelled'].includes(s.status); },
+  canPay() { return !!this.data && this.data.online_payment && !(this.sub() && this.sub().complimentary); },
+
+  /* what each plan card offers, given the person's current plan */
+  actions(p, a) {
+    if (!(p.price_monthly_kobo > 0)) return null;
+    const s = this.sub();
+    if (!this.data) return null;
+    if (s && s.complimentary) return el('p', { class: 'muted small' }, 'Complimentary access: nothing to pay.');
+    if (!this.data.online_payment) return el('p', { class: 'muted small' }, 'Online payment is not switched on yet. Message the Mediary team to change plan.');
+    const same = this.paid() && s.plan_id === p.id, up = !this.paid() || p.sort > (a.sort == null ? 0 : a.sort);
+    const mk = cyc => { const price = planPrice(p, cyc); if (!(price > 0)) return null;
+      const label = (same ? 'Renew ' : up ? 'Upgrade ' : 'Switch at renewal: ') + cycleName(cyc) + ' · ' + fmtNaira(price);
+      return el('button', { class: 'btn' + (up || same ? ' pri' : ''), style: 'width:100%;margin-top:6px', onclick: () => Bill.review(p, cyc, same ? 'renewal' : up ? 'upgrade' : 'downgrade', a) }, label); };
+    const note = p.price_annual_kobo && p.price_monthly_kobo ? Math.round((12 * p.price_monthly_kobo - p.price_annual_kobo) / p.price_monthly_kobo) : 0;
+    return el('div', {}, mk('monthly'), mk('annual'), note > 0 ? el('div', { class: 'muted small', style: 'margin-top:4px' }, 'Annual saves ' + note + ' months') : null);
+  },
+
+  /* the review step: price, what happens, nothing is charged until Paystack */
+  review(p, cyc, kind, a) {
+    const price = planPrice(p, cyc), s = this.sub(), len = cyc === 'annual' ? 'a year' : 'a month';
+    const ov = el('div', { class: 'modal-ov' }), done = () => ov.remove(), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' });
+    const pts = ['This is one payment for ' + len + ' of ' + p.name + '. Mediary does not charge you again by itself: renew from this page before it ends.',
+      kind === 'downgrade' ? 'Nothing is charged now. ' + p.name + ' starts when your current period ends' + (s && s.period_end ? ' (' + fmtDay(s.period_end) + ')' : '') + ', and you pay then. Until then you keep everything you have.'
+        : kind === 'upgrade' && this.paid() ? 'It starts today. The time left on your current plan is not credited.'
+        : kind === 'renewal' ? 'The new period is added after your current one, so you lose no time.' : 'It starts as soon as the payment is confirmed.',
+      'If a period ends without renewal you keep 7 days to renew, and nothing is ever deleted: Free limits simply apply.',
+      kind === 'downgrade' ? null : 'You pay on Paystack\'s secure page. Mediary never sees your card details.'].filter(Boolean);
+    const go = el('button', { class: 'btn pri', onclick: async () => {
+      go.disabled = true; go.textContent = 'Please wait…'; msg.textContent = '';
+      try {
+        const r = await Bill.api({ op: 'checkout', plan: p.id, cycle: cyc });
+        if (r.scheduled) { done(); toast('Scheduled: ' + p.name + ' starts when your current period ends', 's'); await Bill.load(); route(); return; }
+        try { localStorage.setItem('mt_pay_ref', r.reference); } catch (e) { }
+        location.href = r.url;
+      } catch (er) { go.disabled = false; go.textContent = kind === 'downgrade' ? 'Schedule the change' : 'Pay ' + fmtNaira(price) + ' with Paystack'; msg.textContent = er.net ? 'You appear to be offline.' : er.message; }
+    } }, kind === 'downgrade' ? 'Schedule the change' : 'Pay ' + fmtNaira(price) + ' with Paystack');
+    ov.append(el('div', { class: 'modal' }, el('h3', {}, kind === 'renewal' ? 'Renew ' + p.name : kind === 'downgrade' ? 'Switch to ' + p.name + ' at renewal' : 'Choose ' + p.name),
+      el('div', { style: 'margin:6px 0 10px' }, el('span', { class: 'price' }, fmtNaira(price)), el('span', { class: 'muted' }, ' ' + (cyc === 'annual' ? 'per year' : 'per month')), p.promo_label && planPrice(p, cyc) !== (cyc === 'annual' ? p.price_annual_kobo : p.price_monthly_kobo) ? el('div', { class: 'muted small' }, p.promo_label) : null),
+      el('ul', { class: 'small muted', style: 'padding-left:18px;margin:0 0 10px' }, ...pts.map(t => el('li', { style: 'margin:4px 0' }, t))), msg,
+      el('div', { class: 'row end', style: 'margin-top:12px' }, el('button', { class: 'btn', onclick: done }, 'Not now'), go)));
+    document.body.append(ov);
+  },
+
+  async cancel() {
+    const s = this.sub(); if (!s) return;
+    if (!await confirmDialog('Cancel ' + s.plan_name + '?', 'You keep ' + s.plan_name + (s.period_end ? ' until ' + fmtDay(s.period_end) : ' to the end of the paid period') + ', then Free limits apply. Nothing is deleted, and you can change your mind before then.', 'Cancel subscription')) return;
+    try { await Rest.rpc('billing_cancel', {}); toast('Subscription cancelled', 's'); await Bill.load(); await Ent.refresh(); route(); } catch (er) { toast(er.message, 'e'); }
+  },
+  async resume() { try { await Rest.rpc('billing_resume', {}); toast('Your plan will continue', 's'); await Bill.load(); await Ent.refresh(); route(); } catch (er) { toast(er.message, 'e'); } },
+
+  /* coming back from Paystack: ask the server to check (Paystack decides, not this page), a few times while it is still processing */
+  async handleReturn() {
+    if (this.returning || !Cloud.enabled() || !Auth.session) return;
+    let ref = null; try { const q = new URLSearchParams(location.search); ref = q.get('reference') || q.get('trxref'); } catch (e) { }
+    if (!ref || !/^MED-[A-Z0-9]{6,40}$/.test(ref)) { try { localStorage.removeItem('mt_pay_ref'); } catch (e) { } return; }
+    this.returning = true;
+    try { history.replaceState(null, '', location.pathname + '#plan'); localStorage.removeItem('mt_pay_ref'); } catch (e) { }
+    const box = el('div', { class: 'modal' }, el('h3', {}, 'Confirming your payment…'), el('p', { class: 'muted' }, 'Checking with Paystack. This takes a few seconds.'));
+    const ov = el('div', { class: 'modal-ov' }, box); document.body.append(ov);
+    const close = () => ov.remove(); let r = null, err = null;
+    for (let i = 0; i < 5; i++) {
+      try { r = await Bill.api({ op: 'verify', reference: ref }); err = null; if (r.status !== 'pending') break; } catch (e) { err = e; if (e.status && e.status < 500) break; }
+      await new Promise(ok => setTimeout(ok, 2500));
+    }
+    const say = (t, m, ok) => { box.replaceChildren(el('h3', {}, t), el('p', { class: 'muted' }, m), el('div', { class: 'row end' }, el('button', { class: 'btn pri', onclick: () => { close(); go(); } }, ok ? 'See my plan' : 'Close'))); };
+    const go = async () => { await Bill.load(); await Ent.refresh(); if (location.hash === '#plan') route(); else App.go('plan'); };
+    this.returning = false;
+    if (r && r.status === 'success') { say('Payment received', 'Your plan is active' + (r.period_end ? ' until ' + fmtDay(r.period_end) : '') + '. Receipt ' + (r.receipt_no || '') + ' is on your Plan page.', true); await Bill.load(); await Ent.refresh(); }
+    else if (r && r.status === 'review') say('We are checking your payment', 'Paystack reported an amount that does not match this order, so nothing was activated. Please send the Mediary team this reference: ' + ref, false);
+    else if (r && (r.status === 'failed' || r.status === 'abandoned')) say('Payment not completed', 'Paystack did not complete this payment, so your plan has not changed. You can try again from the Plan page.', false);
+    else if (r && r.status === 'pending') say('Still processing', 'Paystack is still processing this payment. Your plan switches on automatically as soon as it is confirmed; check the Plan page in a few minutes. Reference: ' + ref, false);
+    else say('Could not confirm yet', (err && err.net ? 'You appear to be offline. ' : '') + 'If you paid, your plan switches on automatically once Paystack confirms it. Reference: ' + ref, false);
+  },
+
+  receipt(py) {
+    const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to open the receipt', 'e'); return; }
+    const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rows = [['Receipt number', py.receipt_no], ['Date paid', fmtDay(py.paid_at)], ['Account', py.email], ['Plan', py.plan_name + ' (' + cycleName(py.cycle) + ')'], ['Period covered', fmtDay(py.period_start) + ' to ' + fmtDay(py.period_end)],
+      ['Amount paid', fmtNaira(py.amount_kobo)], ['Paid with', 'Paystack' + (py.channel ? ' (' + py.channel + ')' : '')], ['Payment reference', py.reference]];
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Receipt ' + esc(py.receipt_no) + '</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#111}h1{margin:0 0 4px;font-size:24px}table{width:100%;border-collapse:collapse;margin-top:18px}td{padding:9px 0;border-bottom:1px solid #ddd;vertical-align:top}td:first-child{color:#555;width:42%}button{margin-top:20px;padding:9px 16px;font-size:14px}@media print{button{display:none}}</style><h1>Mediary</h1><div style="color:#555">Payment receipt</div><table>' +
+      rows.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table><p style="color:#555;font-size:13px;margin-top:18px">This receipt was generated by Mediary for a payment processed by Paystack. Amounts are in Nigerian naira.</p><button onclick="print()">Print or save as PDF</button>');
+    w.document.close();
+  },
+
+  /* the Billing card on the Plan page */
+  card(a, plans) {
+    const D = this.data; if (!D) return null; const s = D.subscription, pays = D.payments || [];
+    let head, body = null, btns = [];
+    if (!D.online_payment && !(s && s.complimentary)) head = el('div', { class: 'banner' }, 'Online payment is not switched on for this Mediary yet, so plans are changed by the Mediary team. Message us to change plan.');
+    if (s && s.complimentary) body = el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' (complimentary). Nothing to pay and nothing to renew; the Mediary team set this up for your account.');
+    else if (s && s.status === 'active') {
+      body = el('div', {}, el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' · ' + cycleName(s.cycle) + ' · paid until ', el('b', {}, fmtDay(s.period_end))),
+        el('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Mediary does not charge you automatically. Renew before this date to keep ' + s.plan_name + '.'),
+        s.pending_plan_id ? el('p', { style: 'margin:8px 0 0' }, el('span', { class: 'chip' }, 'Scheduled'), ' Switching to ', el('b', {}, s.pending_plan_name), ' (' + cycleName(s.pending_cycle) + ') on ' + fmtDay(s.period_end) + '. You pay then.') : null);
+      if (s.pending_plan_id) btns.push(el('button', { class: 'btn', onclick: () => Bill.resume() }, 'Keep ' + s.plan_name)); else btns.push(el('button', { class: 'btn ghost', onclick: () => Bill.cancel() }, 'Cancel subscription'));
+    } else if (s && s.status === 'cancelled') {
+      body = el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' is cancelled. You keep it until ', el('b', {}, fmtDay(s.period_end)), ', then Free limits apply. Your content stays.');
+      btns.push(el('button', { class: 'btn pri', onclick: () => Bill.resume() }, 'Keep my plan'));
+    } else if (s && s.status === 'past_due') {
+      const until = new Date(new Date(s.period_end).getTime() + (s.grace_days || 7) * 86400000).toISOString();
+      body = el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' ended on ' + fmtDay(s.period_end) + '. Everything still works until ', el('b', {}, fmtDay(until)), '; renew before then to keep ' + s.plan_name + '.');
+    } else if (s && s.status === 'expired') {
+      body = el('p', { style: 'margin:0' }, 'Your ', el('b', {}, s.plan_name), ' subscription ended on ' + fmtDay(s.period_end) + ', so Free limits apply. Nothing was deleted. Choose a plan below to carry on.');
+    } else body = el('p', { style: 'margin:0' }, 'You are on the ', el('b', {}, 'Free'), ' plan. Choose a plan below when you need more.');
+    const hist = pays.length ? el('div', { style: 'overflow-x:auto;margin-top:12px' }, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Plan', 'Amount', 'Status', ''].map(h => el('th', {}, h)))),
+      el('tbody', {}, pays.map(py => el('tr', {}, el('td', {}, fmtDay(py.paid_at || py.created_at)), el('td', {}, py.plan_name + ' · ' + cycleName(py.cycle)), el('td', {}, fmtNaira(py.amount_kobo)),
+        el('td', {}, el('span', { class: 'chip' + (py.status === 'success' ? ' pub' : py.status === 'review' ? ' mp' : '') }, BILL_STATUS[py.status] || py.status), py.status === 'review' ? el('div', { class: 'muted small' }, 'Contact us with ' + py.reference) : null),
+        el('td', {}, py.status === 'success' ? el('button', { class: 'btn sm ghost', onclick: () => Bill.receipt(py) }, 'Receipt') : null)))))) : null;
+    return el('div', { class: 'card' }, el('h3', { style: 'margin-top:0' }, 'Your subscription'), el('div', { class: 'muted small', style: 'margin-bottom:8px' }, 'Your plan belongs to your account and applies to every outlet you own. Being invited to other outlets never uses it.'),
+      head, body, btns.length ? el('div', { class: 'row', style: 'margin-top:10px' }, ...btns) : null, hist ? [el('h4', { style: 'margin:16px 0 0' }, 'Payments'), hist] : null);
+  }
+};

@@ -71,3 +71,17 @@ insert into public.platform_config (key, value) values ('media_public_base', '""
 -- v1.11.0 (upload service)
 revoke all on function public.media_for_signing(uuid) from public, anon;
 grant execute on function public.media_for_signing(uuid) to authenticated;
+
+-- v1.12.0
+revoke all on public.payments, public.billing_events, public.billing_secrets from anon;
+revoke all on public.billing_events, public.billing_secrets from authenticated;
+revoke insert, update, delete on public.payments from authenticated;
+grant select on public.payments to authenticated;
+revoke all on sequence public.receipt_seq from anon, authenticated;
+revoke all on sequence public.billing_events_id_seq from anon, authenticated;
+revoke all on function public.billing_price(public.plans, text), public.billing_sub_status(public.subscriptions), public.billing_secret_ok(text), public.account_plan_id(uuid) from public, anon, authenticated;
+revoke all on function public.my_billing(), public.billing_start_checkout(text, text), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) from public, anon;
+grant execute on function public.my_billing(), public.billing_start_checkout(text, text), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) to authenticated;
+revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) from public;
+grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) to anon, authenticated;   -- guarded by the shared secret
+

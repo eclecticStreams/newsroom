@@ -87,7 +87,7 @@ function make(port, opts = {}) {
         if (body.op === 'delete') { let n = 0; for (const f of body.files || []) if (f.provider === 'r2' && /^mediary\/outlets\//.test(f.path)) { delete S.r2[f.path]; n++; } return send(200, { deleted: n }); }
         return send(400, { message: 'Unknown request' });
       }
-      if (u.pathname === '/__state') return send(200, { plans: S.plans, subs: S.subs, overrides: S.overrides, exportLog: S.exportLog, media: S.media, r2: Object.keys(S.r2), mediaErrors: S.mediaErrors, config: S.config, audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, assignments: S.assignments, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
+      if (u.pathname === '/__state') return send(200, { payments: S.payments || [], plans: S.plans, subs: S.subs, overrides: S.overrides, exportLog: S.exportLog, media: S.media, r2: Object.keys(S.r2), mediaErrors: S.mediaErrors, config: S.config, audit: S.audit, users: S.users.length, profiles: S.profiles, organizations: S.organizations, memberships: S.memberships, invites: S.invites, stories: S.stories, story_private: S.story_private, assignments: S.assignments, graphics: S.graphics, settings: S.settings, objects: Object.keys(S.objects), recoveries: S.recoveries, uploads: S.uploads });
       let pm = /^\/storage\/v1\/object\/public\/(.+)$/.exec(u.pathname); if (pm) { const o = S.objects[pm[1]]; return o ? send(200, o.buf, o.type) : send(404, { message: 'not found' }); }
       if (!req.headers.apikey) return send(401, { message: 'No API key' });
       const path = u.pathname, me = userFrom(req);
@@ -111,7 +111,7 @@ function make(port, opts = {}) {
       // ---- rpc
       m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(path);
       if (m) {
-        if (!me) return send(401, { message: 'JWT required' }); const fn = m[1], bad = msg => send(400, { message: msg });
+        if (!me && m[1] !== 'billing_confirm_payment') return send(401, { message: 'JWT required' }); const fn = m[1], bad = msg => send(400, { message: msg });
         {
           const base = prov => prov === 'r2' ? String(S.config.media_public_base || '').replace(/\/+$/, '') : null, outp = r => send(r[0], r[1]);
           if (fn === 'request_upload') {
@@ -154,6 +154,32 @@ function make(port, opts = {}) {
         if (PLANS_ON) {
           const out = r => send(r[0], r[1]);
           if (fn === 'my_entitlements') { const a = acctEff(me.id), n = nextPlan(a.plan_id); return send(200, { account: Object.assign({}, a, { next_plan: n ? { id: n.id, name: n.name } : null }), orgs: Object.fromEntries(S.memberships.filter(x => x.user_id === me.id && orgOk(me, x.org_id)).map(x => [x.org_id, entFor(x.org_id)])) }); }
+          if (process.env.MOCK_BILLING === '1') {   /* billing (1.12.0): a compact copy of the rules in migrate-1.11-to-1.12.sql; the real SQL is tested by billing-selftest.sql */
+            S.payments = S.payments || []; const SECRET = 'mock-billing-secret-0123456789abcdef', DAY = 86400000, pl = id => S.plans.find(x => x.id === id), price = (p, c) => c === 'annual' ? (p.promo_annual_kobo != null ? p.promo_annual_kobo : p.price_annual_kobo) : (p.promo_monthly_kobo != null ? p.promo_monthly_kobo : p.price_monthly_kobo);
+            const shown = x => ({ id: x.id, reference: x.reference, plan_id: x.plan_id, plan_name: pl(x.plan_id).name, cycle: x.cycle, kind: x.kind, amount_kobo: x.amount_kobo, currency: x.currency, status: x.status, channel: x.channel || null, receipt_no: x.receipt_no || null, paid_at: x.paid_at || null, period_start: x.period_start || null, period_end: x.period_end || null, created_at: x.created_at, email: x.email, failure_reason: x.failure_reason || null });
+            if (fn === 'my_billing') { const b = S.subs[me.id];
+              return send(200, { subscription: b ? { plan_id: b.plan_id, plan_name: pl(b.plan_id).name, cycle: b.cycle, status: b.status, source: b.source, period_end: b.current_period_end || null, grace_days: b.grace_days == null ? 7 : b.grace_days, cancelled_at: b.cancelled_at || null, pending_plan_id: b.pending_plan_id || null, pending_plan_name: b.pending_plan_id ? pl(b.pending_plan_id).name : null, pending_cycle: b.pending_cycle || null, complimentary: b.source === 'admin' && !b.current_period_end && b.status === 'active' } : null,
+                online_payment: true, payments: S.payments.filter(x => x.account_id === me.id).sort((a, c) => c.created_at.localeCompare(a.created_at)).map(shown) }); }
+            if (fn === 'billing_start_checkout') { const p = pl(body.plan), b = S.subs[me.id]; if (!['monthly', 'annual'].includes(body.cyc)) return bad('Choose monthly or annual');
+              if (!p || !p.active || !p.listed) return bad('That plan cannot be bought online'); const amt = price(p, body.cyc); if (!(amt > 0)) return bad('That plan is free. To move to it, cancel your paid plan.');
+              if (b && b.source === 'admin' && !b.current_period_end && b.status === 'active') return bad('Your account has complimentary access set by the Mediary team, so there is nothing to pay. Contact us to change it.');
+              const eff = pl(planId(me.id)); let kind = 'new';
+              if (b && eff.id !== 'free') { if (p.id === b.plan_id) kind = 'renewal'; else if (p.sort > eff.sort) kind = 'upgrade'; else if (b.current_period_end && Date.now() <= Date.parse(b.current_period_end) && ['active', 'cancelled'].includes(b.status)) { Object.assign(b, { pending_plan_id: p.id, pending_cycle: body.cyc, status: 'active', cancelled_at: null }); return send(200, { scheduled: true, plan_id: p.id, plan_name: p.name, cycle: body.cyc, effective: b.current_period_end }); } }
+              const ref = 'MED-' + Math.random().toString(36).slice(2, 12).toUpperCase().padEnd(10, 'X'), py = { id: 'pay' + (S.payments.length + 1), account_id: me.id, email: me.email, plan_id: p.id, cycle: body.cyc, kind, amount_kobo: amt, currency: 'NGN', status: 'pending', reference: ref, created_at: new Date().toISOString() }; S.payments.push(py);
+              return send(200, { scheduled: false, reference: ref, amount_kobo: amt, currency: 'NGN', email: me.email, plan_id: p.id, plan_name: p.name, cycle: body.cyc, kind }); }
+            if (fn === 'billing_cancel') { const b = S.subs[me.id]; if (!b || planId(me.id) === 'free') return bad('There is no paid plan to cancel'); Object.assign(b, { status: 'cancelled', cancelled_at: new Date().toISOString(), pending_plan_id: null, pending_cycle: null }); return send(200, { ok: true, access_until: b.current_period_end }); }
+            if (fn === 'billing_resume') { const b = S.subs[me.id]; if (!b) return bad('There is no subscription'); Object.assign(b, { status: 'active', cancelled_at: null, pending_plan_id: null, pending_cycle: null }); return send(200, { ok: true }); }
+            if (fn === 'billing_confirm_payment') { if (body.secret !== SECRET) return bad('Not allowed'); const py = S.payments.find(x => x.reference === body.ref); if (!py) return send(200, { ok: false, status: 'unknown' });
+              if (py.status === 'success') return send(200, { ok: true, status: 'success', duplicate: true, receipt_no: py.receipt_no, period_end: py.period_end });
+              if (body.prov_status !== 'success') { py.status = body.prov_status === 'abandoned' ? 'abandoned' : 'failed'; return send(200, { ok: false, status: py.status }); }
+              if (body.paid_kobo !== py.amount_kobo || body.cur !== py.currency) { py.status = 'review'; py.failure_reason = 'Paid ' + body.paid_kobo + ' but ' + py.amount_kobo + ' was expected'; return send(200, { ok: false, status: 'review' }); }
+              const b = S.subs[py.account_id]; let base = Date.now(); if (py.kind === 'renewal' && b && b.plan_id === py.plan_id && b.current_period_end && Date.parse(b.current_period_end) > base) base = Date.parse(b.current_period_end);
+              const end = base + (py.cycle === 'annual' ? 365 : 30) * DAY; S.subs[py.account_id] = { plan_id: py.plan_id, cycle: py.cycle, status: 'active', source: 'paystack', current_period_end: new Date(end).toISOString(), grace_days: 7 };
+              S.receiptN = (S.receiptN || 0) + 1; Object.assign(py, { status: 'success', channel: body.chan || null, paid_at: new Date().toISOString(), period_start: new Date(base).toISOString(), period_end: new Date(end).toISOString(), receipt_no: 'MED-' + String(S.receiptN).padStart(6, '0') });
+              return send(200, { ok: true, status: 'success', duplicate: false, receipt_no: py.receipt_no, plan_id: py.plan_id, period_end: py.period_end }); }
+            if (fn === 'platform_payments') { if (!isAdm(me)) return bad('Platform owner access only'); const ok = S.payments.filter(x => x.status === 'success');
+              return send(200, { online_payment: true, totals: { revenue_month_kobo: ok.reduce((n, x) => n + x.amount_kobo, 0), revenue_total_kobo: ok.reduce((n, x) => n + x.amount_kobo, 0), success: ok.length, failed: S.payments.filter(x => ['failed', 'abandoned'].includes(x.status)).length, review: S.payments.filter(x => x.status === 'review').length, pending: S.payments.filter(x => x.status === 'pending').length }, rows: S.payments.slice().reverse().map(x => Object.assign(shown(x), { email: x.email })), events: [] }); }
+          }
           if (fn === 'record_export') { if (!mem(me, body.org)) return bad('Not allowed'); const e = orgEff(body.org), n = Math.max(1, Math.min(20, body.n || 1));
             if (['studio', 'frontpage', 'individual'].includes(body.export_kind) && !tplOk(body.org, body.export_kind, body.ref)) return out(denyPlan(e.plan_id, `That template is not included in your ${e.plan_name} plan, so it cannot be exported.`));
             const used = orgUse(body.org).exports_month, lim = e.limits.max_exports_month; if (lim != null && used + n > lim) return out(denyPlan(e.plan_id, `Your ${e.plan_name} plan allows ${lim} graphic exports a month for this outlet and ${used} have been used.`));

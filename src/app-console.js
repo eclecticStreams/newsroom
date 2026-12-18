@@ -13,13 +13,13 @@ const CON_ACTIONS = { 'outlet.suspend': 'Suspended an outlet', 'outlet.restore':
 
 function viewConsole(m, args) {
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'The Owner Console needs cloud mode'), el('p', {}, 'Connect Mediary to Supabase to manage outlets and people.'))); return; }
-  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['storage', 'Storage'], ['activity', 'Activity']];
+  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['payments', 'Payments'], ['storage', 'Storage'], ['activity', 'Activity']];
   m.append(pageHead('Owner Console', 'Everything on the platform: outlets, people, what each outlet may use, and a record of every change you make.', []));
   m.append(el('div', { class: 'seg', style: 'margin-bottom:16px' }, tabs.map(([id, l]) => el('a', { class: 'segb' + ((tab === id || (id === 'outlets' && tab === 'outlet')) ? ' on' : ''), href: '#console/' + id }, l))));
   const host = el('div'); m.append(host);
   const fail = e => host.replaceChildren(el('div', { class: 'warnbox' }, e && /Platform owner access only/.test(e.message) ? 'This account is not a platform owner. Run the one-line SQL in SETUP-v1.7.0.md to make your account the owner.' : 'Could not load: ' + (e && e.message || e)));
   host.append(el('div', { class: 'muted' }, 'Loading…'));
-  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, accounts: conAccounts, usage: conUsage, storage: conStorage, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
+  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, accounts: conAccounts, usage: conUsage, payments: conPayments, storage: conStorage, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
 }
 
 function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls || '') }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l), sub ? el('div', { class: 'muted small', style: 'margin-top:4px' }, sub) : null); }

@@ -10,7 +10,7 @@ function planTemplateCounts(p) {
   const lay = (t.studio || []).length;
   return `${(t.news || []).length} news styles · ${(t.frontpage || []).length} Frontpage styles · ${lay} Studio layouts`;
 }
-function planCard(p, current) {
+function planCard(p, current, actions) {
   const L = p.limits || {}, F = p.features || {}, lim = k => L[k] == null ? 'Unlimited' : L[k];
   const promo = p.promo_monthly_kobo != null;
   return el('div', { class: 'card plancard' + (current ? ' cur' : '') },
@@ -20,13 +20,13 @@ function planCard(p, current) {
     el('ul', {}, ...PLAN_LIMITS.map(([k, l]) => el('li', {}, l + ': ', el('b', {}, lim(k)))),
       el('li', {}, 'Brand Kit: ', el('b', {}, F.brand_kit === 'basic' ? 'Basic' : 'Full')),
       ...PLAN_FEATURES.map(([k, l]) => el('li', {}, l + ': ', el('b', {}, F[k] === false ? 'No' : 'Yes'))),
-      el('li', {}, planTemplateCounts(p))));
+      el('li', {}, planTemplateCounts(p))), actions || null);
 }
 async function viewPlan(m) {
   m.append(pageHead('Plan & usage', 'What your plan includes, and what this outlet has used this month.'));
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Plans apply to cloud outlets'), el('p', { class: 'muted' }, 'This copy of Mediary is not connected to a cloud outlet, so nothing is limited.'))); return; }
   const host = el('div'); m.append(host); host.append(el('div', { class: 'card empty' }, 'Loading…'));
-  await Ent.refresh();
+  await Ent.refresh(); await Bill.load();
   let plans = []; try { plans = await Rest.get('plans', 'select=*&order=sort'); } catch (e) { }
   const e = Ent.e(), a = Ent.acct();
   if (!e || !a) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Plan details are not available'), el('p', { class: 'muted' }, 'You may be offline, or the database has not been updated to 1.10.0 yet.'))); return; }
@@ -39,6 +39,7 @@ async function viewPlan(m) {
         el('div', {}, el('span', { class: 'muted small' }, 'Outlets you own'), el('div', {}, el('b', {}, (a.owned_outlets || 0) + (a.limits && a.limits.max_owned_outlets != null ? ' of ' + a.limits.max_owned_outlets : ' (no limit)'))))),
       ended ? el('p', { class: 'muted', style: 'margin:10px 0 0' }, 'Your ' + a.subscribed_plan + ' subscription has ended, so Free limits apply. Your content is kept.') : null,
       e.plan_id !== a.plan_id ? null : null),
+    Bill.card(a, plans),
     el('div', { class: 'card' }, el('h3', {}, 'This outlet: ' + Org.current.name), el('table', { class: 'mtable' }, el('tbody', {},
       usageRow('Stories created this month', U.stories_month || 0, L.max_stories_month == null ? null : L.max_stories_month),
       usageRow('Graphic exports this month', U.exports_month || 0, L.max_exports_month == null ? null : L.max_exports_month),
@@ -52,6 +53,6 @@ async function viewPlan(m) {
       el('li', {}, 'Brand Kit: ', el('b', {}, Ent.brandFull() ? 'Full' : 'Basic')),
       ...PLAN_FEATURES.map(([k, l]) => el('li', {}, l + ': ', el('b', {}, Ent.feature(k) ? 'Yes' : 'No'))))),
     el('h3', { style: 'margin:22px 0 10px' }, 'Plans'),
-    el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id))),
-    el('p', { class: 'muted small' }, 'Plans are switched by the Mediary team for now; online payment arrives in a later update. Message us to change plan. Your content is never deleted when a plan changes.'));
+    el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id, Bill.actions(p, a)))),
+    el('p', { class: 'muted small' }, Bill.data ? 'Your content is never deleted when a plan changes: limits only stop new additions.' : 'Plans are switched by the Mediary team for now. Message us to change plan. Your content is never deleted when a plan changes.'));
 }

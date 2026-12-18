@@ -152,6 +152,7 @@ async function openOutlet(org, legacyToCopy, keepHash) {
   if (!keepHash) history.replaceState(null, '', location.pathname + location.search);
   startApp();
   if (Cloud.enabled() && Auth.session) Rest.rpc('touch_seen', {}).catch(() => { });
+  if (typeof Bill !== 'undefined') Bill.handleReturn();
 }
 async function startApp() {
   renderShell();
