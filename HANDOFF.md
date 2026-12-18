@@ -1,4 +1,4 @@
-# Mediary handoff — v1.11.1 (paste into a new chat)
+# Mediary handoff — v1.12.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -63,3 +63,12 @@ Optional: tune A4 statement layouts to fill the page.
 - Tests: `node tests/media_api.js`, `python3 tests/storage_e2e.py` (the mock re-implements the SQL rules and fakes R2; neither proves the real SQL or a real R2 bucket).
 - **NOT VERIFIED**: the 1.10.0 and 1.11.0 SQL on real PostgreSQL; real R2 (CORS, signing with region auto, public domain). Run `storage-selftest.sql` and try one real upload before moving photos.
 - Gotcha for next session: never write `open(f,'w').write(open(f).read()...)` (it truncates the file first; this once emptied build.js).
+
+## 1.12.0 notes (billing, Paystack)
+- DB (`supabase/migrate-1.11-to-1.12.sql`, also schema/grants/verify): `payments` (kobo, status pending|success|failed|abandoned|review, unique reference, receipt_no), `billing_events`, `billing_secrets` (the shared secret, set once by the owner in the SQL Editor; never readable by anyone through the API). Functions: `my_billing`, `billing_start_checkout` (price from plan row; downgrade = scheduled, no charge), `billing_cancel`, `billing_resume`, `billing_confirm_payment(secret, ref, paid_kobo, cur, prov_status, chan, paid_when)` (secret-guarded, idempotent, amount-checked, granted to anon+authenticated because the server calls it as a visitor), `platform_payments`. `account_plan_id` replaced: cancelled = no grace; pending downgrade starts at period end.
+- Server: `lib/paystack.js` (signature check: new `Paystack-Signature` t=…,v1=… over `t.body` with `PAYSTACK_WEBHOOK_SECRET`, or older `X-Paystack-Signature` HMAC-SHA512 of the raw body with the secret key; Initialize/Verify client), `lib/billing-core.js` (`settle(reference)`: ask Paystack, then the database), `api/billing.js`, `api/paystack-webhook.js` (bodyParser off for the raw body). Env vars: `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET` (optional), `BILLING_DB_SECRET`, optional `PUBLIC_APP_URL`.
+- Client: `src/app-billing.js` (`Bill`: card, review modal, return-from-Paystack handler `handleReturn()` called at the end of `openOutlet`, receipts); Plan page and Console Payments tab (`conPayments` in app-console-plans.js).
+- Renewal is MANUAL by design (no card tokens stored). Next possible: 1.13.0 hardening (pagination, QA with two real accounts, live Paystack/R2/Supabase), reminders, auto-renew via Paystack charge-authorization.
+- Tests: billing_api.js, billing_e2e.py, billing-selftest.sql. The mock server's billing functions copy the SQL rules (MOCK_BILLING=1); the SQL itself is proven only by billing-selftest.sql.
+- **NOT VERIFIED**: a real Paystack account; raw-body behaviour of Vercel for the webhook (if signatures are rejected there, the customer's return page still activates via verify, and the Console shows setup status).
+- Open questions left for the owner: Google Pay (not built), trial period, promo codes, whether to add card auto-renew.

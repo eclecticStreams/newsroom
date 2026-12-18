@@ -3,7 +3,7 @@
   "buildCommand": "node build.js",
   "outputDirectory": "public",
   "trailingSlash": false,
-  "functions": { "api/media.js": { "maxDuration": 60 } },
+  "functions": { "api/media.js": { "maxDuration": 60 }, "api/billing.js": { "maxDuration": 30 }, "api/paystack-webhook.js": { "maxDuration": 30 } },
   "rewrites": [
     { "source": "/app", "destination": "/app.html" },
     { "source": "/", "destination": "/api/site?route=platform" },
