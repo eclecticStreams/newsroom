@@ -148,7 +148,7 @@ with checks(area, what, ok) as (
     from unnest(array['my_billing','billing_start_checkout','billing_cancel','billing_resume','billing_confirm_payment','billing_secret_ok','billing_price','platform_payments']) f
   union all
   select 'billing', 'only the payment server path can confirm a payment: visitors may call it (it needs the secret) but cannot call the account functions', has_function_privilege('anon', 'public.billing_confirm_payment(text,text,bigint,text,text,text,timestamptz)', 'execute')
-    and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text,boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
+    and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text,boolean,text)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
   -- notifications (1.13.0)
   union all
   select 'notifications', 'table ' || t || ' exists with row security on', to_regclass('public.' || t) is not null and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
@@ -187,11 +187,33 @@ with checks(area, what, ok) as (
   union all
   select 'founding', 'visitors can read the public programme and footer; only owners can change them', has_function_privilege('anon', 'public.founding_public()', 'execute') and has_function_privilege('anon', 'public.app_attribution()', 'execute') and not has_function_privilege('anon', 'public.attribution_save(boolean, text, text)', 'execute') and not has_function_privilege('anon', 'public.founding_admin_save(jsonb)', 'execute')
   union all
-  select 'founding', 'people cannot call the internal discount functions', not has_function_privilege('authenticated', 'public.founding_price_calc(uuid, public.plans, text, bigint, timestamptz)', 'execute') and not has_function_privilege('authenticated', 'public.founding_enrol_internal(uuid, uuid, uuid, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.billing_quote_calc(uuid, text, text)', 'execute')
+  select 'founding', 'people cannot call the internal discount functions', not has_function_privilege('authenticated', 'public.founding_price_calc(uuid, public.plans, text, bigint, timestamptz)', 'execute') and not has_function_privilege('authenticated', 'public.founding_enrol_internal(uuid, uuid, uuid, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.billing_quote_calc(uuid, text, text, text)', 'execute')
   union all
   select 'founding', 'the daily founding sweep is secret-guarded', pg_get_functiondef('public.founding_sweep(text)'::regprocedure) ilike '%billing_secret_ok%'
   union all
   select 'founding', 'payments record the original price and discounts', (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name in ('list_kobo','founding_kobo','reward_kobo','reward_use')) = 4
+  -- 1.16.0 trials and promo codes
+  union all
+  select 'offers', 'table ' || t || ' exists with row-level security on and no direct access for people', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
+    and not has_table_privilege('authenticated', 'public.' || t, 'select') and not has_table_privilege('anon', 'public.' || t, 'select')
+    from unnest(array['account_trials','promo_codes','promo_redemptions']) t
+  union all
+  select 'offers', 'a trial is once per account (the account is the primary key)', exists (select 1 from pg_index i where i.indrelid = 'public.account_trials'::regclass and i.indisprimary)
+  union all
+  select 'offers', 'a subscription can have source trial', pg_get_constraintdef((select oid from pg_constraint where conname = 'subscriptions_source_check' and conrelid = 'public.subscriptions'::regclass)) like '%trial%'
+  union all
+  select 'offers', 'promo code names are unique ignoring case', to_regclass('public.promo_codes_code_uq') is not null
+  union all
+  select 'offers', 'a payment can be recorded against a code only once per account', exists (select 1 from pg_constraint where conrelid = 'public.promo_redemptions'::regclass and contype = 'u' and pg_get_constraintdef(oid) like '%promo_id, account_id%')
+  union all
+  select 'offers', 'people can start a trial and see offers; only the owner functions manage them',
+    has_function_privilege('authenticated', 'public.trial_start()', 'execute') and not has_function_privilege('anon', 'public.trial_start()', 'execute')
+    and not has_function_privilege('authenticated', 'public.promo_check(uuid, text, public.plans, text, bigint)', 'execute') and not has_function_privilege('authenticated', 'public.trial_eligible(uuid)', 'execute')
+    and has_function_privilege('authenticated', 'public.promo_admin_save(jsonb)', 'execute') and not has_function_privilege('anon', 'public.promo_admin_save(jsonb)', 'execute')
+  union all
+  select 'offers', 'the trial and renewal reminder jobs are guarded by the shared secret and not open to the public', not has_function_privilege('public', 'public.trial_sweep(text)', 'execute') and has_function_privilege('anon', 'public.trial_sweep(text)', 'execute')
+  union all
+  select 'offers', 'the payment trigger that records codes exists', exists (select 1 from pg_trigger where tgname = 'payments_offers' and not tgisinternal)
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

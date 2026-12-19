@@ -18,7 +18,9 @@ function makeHandler(deps) {
       const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return out(401, { message: 'Sign in first' });
       const jwt = m[1];
       if (body.op === 'checkout') {
-        const r = await rpc('billing_start_checkout', { plan: String(body.plan || ''), cyc: String(body.cycle || ''), auto_renew: body.auto_renew === true }, jwt);
+        const args = { plan: String(body.plan || ''), cyc: String(body.cycle || ''), auto_renew: body.auto_renew === true };
+        if (typeof body.promo === 'string' && body.promo.trim()) args.promo = body.promo.trim().slice(0, 40);   // the database decides whether the code is valid
+        const r = await rpc('billing_start_checkout', args, jwt);
         if (r.scheduled) return out(200, r);
         const fail = async (code, msg) => { try { if (D.env.BILLING_DB_SECRET) await rpc('billing_confirm_payment', { secret: D.env.BILLING_DB_SECRET, ref: r.reference, paid_kobo: 0, cur: r.currency, prov_status: 'failed' }, null); } catch (e) { } return out(code, { message: msg }); };
         if (!ps.configured() || !D.env.BILLING_DB_SECRET) return fail(503, 'Online payment is not set up on this server yet. Please contact Mediary.');
