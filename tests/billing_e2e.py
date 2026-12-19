@@ -84,7 +84,7 @@ try:
     ok(time.mktime(time.strptime(end2[:19],'%Y-%m-%dT%H:%M:%S'))-time.mktime(time.strptime(end1[:19],'%Y-%m-%dT%H:%M:%S'))>29*86400-5,'an early renewal extends from the current end date')
     B.get_by_role('button',name='See my plan').click(); B.wait_for_selector('text=paid until')
     # ---- 5. upgrade to Pro, then schedule a downgrade, then keep Pro
-    pay(B,('Pro','^Upgrade annual'),'Pay ₦50,000'); B.get_by_role('button',name='See my plan').click(); B.wait_for_selector('text=paid until')
+    pay(B,('Pro','^Upgrade annual'),r'Pay ₦4\d,\d{3}'); B.get_by_role('button',name='See my plan').click(); B.wait_for_selector('text=paid until')
     ok(any(v['plan_id']=='pro' for v in state()['subs'].values()),'upgrading to Pro applies after payment')
     ok(card(B,'Starter').get_by_role('button',name=re.compile('^Switch at renewal')).count()==2,'a lower plan is offered as "switch at renewal"')
     n_before=len(state()['payments']); card(B,'Starter').get_by_role('button',name=re.compile('^Switch at renewal: monthly')).click(); B.wait_for_selector('.modal-ov .modal')
@@ -107,7 +107,8 @@ try:
     B.goto(URL+'?reference=not-a-reference#plan'); B.wait_for_selector('text=Your subscription'); ok(B.locator('text=Confirming your payment').count()==0,'a malformed reference is ignored')
     # ---- 9. Owner Console, Payments tab
     A.goto(URL+'#console/payments'); A.wait_for_selector('text=Online payment status'); time.sleep(.3); ct=A.inner_text('body')
-    ok('Received in total' in ct and '₦55,000' in ct and 'MED-000001' in ct and 'beta@pp.test' in ct,'the Console lists payments, receipts and the total received')
+    tot=sum(x['amount_kobo'] for x in state()['payments'] if x['status']=='success'); fmt='₦{:,}'.format(round(tot/100))   # (the Pro upgrade is now prorated, so the total is computed)
+    ok('Received in total' in ct and fmt in ct and 'MED-000001' in ct and 'beta@pp.test' in ct,'the Console lists payments, receipts and the total received')
     ok('Paystack key found on the server (test mode)' in ct and 'api/paystack-webhook' in ct and 'online payment is ON' in ct,'the Console shows the setup status and the webhook address')
     A.get_by_role('link',name=re.compile('^Failed or not completed')).click(); time.sleep(.3); ok('Failed' in A.inner_text('body') or 'Not completed' in A.inner_text('body'),'the Failed filter shows the failed payment')
     A.get_by_role('link',name=re.compile('^Needs a check')).click(); time.sleep(.3); ok('Paid 100 but' in A.inner_text('body'),'the Needs-a-check filter shows the mismatched payment and why')

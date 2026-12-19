@@ -1,4 +1,4 @@
-# Mediary handoff — v1.13.0 (paste into a new chat)
+# Mediary handoff — v1.14.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -79,3 +79,11 @@ Optional: tune A4 statement layouts to fill the page.
 - Env added: RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO, CRON_SECRET, SUPPORT_EMAIL, SUPPORT_WHATSAPP, COMPANY_LEGAL_NAME, COMPANY_ADDRESS, LEGAL_REVIEWED, CAPTCHA_SITE_KEY, EMAIL_DAILY_CAP (optional).
 - Defaults agreed: staging 1.13 launch readiness → 1.14 money rules (opt-in auto-renew via charge_authorization, remove card, proration) → 1.15 growth (14-day no-card Starter trial once per account; promo codes: % / fixed / free months, first payment only, expiry + max uses). Refund: 7 days from first payment, via Paystack dashboard. Google Pay = Paystack dashboard toggle.
 - Open: legal review of drafts; Paystack live approval; Supabase backups on free plan; pagination (1.13.1); tests flake: sync_e2e can fail if a previous run left ports busy — rerun alone.
+
+## 1.14.0 notes (proration, automatic renewal)
+- DB: `billing_credit(acct)` = sum over successful payments since the last new/upgrade purchase of value x (unused part of period); value = amount_kobo + credit_kobo. `billing_quote_calc` is shared by `billing_quote` (review screen) and `billing_start_checkout` (3rd arg auto_renew default false). Min charge 10000 kobo.
+- Saved card: `payment_methods` (auth_code never selectable by people; RLS, no policies, no grants). `billing_save_method` (secret-guarded) keeps it only if the payment had save_card and Paystack says reusable. A delete trigger queues the key in `payment_methods_retired` for deactivation at Paystack.
+- Server: `lib/billing-core.js` `runAutoRenewals()` (settle old pending autos -> `billing_due_charges` -> `charge_authorization` -> settle or `billing_charge_failed` -> retire cards), called from `api/cron-reminders.js` before the reminder sweep. `api/billing.js` op `cards_sync` after Remove card. Checkout with auto_renew restricts Paystack channels to card.
+- Failure policy: next try +1 day, 3 failures -> auto_renew off. Network errors stay pending (not failures). One open auto payment per account per 24h.
+- Tests: autorenew-selftest.sql, tests/autorenew_api.js, tests/autorenew_e2e.py; mock-supabase now models quote/credit/methods.
+- Next: 1.15.0 trials (14 days, no card, Starter, once per account) and promo codes (% / fixed / free months, first payment only, expiry + max uses); 1.13.1 pagination.
