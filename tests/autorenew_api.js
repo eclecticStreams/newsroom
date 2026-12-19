@@ -18,6 +18,7 @@ function world(o = {}) {
     if (u.includes('/rpc/billing_retired_methods')) return j(200, W.retired);
     if (u.includes('/rpc/billing_retired_done')) { W.done.push(body.rid); return j(200, null); }
     if (u.includes('/rpc/billing_start_checkout')) { W.start = body; return j(200, { scheduled: false, reference: 'MED-ABC123DEF456', amount_kobo: 250000, credit_kobo: 0, currency: 'NGN', email: 'ada@example.com', plan_id: 'starter', plan_name: 'Starter', cycle: 'monthly', kind: 'new', auto_renew: body.auto_renew }); }
+    if (u.includes('/rpc/trial_sweep')) return j(200, { ending_soon: 0, ended: 0 });
     if (u.includes('/rpc/notifications_sweep')) return j(200, { created: 0 });
     return j(500, {}); };
   return W;
@@ -57,11 +58,17 @@ const run = (make, W, req, env = ENV) => new Promise(res => { const r = { header
   W = world(); c = await run(bill, W, { method: 'POST', headers: { authorization: 'Bearer jwt' }, body: { op: 'checkout', plan: 'starter', cycle: 'monthly', auto_renew: 'yes' } }); ok(W.start.auto_renew === false, 'only a real true turns it on');
   // 10. the card key never leaves the server
   W = world(); c = await run(bill, W, { method: 'POST', headers: { authorization: 'Bearer jwt' }, body: { op: 'checkout', plan: 'starter', cycle: 'monthly', auto_renew: true } }); ok(!JSON.stringify(c.body).includes('AUTH_'), 'no card key is ever in a reply to the browser');
+  // 10b. promo code (1.16.0): passed to the database as typed (trimmed); the amount still comes only from the database
+  W = world(); r = await run(bill, W, { method: 'POST', body: { op: 'checkout', plan: 'starter', cycle: 'monthly', promo: '  launch20  ', amount_kobo: 1 }, headers: { authorization: 'Bearer tok' } });
+  ok(r.code === 200 && W.start.promo === 'launch20', 'a promo code is passed to the database, which prices it');
+  W = world(); r = await run(bill, W, { method: 'POST', body: { op: 'checkout', plan: 'starter', cycle: 'monthly', promo: {} }, headers: { authorization: 'Bearer tok' } }); ok(r.code === 200 && W.start.promo === undefined, 'a promo that is not text is ignored');
+  W = world(); r = await run(bill, W, { method: 'POST', body: { op: 'checkout', plan: 'starter', cycle: 'monthly', promo: 'x'.repeat(500) }, headers: { authorization: 'Bearer tok' } }); ok(W.start.promo.length === 40, 'an over-long code is cut to 40 characters');
   // 11. cards_sync needs a signed-in person
   W = world({ due: [], retired: [{ id: 'r1', auth_code: 'AUTH_old1' }] }); c = await run(bill, W, { method: 'POST', headers: {}, body: { op: 'cards_sync' } }); ok(c.code === 401 && W.deact.length === 0, 'asking to sync cards without signing in is refused');
   c = await run(bill, W, { method: 'POST', headers: { authorization: 'Bearer jwt' }, body: { op: 'cards_sync' } }); ok(c.code === 200 && c.body.retired === 1, 'after removing a card the app can have Paystack told straight away');
   // 12. the daily job runs renewals first, then reminders, and reports both
   W = world(); c = await run(cron, W, { method: 'GET', headers: { authorization: 'Bearer ' + ENV.CRON_SECRET } });
   ok(c.code === 200 && c.body.renewals.charged === 1 && c.body.reminders_created === 0 && W.log.findIndex(x => x.includes('charge_authorization')) < W.log.findIndex(x => x.includes('notifications_sweep')), 'the daily job charges due renewals before it makes reminders');
+  ok(W.log.some(x => x.includes('trial_sweep')) && W.log.findIndex(x => x.includes('trial_sweep')) < W.log.findIndex(x => x.includes('notifications_sweep')), 'the daily job also runs the free-trial reminders (before the normal reminders)');
   console.log('\n' + n + ' checks passed');
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

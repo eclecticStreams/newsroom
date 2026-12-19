@@ -101,3 +101,6 @@ Optional: tune A4 statement layouts to fill the page.
 
 ## 1.15.1 — Pagination
 Client-side `Pager` (src/pager.js) wired into 10 lists; no DB change. Roadmap: 1.16.0 trials + promo codes (pagination is no longer 1.13.1). Server-side paging for very large lists not built.
+
+## 1.16.0 — Trials + promo codes
+Trial = subscription with source 'trial' (grace 0) + row in account_trials (PK = once per account). Promo codes in promo_codes/promo_redemptions; rules in `promo_check`, used by `billing_quote_calc` (and so by checkout). Redemption and trial conversion are recorded by trigger `payments_offers` on payment success (never blocks a payment). Daily job: `trial_sweep`. Console: `src/app-offers.js` (#console/offers/codes|trials). Next candidates: "mark bank transfer received" button, scheduled publishing, server-side paging, legal review.
