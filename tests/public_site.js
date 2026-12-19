@@ -109,6 +109,13 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   r = await get('/article/beta-only-slug'); ok(r.s === 301 && r.h.get('location') === '/beta-news/story/beta-only-slug', 'old link finds the right outlet');
   r = await get('/article/draft-secret'); ok(r.s === 404, 'old link to an unpublished story: 404');
 
+  // ---- platform pages (1.13.0)
+  S.plans.push({ id: 'free', name: 'Free', sort: 10, active: true, listed: true, price_monthly_kobo: 0, price_annual_kobo: 0, limits: { max_stories_month: 10, storage_mb: 100 }, features: { assignments: false }, templates: {} }, { id: 'starter', name: 'Starter', sort: 20, active: true, listed: true, price_monthly_kobo: 250000, price_annual_kobo: 2500000, limits: { storage_mb: 500 }, features: {}, templates: { all: false } }, { id: 'founding', name: 'Founding', sort: 99, active: true, listed: false, price_monthly_kobo: 0, price_annual_kobo: 0, limits: {}, features: {}, templates: { all: true } });
+  r = await get('/pricing'); if (r.s !== 200) console.log('DBG', r.s, r.t.slice(0,200)); ok(r.s === 200 && r.t.includes('Pricing') && r.t.includes('₦') && !/Founding/.test(r.t) && !/<script/i.test(r.t), 'pricing page shows listed plans in naira, no hidden plan, no scripts');
+  for (const pg of ['terms', 'privacy', 'refunds', 'help']) { r = await get('/' + pg); ok(r.s === 200 && r.t.includes('/pricing') && r.t.includes('/terms'), '/' + pg + ' is a page, not an outlet'); }
+  r = await get('/terms'); ok(/Draft\./.test(r.t), 'legal pages carry a draft banner until LEGAL_REVIEWED is set');
+  r = await get('/'); ok(r.t.includes('href="/privacy"') && r.t.includes('href="/pricing"'), 'platform page links to pricing and the legal pages');
+
   // ---- tenant isolation
   r = await get('/beta-news'); ok(r.s === 200 && r.t.includes('Only beta') && !r.t.includes('Story number'), 'second outlet shows only its own stories');
   r = await get('/beta-news/story/story-number-1'); ok(r.s === 404, "one outlet's story is not reachable under another outlet");

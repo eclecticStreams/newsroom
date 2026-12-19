@@ -1,4 +1,4 @@
-# Mediary handoff — v1.12.0 (paste into a new chat)
+# Mediary handoff — v1.13.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -72,3 +72,10 @@ Optional: tune A4 statement layouts to fill the page.
 - Tests: billing_api.js, billing_e2e.py, billing-selftest.sql. The mock server's billing functions copy the SQL rules (MOCK_BILLING=1); the SQL itself is proven only by billing-selftest.sql.
 - **NOT VERIFIED**: a real Paystack account; raw-body behaviour of Vercel for the webhook (if signatures are rejected there, the customer's return page still activates via verify, and the Console shows setup status).
 - Open questions left for the owner: Google Pay (not built), trial period, promo codes, whether to add card auto-renew.
+
+## 1.13.0 notes (launch readiness)
+- New: `lib/mailer.js` (Resend), `api/cron-reminders.js` (daily, CRON_SECRET), `api/config.js` (public support/captcha settings), `lib/site-pages.js` (pricing/terms/privacy/refunds/help; explicit vercel.json rewrites BEFORE the `/:outlet` rewrite), `src/app-notify.js` (`Notif`, `Site`, `Captcha`, `viewNotifications`, `yourDataCard`).
+- DB: notifications table has RLS with no policies; everything goes through SECURITY DEFINER functions. Email queue functions and the sweep are guarded by the shared billing secret (`billing_secret_ok`). `delete_my_account` refuses outlet owners and platform admins.
+- Env added: RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO, CRON_SECRET, SUPPORT_EMAIL, SUPPORT_WHATSAPP, COMPANY_LEGAL_NAME, COMPANY_ADDRESS, LEGAL_REVIEWED, CAPTCHA_SITE_KEY, EMAIL_DAILY_CAP (optional).
+- Defaults agreed: staging 1.13 launch readiness → 1.14 money rules (opt-in auto-renew via charge_authorization, remove card, proration) → 1.15 growth (14-day no-card Starter trial once per account; promo codes: % / fixed / free months, first payment only, expiry + max uses). Refund: 7 days from first payment, via Paystack dashboard. Google Pay = Paystack dashboard toggle.
+- Open: legal review of drafts; Paystack live approval; Supabase backups on free plan; pagination (1.13.1); tests flake: sync_e2e can fail if a previous run left ports busy — rerun alone.

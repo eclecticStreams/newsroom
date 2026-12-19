@@ -3,18 +3,98 @@
   "buildCommand": "node build.js",
   "outputDirectory": "public",
   "trailingSlash": false,
-  "functions": { "api/media.js": { "maxDuration": 60 }, "api/billing.js": { "maxDuration": 30 }, "api/paystack-webhook.js": { "maxDuration": 30 } },
+  "functions": {
+    "api/media.js": {
+      "maxDuration": 60
+    },
+    "api/billing.js": {
+      "maxDuration": 30
+    },
+    "api/paystack-webhook.js": {
+      "maxDuration": 30
+    },
+    "api/cron-reminders.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
-    { "source": "/app", "destination": "/app.html" },
-    { "source": "/", "destination": "/api/site?route=platform" },
-    { "source": "/article/:slug", "destination": "/api/site?route=legacy&slug=:slug" },
-    { "source": "/:outlet", "destination": "/api/site?route=home&outlet=:outlet" },
-    { "source": "/:outlet/category/:cat", "destination": "/api/site?route=category&outlet=:outlet&cat=:cat" },
-    { "source": "/:outlet/story/:slug", "destination": "/api/site?route=story&outlet=:outlet&slug=:slug" },
-    { "source": "/:outlet/:rest*", "destination": "/api/site?route=notfound" }
+    {
+      "source": "/app",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/",
+      "destination": "/api/site?route=platform"
+    },
+    {
+      "source": "/article/:slug",
+      "destination": "/api/site?route=legacy&slug=:slug"
+    },
+    {
+      "source": "/pricing",
+      "destination": "/api/site?route=pricing"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/site?route=terms"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/site?route=privacy"
+    },
+    {
+      "source": "/refunds",
+      "destination": "/api/site?route=refunds"
+    },
+    {
+      "source": "/help",
+      "destination": "/api/site?route=help"
+    },
+    {
+      "source": "/:outlet",
+      "destination": "/api/site?route=home&outlet=:outlet"
+    },
+    {
+      "source": "/:outlet/category/:cat",
+      "destination": "/api/site?route=category&outlet=:outlet&cat=:cat"
+    },
+    {
+      "source": "/:outlet/story/:slug",
+      "destination": "/api/site?route=story&outlet=:outlet&slug=:slug"
+    },
+    {
+      "source": "/:outlet/:rest*",
+      "destination": "/api/site?route=notfound"
+    }
   ],
   "headers": [
-    { "source": "/app", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
-    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+    {
+      "source": "/app",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron-reminders",
+      "schedule": "0 7 * * *"
+    }
   ]
 }
