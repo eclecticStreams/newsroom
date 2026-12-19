@@ -148,7 +148,7 @@ with checks(area, what, ok) as (
     from unnest(array['my_billing','billing_start_checkout','billing_cancel','billing_resume','billing_confirm_payment','billing_secret_ok','billing_price','platform_payments']) f
   union all
   select 'billing', 'only the payment server path can confirm a payment: visitors may call it (it needs the secret) but cannot call the account functions', has_function_privilege('anon', 'public.billing_confirm_payment(text,text,bigint,text,text,text,timestamptz)', 'execute')
-    and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
+    and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text,boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
   -- notifications (1.13.0)
   union all
   select 'notifications', 'table ' || t || ' exists with row security on', to_regclass('public.' || t) is not null and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
@@ -161,6 +161,18 @@ with checks(area, what, ok) as (
   union all
   select 'notifications', 'visitors can read the public pricing feed but not the inbox or account tools', has_function_privilege('anon', 'public.public_plans()', 'execute')
     and not has_function_privilege('anon', 'public.my_notifications(integer)', 'execute') and not has_function_privilege('anon', 'public.delete_my_account()', 'execute')
+  -- money rules (1.14.0)
+  union all
+  select 'autorenew', 'function ' || f || ' exists', to_regproc('public.' || f) is not null
+    from unnest(array['billing_quote','billing_credit','billing_quote_calc','billing_min_charge','billing_set_auto_renew','billing_remove_method','billing_save_method','billing_due_charges','billing_charge_failed','billing_retired_methods','billing_retired_done','billing_pending_auto']) f
+  union all
+  select 'autorenew', 'table ' || t || ' exists with row security on and no direct access for people', to_regclass('public.' || t) is not null and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
+    and not has_table_privilege('authenticated', 'public.' || t, 'select') and not has_table_privilege('anon', 'public.' || t, 'select')
+    from unnest(array['payment_methods','payment_methods_retired']) t
+  union all
+  select 'autorenew', 'the card queue functions are closed to people unless they hold the secret (they check it themselves)', has_function_privilege('authenticated', 'public.billing_due_charges(text,integer)', 'execute') and not has_function_privilege('public', 'public.billing_due_charges(text,integer)', 'execute')
+  union all
+  select 'autorenew', 'people can switch auto-renew and remove their card; visitors cannot', has_function_privilege('authenticated', 'public.billing_set_auto_renew(boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_set_auto_renew(boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_remove_method()', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

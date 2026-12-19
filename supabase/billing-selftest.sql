@@ -9,8 +9,7 @@ declare
 begin
   delete from public.billing_secrets where key = 'webhook';       -- only inside this rolled-back test
   insert into public.billing_secrets (key, value) values ('webhook', sec);
-  insert into auth.users (id, email, instance_id, aud, role) values (a, 'bill-a@example.invalid', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated'),
-                                                                   (b, 'bill-b@example.invalid', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated');
+  insert into auth.users (id, email) values (a, 'bill-a@example.invalid'), (b, 'bill-b@example.invalid');
   insert into public.profiles (id, email) values (a, 'bill-a@example.invalid'), (b, 'bill-b@example.invalid') on conflict (id) do nothing;
   update public.plans set active = true, listed = true where id in ('starter','pro');
   perform set_config('request.jwt.claim.sub', a::text, true);
@@ -59,8 +58,8 @@ begin
   -- 5. upgrade applies at once; a downgrade is only scheduled
   select price_annual_kobo into amt from public.plans where id = 'pro';
   r := public.billing_start_checkout('pro', 'annual'); ref := r->>'reference';
-  raise notice '% choosing a higher plan is an upgrade at the annual price', case when r->>'kind' = 'upgrade' and (r->>'amount_kobo')::bigint = amt then 'PASS' else 'FAIL' end;
-  r2 := public.billing_confirm_payment(sec, ref, amt, 'NGN', 'success');
+  raise notice '% choosing a higher plan is an upgrade at the annual price', case when r->>'kind' = 'upgrade' and (r->>'amount_kobo')::bigint + (r->>'credit_kobo')::bigint = amt then 'PASS' else 'FAIL' end;   -- (1.14: the unused time on the old plan is credited, so charge + credit = the annual price)
+  r2 := public.billing_confirm_payment(sec, ref, (r->>'amount_kobo')::bigint, 'NGN', 'success');
   raise notice '% Pro applies right after the upgrade payment', case when public.account_plan_id(a) = 'pro' then 'PASS' else 'FAIL' end;
   r := public.billing_start_checkout('starter', 'monthly');
   select * into s from public.subscriptions where account_id = a;

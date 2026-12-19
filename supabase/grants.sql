@@ -80,8 +80,8 @@ grant select on public.payments to authenticated;
 revoke all on sequence public.receipt_seq from anon, authenticated;
 revoke all on sequence public.billing_events_id_seq from anon, authenticated;
 revoke all on function public.billing_price(public.plans, text), public.billing_sub_status(public.subscriptions), public.billing_secret_ok(text), public.account_plan_id(uuid) from public, anon, authenticated;
-revoke all on function public.my_billing(), public.billing_start_checkout(text, text), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) from public, anon;
-grant execute on function public.my_billing(), public.billing_start_checkout(text, text), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) to authenticated;
+revoke all on function public.my_billing(), public.billing_start_checkout(text, text, boolean), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) from public, anon;
+grant execute on function public.my_billing(), public.billing_start_checkout(text, text, boolean), public.billing_cancel(), public.billing_resume(), public.platform_payments(int) to authenticated;
 revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) from public;
 grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) to anon, authenticated;   -- guarded by the shared secret
 
@@ -96,4 +96,18 @@ revoke all on function public.public_plans() from public;
 grant execute on function public.public_plans() to anon, authenticated;
 revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) from public;
 grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) to anon, authenticated;
+
+
+-- 1.14.0
+
+
+-- ---------- 7. privileges ----------
+revoke all on function public.billing_min_charge(), public.billing_credit(uuid), public.billing_quote_calc(uuid, text, text), public.trg_method_retire() from public, anon, authenticated;
+revoke all on function public.billing_quote(text, text), public.billing_start_checkout(text, text, boolean), public.my_billing(), public.billing_set_auto_renew(boolean), public.billing_remove_method() from public, anon;
+grant execute on function public.billing_quote(text, text), public.billing_start_checkout(text, text, boolean), public.my_billing(), public.billing_set_auto_renew(boolean), public.billing_remove_method() to authenticated;
+revoke all on function public.billing_save_method(text, text, text, text, boolean, text, text, text, text, text), public.billing_due_charges(text, int), public.billing_charge_failed(text, text, text), public.billing_retired_methods(text), public.billing_retired_done(text, uuid), public.billing_pending_auto(text) from public;
+grant execute on function public.billing_save_method(text, text, text, text, boolean, text, text, text, text, text), public.billing_due_charges(text, int), public.billing_charge_failed(text, text, text), public.billing_retired_methods(text), public.billing_retired_done(text, uuid), public.billing_pending_auto(text) to anon, authenticated;   -- guarded by the shared secret
+revoke all on public.payment_methods, public.payment_methods_retired from anon, authenticated;
+revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz), public.notifications_sweep(text) from public;
+grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz), public.notifications_sweep(text) to anon, authenticated;
 

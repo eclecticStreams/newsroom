@@ -315,7 +315,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.13.0' };
+const PP = { VERSION: '1.14.0' };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -4783,30 +4783,51 @@ const Bill = {
     return el('div', {}, mk('monthly'), mk('annual'), note > 0 ? el('div', { class: 'muted small', style: 'margin-top:4px' }, 'Annual saves ' + note + ' months') : null);
   },
 
-  /* the review step: price, what happens, nothing is charged until Paystack */
-  review(p, cyc, kind, a) {
-    const price = planPrice(p, cyc), s = this.sub(), len = cyc === 'annual' ? 'a year' : 'a month';
+  /* the review step: price, credit for unused time, what happens, nothing is charged until Paystack.
+     The numbers come from the database (billing_quote), the same function checkout uses, so this screen cannot disagree with what is charged. */
+  async review(p, cyc, kind, a) {
+    const s = this.sub(), len = cyc === 'annual' ? 'a year' : 'a month';
+    let q = null; try { q = await Rest.rpc('billing_quote', { plan: p.id, cyc }); } catch (e) { if (e.status && e.status !== 404) { toast(e.message, 'e'); return; } }   // 404: database not yet on 1.14.0, so no credit is shown
+    const price = q ? +q.price_kobo : planPrice(p, cyc), credit = q ? +q.credit_kobo || 0 : 0, charge = q ? +q.charge_kobo : price; if (q) kind = q.kind;
     const ov = el('div', { class: 'modal-ov' }), done = () => ov.remove(), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' });
-    const pts = ['This is one payment for ' + len + ' of ' + p.name + '. Mediary does not charge you again by itself: renew from this page before it ends.',
+    const auto = el('input', { type: 'checkbox' });
+    const d = Bill.data, hasCard = !!(d && d.subscription && d.subscription.method);
+    const pts = [kind === 'downgrade' ? null : 'One payment covers ' + len + ' of ' + p.name + '. ' + 'Unless you tick the box below, Mediary does not charge you again by itself: you renew from this page before it ends.',
       kind === 'downgrade' ? 'Nothing is charged now. ' + p.name + ' starts when your current period ends' + (s && s.period_end ? ' (' + fmtDay(s.period_end) + ')' : '') + ', and you pay then. Until then you keep everything you have.'
-        : kind === 'upgrade' && this.paid() ? 'It starts today. The time left on your current plan is not credited.'
+        : kind === 'upgrade' && this.paid() ? 'It starts today, with a fresh ' + (cyc === 'annual' ? 'year' : 'month') + '. ' + (credit > 0 ? 'The paid time you have not used yet on your current plan is taken off the price.' : 'There is no unused paid time to credit.')
         : kind === 'renewal' ? 'The new period is added after your current one, so you lose no time.' : 'It starts as soon as the payment is confirmed.',
       'If a period ends without renewal you keep 7 days to renew, and nothing is ever deleted: Free limits simply apply.',
       kind === 'downgrade' ? null : 'You pay on Paystack\'s secure page. Mediary never sees your card details.'].filter(Boolean);
+    const sum = !q || kind === 'downgrade' ? null : el('table', { class: 'mtable', style: 'margin:0 0 10px;width:100%' }, el('tbody', {},
+      el('tr', {}, el('td', {}, p.name + ' (' + cycleName(cyc) + ')'), el('td', { style: 'text-align:right' }, fmtNaira(price))),
+      credit > 0 ? el('tr', {}, el('td', {}, 'Credit for unused time on your current plan'), el('td', { style: 'text-align:right' }, '− ' + fmtNaira(credit))) : null,
+      el('tr', {}, el('td', {}, el('b', {}, 'To pay today')), el('td', { style: 'text-align:right' }, el('b', {}, fmtNaira(charge))))));
+    const capNote = q && credit > 0 && kind === 'upgrade' && credit + 10000 >= price ? el('p', { class: 'muted small', style: 'margin:0 0 8px' }, 'Your remaining credit is more than this plan costs. Credit beyond the price is not carried over, and the smallest payment we can take is ' + fmtNaira(10000) + '.') : null;
+    const opt = kind === 'downgrade' || !q ? null : el('label', { class: 'small', style: 'display:flex;gap:8px;align-items:flex-start;margin:10px 0;cursor:pointer' }, auto,
+      el('span', {}, el('b', {}, 'Renew automatically with this card'), el('span', { class: 'muted' }, ' (optional). Off unless you tick it. We email you 3 days before each charge, and you can switch it off or remove the card any time on this page. Card payment only.' + (hasCard ? ' This replaces your saved card.' : ''))));
+    const label = kind === 'downgrade' ? 'Schedule the change' : 'Pay ' + fmtNaira(charge) + ' with Paystack';
     const go = el('button', { class: 'btn pri', onclick: async () => {
       go.disabled = true; go.textContent = 'Please wait…'; msg.textContent = '';
       try {
-        const r = await Bill.api({ op: 'checkout', plan: p.id, cycle: cyc });
+        const r = await Bill.api({ op: 'checkout', plan: p.id, cycle: cyc, auto_renew: !!auto.checked });
         if (r.scheduled) { done(); toast('Scheduled: ' + p.name + ' starts when your current period ends', 's'); await Bill.load(); route(); return; }
         try { localStorage.setItem('mt_pay_ref', r.reference); } catch (e) { }
         location.href = r.url;
-      } catch (er) { go.disabled = false; go.textContent = kind === 'downgrade' ? 'Schedule the change' : 'Pay ' + fmtNaira(price) + ' with Paystack'; msg.textContent = er.net ? 'You appear to be offline.' : er.message; }
-    } }, kind === 'downgrade' ? 'Schedule the change' : 'Pay ' + fmtNaira(price) + ' with Paystack');
+      } catch (er) { go.disabled = false; go.textContent = label; msg.textContent = er.net ? 'You appear to be offline.' : er.message; }
+    } }, label);
     ov.append(el('div', { class: 'modal' }, el('h3', {}, kind === 'renewal' ? 'Renew ' + p.name : kind === 'downgrade' ? 'Switch to ' + p.name + ' at renewal' : 'Choose ' + p.name),
-      el('div', { style: 'margin:6px 0 10px' }, el('span', { class: 'price' }, fmtNaira(price)), el('span', { class: 'muted' }, ' ' + (cyc === 'annual' ? 'per year' : 'per month')), p.promo_label && planPrice(p, cyc) !== (cyc === 'annual' ? p.price_annual_kobo : p.price_monthly_kobo) ? el('div', { class: 'muted small' }, p.promo_label) : null),
-      el('ul', { class: 'small muted', style: 'padding-left:18px;margin:0 0 10px' }, ...pts.map(t => el('li', { style: 'margin:4px 0' }, t))), msg,
+      el('div', { style: 'margin:6px 0 10px' }, el('span', { class: 'price' }, fmtNaira(kind === 'downgrade' ? price : charge)), el('span', { class: 'muted' }, ' ' + (kind === 'downgrade' ? (cyc === 'annual' ? 'per year, when it starts' : 'per month, when it starts') : 'today' + (credit > 0 ? '' : ' · ' + (cyc === 'annual' ? 'per year' : 'per month')))), p.promo_label ? el('span', { class: 'chip', style: 'margin-left:8px' }, p.promo_label) : null),
+      sum, capNote, el('ul', { class: 'small muted', style: 'padding-left:18px;margin:0 0 10px' }, ...pts.map(t => el('li', { style: 'margin:4px 0' }, t))), opt, msg,
       el('div', { class: 'row end', style: 'margin-top:12px' }, el('button', { class: 'btn', onclick: done }, 'Not now'), go)));
     document.body.append(ov);
+  },
+
+  /* automatic renewal controls (the card itself is held only by Paystack and the server; the browser sees brand and last 4 digits) */
+  async setAuto(on) { try { await Rest.rpc('billing_set_auto_renew', { on_: !!on }); toast(on ? 'Automatic renewal is on' : 'Automatic renewal is off', 's'); await Bill.load(); route(); } catch (er) { toast(er.message, 'e'); } },
+  async removeCard() {
+    const m = this.sub() && this.sub().method; if (!m) return;
+    if (!await confirmDialog('Remove your saved ' + (m.brand || 'card') + (m.last4 ? ' ending ' + m.last4 : '') + '?', 'Automatic renewal will be switched off and Paystack will be told to forget this card. Your plan stays active until its end date; you can renew by hand from this page.', 'Remove card')) return;
+    try { await Rest.rpc('billing_remove_method', {}); try { await Bill.api({ op: 'cards_sync' }); } catch (e) { } toast('Card removed', 's'); await Bill.load(); route(); } catch (er) { toast(er.message, 'e'); }
   },
 
   async cancel() {
@@ -4844,7 +4865,7 @@ const Bill = {
     const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to open the receipt', 'e'); return; }
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const rows = [['Receipt number', py.receipt_no], ['Date paid', fmtDay(py.paid_at)], ['Account', py.email], ['Plan', py.plan_name + ' (' + cycleName(py.cycle) + ')'], ['Period covered', fmtDay(py.period_start) + ' to ' + fmtDay(py.period_end)],
-      ['Amount paid', fmtNaira(py.amount_kobo)], ['Paid with', 'Paystack' + (py.channel ? ' (' + py.channel + ')' : '')], ['Payment reference', py.reference]];
+      ].concat(py.credit_kobo > 0 ? [['Plan price', fmtNaira(+py.amount_kobo + +py.credit_kobo)], ['Credit for unused time', '− ' + fmtNaira(py.credit_kobo)]] : [], [['Amount paid', fmtNaira(py.amount_kobo)], ['Paid with', 'Paystack' + (py.channel ? ' (' + py.channel + ')' : '')], ['Payment reference', py.reference]]);
     w.document.write('<!doctype html><meta charset="utf-8"><title>Receipt ' + esc(py.receipt_no) + '</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#111}h1{margin:0 0 4px;font-size:24px}table{width:100%;border-collapse:collapse;margin-top:18px}td{padding:9px 0;border-bottom:1px solid #ddd;vertical-align:top}td:first-child{color:#555;width:42%}button{margin-top:20px;padding:9px 16px;font-size:14px}@media print{button{display:none}}</style><h1>Mediary</h1><div style="color:#555">Payment receipt</div><table>' +
       rows.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table><p style="color:#555;font-size:13px;margin-top:18px">This receipt was generated by Mediary for a payment processed by Paystack. Amounts are in Nigerian naira.</p><button onclick="print()">Print or save as PDF</button>');
     w.document.close();
@@ -4858,8 +4879,11 @@ const Bill = {
     if (s && s.complimentary) body = el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' (complimentary). Nothing to pay and nothing to renew; the Mediary team set this up for your account.');
     else if (s && s.status === 'active') {
       body = el('div', {}, el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' · ' + cycleName(s.cycle) + ' · paid until ', el('b', {}, fmtDay(s.period_end))),
-        el('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Mediary does not charge you automatically. Renew before this date to keep ' + s.plan_name + '.'),
+        s.auto_renew && s.method ? el('p', { style: 'margin:6px 0 0' }, el('span', { class: 'chip pub' }, 'Automatic renewal on'), ' We will charge your ' + (s.method.brand || 'card') + ' ending ' + (s.method.last4 || '····') + ' on ' + fmtDay(s.period_end) + ' and email you 3 days before.')
+          : el('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Mediary does not charge you automatically. Renew before this date to keep ' + s.plan_name + (s.method ? '. Your saved card is not used while automatic renewal is off.' : '.')),
+        s.auto_failures > 0 && s.auto_renew ? el('p', { class: 'small', style: 'margin:6px 0 0;color:#ffb36b' }, 'The last automatic charge did not go through. We will try again; you can also renew now from the plan list below.') : null,
         s.pending_plan_id ? el('p', { style: 'margin:8px 0 0' }, el('span', { class: 'chip' }, 'Scheduled'), ' Switching to ', el('b', {}, s.pending_plan_name), ' (' + cycleName(s.pending_cycle) + ') on ' + fmtDay(s.period_end) + '. You pay then.') : null);
+      if (s.method) { btns.push(el('button', { class: 'btn', onclick: () => Bill.setAuto(!s.auto_renew) }, s.auto_renew ? 'Turn off automatic renewal' : 'Turn on automatic renewal')); btns.push(el('button', { class: 'btn ghost', onclick: () => Bill.removeCard() }, 'Remove saved card')); }
       if (s.pending_plan_id) btns.push(el('button', { class: 'btn', onclick: () => Bill.resume() }, 'Keep ' + s.plan_name)); else btns.push(el('button', { class: 'btn ghost', onclick: () => Bill.cancel() }, 'Cancel subscription'));
     } else if (s && s.status === 'cancelled') {
       body = el('p', { style: 'margin:0' }, el('b', {}, s.plan_name), ' is cancelled. You keep it until ', el('b', {}, fmtDay(s.period_end)), ', then Free limits apply. Your content stays.');
@@ -4871,7 +4895,7 @@ const Bill = {
       body = el('p', { style: 'margin:0' }, 'Your ', el('b', {}, s.plan_name), ' subscription ended on ' + fmtDay(s.period_end) + ', so Free limits apply. Nothing was deleted. Choose a plan below to carry on.');
     } else body = el('p', { style: 'margin:0' }, 'You are on the ', el('b', {}, 'Free'), ' plan. Choose a plan below when you need more.');
     const hist = pays.length ? el('div', { style: 'overflow-x:auto;margin-top:12px' }, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Plan', 'Amount', 'Status', ''].map(h => el('th', {}, h)))),
-      el('tbody', {}, pays.map(py => el('tr', {}, el('td', {}, fmtDay(py.paid_at || py.created_at)), el('td', {}, py.plan_name + ' · ' + cycleName(py.cycle)), el('td', {}, fmtNaira(py.amount_kobo)),
+      el('tbody', {}, pays.map(py => el('tr', {}, el('td', {}, fmtDay(py.paid_at || py.created_at)), el('td', {}, py.plan_name + ' · ' + cycleName(py.cycle), py.auto ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Auto') : null), el('td', {}, fmtNaira(py.amount_kobo)),
         el('td', {}, el('span', { class: 'chip' + (py.status === 'success' ? ' pub' : py.status === 'review' ? ' mp' : '') }, BILL_STATUS[py.status] || py.status), py.status === 'review' ? el('div', { class: 'muted small' }, 'Contact us with ' + py.reference) : null),
         el('td', {}, py.status === 'success' ? el('button', { class: 'btn sm ghost', onclick: () => Bill.receipt(py) }, 'Receipt') : null)))))) : null;
     return el('div', { class: 'card' }, el('h3', { style: 'margin-top:0' }, 'Your subscription'), el('div', { class: 'muted small', style: 'margin-bottom:8px' }, 'Your plan belongs to your account and applies to every outlet you own. Being invited to other outlets never uses it.'),

@@ -17,10 +17,11 @@ function makeHandler(deps) {
       const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
       if (!m || !same(m[1], want)) return out(401, { message: 'Not allowed' });
       if (!D.env.BILLING_DB_SECRET) return out(503, { message: 'BILLING_DB_SECRET is not set' });
+      let renew = { skipped: true }; try { renew = await core.runAutoRenewals(30); } catch (e) { renew = { error: e.message }; }   // charges first, so the reminders below see the new end dates
       const sweep = await core.rpc('notifications_sweep', { secret: D.env.BILLING_DB_SECRET }, null);
       let mailOut = { configured: core.mail.configured(), claimed: 0, sent: 0, failed: 0 };
       if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 60 });
-      return out(200, { reminders_created: sweep && sweep.created, email: mailOut });
+      return out(200, { renewals: renew, reminders_created: sweep && sweep.created, email: mailOut });
     } catch (e) { return out(500, { message: e.message || 'Server error' }); }
   };
 }

@@ -18,11 +18,11 @@ function makeHandler(deps) {
       const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return out(401, { message: 'Sign in first' });
       const jwt = m[1];
       if (body.op === 'checkout') {
-        const r = await rpc('billing_start_checkout', { plan: String(body.plan || ''), cyc: String(body.cycle || '') }, jwt);
+        const r = await rpc('billing_start_checkout', { plan: String(body.plan || ''), cyc: String(body.cycle || ''), auto_renew: body.auto_renew === true }, jwt);
         if (r.scheduled) return out(200, r);
         const fail = async (code, msg) => { try { if (D.env.BILLING_DB_SECRET) await rpc('billing_confirm_payment', { secret: D.env.BILLING_DB_SECRET, ref: r.reference, paid_kobo: 0, cur: r.currency, prov_status: 'failed' }, null); } catch (e) { } return out(code, { message: msg }); };
         if (!ps.configured() || !D.env.BILLING_DB_SECRET) return fail(503, 'Online payment is not set up on this server yet. Please contact Mediary.');
-        let init; try { init = await ps.initialize({ email: r.email, amount: r.amount_kobo, currency: r.currency, reference: r.reference, callback_url: appUrl(req), metadata: { plan_id: r.plan_id, cycle: r.cycle, kind: r.kind, product: 'mediary' } }); }
+        let init; try { init = await ps.initialize(Object.assign({ email: r.email, amount: r.amount_kobo, currency: r.currency, reference: r.reference, callback_url: appUrl(req), metadata: { plan_id: r.plan_id, cycle: r.cycle, kind: r.kind, product: 'mediary' } }, r.auto_renew ? { channels: ['card'] } : {})); }
         catch (e) { return fail(502, 'Paystack could not start the payment: ' + e.message); }
         return out(200, { url: init.authorization_url, reference: r.reference, amount_kobo: r.amount_kobo, plan_name: r.plan_name });
       }
@@ -34,6 +34,7 @@ function makeHandler(deps) {
         if (r && r.status === 'success' && !r.duplicate) await core.flushEmail();
         return out(200, { status: r.status, receipt_no: r.receipt_no || null, period_end: r.period_end || null, plan_id: r.plan_id || null });
       }
+      if (body.op === 'cards_sync') { const n = await core.retireCards(); return out(200, { retired: n }); }   // after "remove card": tell Paystack now instead of waiting for the daily job
       return out(400, { message: 'Unknown request' });
     } catch (e) { return out(e.status === 401 || e.status === 403 || e.status === 503 ? e.status : e.status === 400 || e.status === 409 ? 400 : 500, { message: e.message || 'Server error' }); }
   };
