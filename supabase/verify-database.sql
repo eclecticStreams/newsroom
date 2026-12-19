@@ -149,6 +149,18 @@ with checks(area, what, ok) as (
   union all
   select 'billing', 'only the payment server path can confirm a payment: visitors may call it (it needs the secret) but cannot call the account functions', has_function_privilege('anon', 'public.billing_confirm_payment(text,text,bigint,text,text,text,timestamptz)', 'execute')
     and not has_function_privilege('anon', 'public.my_billing()', 'execute') and not has_function_privilege('anon', 'public.billing_start_checkout(text,text)', 'execute') and not has_function_privilege('anon', 'public.billing_secret_ok(text)', 'execute')
+  -- notifications (1.13.0)
+  union all
+  select 'notifications', 'table ' || t || ' exists with row security on', to_regclass('public.' || t) is not null and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
+    from unnest(array['notifications','notification_prefs']) t
+  union all
+  select 'notifications', 'function ' || f || ' exists', to_regproc('public.' || f) is not null
+    from unnest(array['notify','my_notifications','mark_notifications_read','set_notification_prefs','notifications_sweep','notifications_claim_email','notifications_email_result','export_my_data','delete_my_account','public_plans','platform_email_status']) f
+  union all
+  select 'notifications', 'people cannot read the notifications table directly', not has_table_privilege('authenticated', 'public.notifications', 'select') and not has_table_privilege('anon', 'public.notifications', 'select')
+  union all
+  select 'notifications', 'visitors can read the public pricing feed but not the inbox or account tools', has_function_privilege('anon', 'public.public_plans()', 'execute')
+    and not has_function_privilege('anon', 'public.my_notifications(integer)', 'execute') and not has_function_privilege('anon', 'public.delete_my_account()', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

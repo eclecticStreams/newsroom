@@ -30,6 +30,7 @@ function makeHandler(deps) {
       const ref = ev.data && ev.data.reference;
       if (typeof ref !== 'string' || !core.REF_RE.test(ref)) return out(200, { ignored: true });   // not one of ours (the Paystack account may serve other things)
       const r = await core.settle(ref);
+      if (r && r.status === 'success' && !r.duplicate) await core.flushEmail();
       return out(200, { status: r.status, duplicate: !!r.duplicate });
     } catch (e) { return out(e.status === 503 ? 503 : 500, { message: e.message || 'Server error' }); }
   };

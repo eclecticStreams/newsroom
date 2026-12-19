@@ -85,3 +85,15 @@ grant execute on function public.my_billing(), public.billing_start_checkout(tex
 revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) from public;
 grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) to anon, authenticated;   -- guarded by the shared secret
 
+-- v1.13.0
+revoke all on public.notifications, public.notification_prefs from anon, authenticated;
+revoke all on function public.notify(uuid, text, text, text, text, text, text), public.notify_admins(text, text, text, text, text), public.trg_assignment_notify(), public.trg_profile_welcome() from public, anon, authenticated;
+revoke all on function public.my_notifications(int), public.mark_notifications_read(uuid[]), public.set_notification_prefs(boolean, boolean), public.export_my_data(), public.delete_my_account(), public.platform_email_status() from public, anon;
+grant execute on function public.my_notifications(int), public.mark_notifications_read(uuid[]), public.set_notification_prefs(boolean, boolean), public.export_my_data(), public.delete_my_account(), public.platform_email_status() to authenticated;
+revoke all on function public.notifications_sweep(text), public.notifications_claim_email(text, int, int), public.notifications_email_result(text, uuid, boolean, text) from public;
+grant execute on function public.notifications_sweep(text), public.notifications_claim_email(text, int, int), public.notifications_email_result(text, uuid, boolean, text) to anon, authenticated;   -- guarded by the shared secret
+revoke all on function public.public_plans() from public;
+grant execute on function public.public_plans() to anon, authenticated;
+revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) from public;
+grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz) to anon, authenticated;
+

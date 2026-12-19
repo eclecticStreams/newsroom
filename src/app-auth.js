@@ -49,7 +49,7 @@ function showGate(mode, note) {
     body = [el('h2', {}, 'Choose a new password'), msg, field('New password', np), submitBtn];
   } else if (mode === 'forgot') {
     submitBtn.textContent = 'Send reset link';
-    submitBtn.onclick = () => busy(submitBtn, async () => { if (!email.value.trim()) throw new Error('Enter your email.'); await Auth.recover(email.value.trim()); say('If that email has an account, a reset link is on its way.', 'ok'); });
+    submitBtn.onclick = () => busy(submitBtn, async () => { if (!email.value.trim()) throw new Error('Enter your email.'); if (Captcha.required() && !Captcha.token) throw new Error('Please complete the check above.'); try { await Auth.recover(email.value.trim(), Captcha.token); } finally { Captcha.reset(); } say('If that email has an account, a reset link is on its way.', 'ok'); });
     body = [el('h2', {}, 'Reset password'), msg, field('Email', email), submitBtn, el('p', { class: 'small', style: 'text-align:center' }, el('a', { href: '#', onclick: e => { e.preventDefault(); go('signin'); } }, '← Back to sign in'))];
   } else {
     const up = mode === 'signup'; submitBtn.textContent = up ? 'Create account' : 'Sign in';
@@ -57,9 +57,10 @@ function showGate(mode, note) {
       if (!email.value.trim() || !pw.value) throw new Error('Enter your email and password.');
       if (up) {
         if (pw.value.length < 8) throw new Error('Use a password with at least 8 characters.');
-        const r = await Auth.signUp(email.value.trim(), pw.value, name.value.trim());
+        if (Captcha.required() && !Captcha.token) throw new Error('Please complete the check above.');
+        let r; try { r = await Auth.signUp(email.value.trim(), pw.value, name.value.trim(), Captcha.token); } finally { Captcha.reset(); }
         if (!r.signedIn) { go('signin', { text: 'Account created. Check your email and click the confirmation link, then sign in.', kind: 'ok' }); return; }
-      } else await Auth.signIn(email.value.trim(), pw.value);
+      } else { if (Captcha.required() && !Captcha.token) throw new Error('Please complete the check above.'); try { await Auth.signIn(email.value.trim(), pw.value, Captcha.token); } finally { Captcha.reset(); } }
       await finishAuth();
     });
     [email, pw, name].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') submitBtn.click(); }));
@@ -67,7 +68,10 @@ function showGate(mode, note) {
       up ? field('Name', name) : null, field('Email', email), field('Password', pw), submitBtn,
       el('div', { class: 'row', style: 'justify-content:space-between;margin-top:14px' }, el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go(up ? 'signin' : 'signup'); } }, up ? 'Have an account? Sign in' : 'New here? Create account'), up ? null : el('a', { href: '#', class: 'small', onclick: e => { e.preventDefault(); go('forgot'); } }, 'Forgot password?'))];
   }
+  const capHost = el('div', { style: 'margin:10px 0;min-height:0' });
+  if (mode !== 'recovery') { const i = body.indexOf(submitBtn); if (i > -1) body.splice(i, 0, capHost); }
   gateShell(...body);
+  if (mode !== 'recovery') Captcha.mount(capHost);
 }
 
 /* ---------- outlet chooser / creator ---------- */
@@ -153,6 +157,7 @@ async function openOutlet(org, legacyToCopy, keepHash) {
   startApp();
   if (Cloud.enabled() && Auth.session) Rest.rpc('touch_seen', {}).catch(() => { });
   if (typeof Bill !== 'undefined') Bill.handleReturn();
+  if (typeof Notif !== 'undefined') Notif.start();
 }
 async function startApp() {
   renderShell();

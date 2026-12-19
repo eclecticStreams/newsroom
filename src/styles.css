@@ -152,3 +152,9 @@ td.late,.late{color:#ff8791;font-weight:700}.soon{color:#ffcb6b;font-weight:600}
 .plans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.plancard.cur{border-color:#3d7bff}
 .plancard ul{margin:10px 0;padding-left:18px}.plancard li{margin:3px 0}.price{font-size:26px;font-weight:700}
 .mtable{width:100%;border-collapse:collapse}.mtable th,.mtable td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}.mtable td.c,.mtable th.c{text-align:center}
+
+/* notifications (1.13.0) */
+.nav a .nbadge{margin-left:auto;background:var(--red);color:#fff;font-size:11px;min-width:18px;height:18px;border-radius:9px;display:inline-grid;place-items:center;padding:0 5px}
+.notif-row{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line,#22305f);padding:12px 4px;color:inherit;cursor:pointer;font:inherit}
+.notif-row:hover{background:rgba(122,44,245,.07)}.notif-row .ndot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none;background:transparent}.notif-row.unread .ndot{background:var(--red)}
+.notif-row .nmain{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.notif-row.unread .nmain b{color:#fff}.notif-row .nwhen{flex:none;white-space:nowrap}

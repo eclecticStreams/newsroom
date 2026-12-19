@@ -359,5 +359,5 @@ async function viewProfile(m) {
     el('div', { class: 'card' }, el('h3', {}, 'Your details'), note, field('Name', name, 'shown to your team'), field('Email', el('input', { value: u.email || '', disabled: true }), 'sign-in address — cannot be changed here'),
       field('Beat or role', beat, 'optional'), field('Default byline', byl, 'optional'), field('About you', bio, 'optional', null), el('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, count, save)),
     el('div', {}, el('div', { class: 'card' }, el('h3', {}, 'In ' + (Org.current ? Org.current.name : 'this outlet')), el('p', { class: 'muted', style: 'margin:4px 0 12px;text-transform:capitalize' }, 'Role: ' + Perm.role()), act),
-      el('div', { class: 'card', style: 'margin-top:16px' }, el('h3', {}, 'Change password'), pwNote, field('New password', pw1), field('Repeat it', pw2), pwBtn))));
+      el('div', { class: 'card', style: 'margin-top:16px' }, el('h3', {}, 'Change password'), pwNote, field('New password', pw1), field('Repeat it', pw2), pwBtn), yourDataCard())));
 }

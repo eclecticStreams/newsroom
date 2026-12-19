@@ -31,6 +31,7 @@ function makeHandler(deps) {
         const mine = await rows('payments?select=id,status&reference=eq.' + encodeURIComponent(ref), jwt);   // row-level security: a person only ever sees their own payments
         if (!mine.length) return out(404, { message: 'That payment was not found on your account' });
         const r = await settle(ref);
+        if (r && r.status === 'success' && !r.duplicate) await core.flushEmail();
         return out(200, { status: r.status, receipt_no: r.receipt_no || null, period_end: r.period_end || null, plan_id: r.plan_id || null });
       }
       return out(400, { message: 'Unknown request' });

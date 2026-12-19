@@ -8,6 +8,7 @@
    Only published stories are ever read. Responses are cached at the Vercel edge so readers do not hit Supabase each time. */
 const D = require('../lib/site-data');
 const R = require('../lib/site-render');
+const P = require('../lib/site-pages');
 
 const CACHE_OK = 'public, max-age=0, s-maxage=120, stale-while-revalidate=900';
 const CACHE_404 = 'public, max-age=0, s-maxage=30';
@@ -48,6 +49,8 @@ module.exports = async function handler(req, res) {
   const page = Math.min(500, Math.max(1, parseInt(one(q.page), 10) || 1));
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, R.notFound(null, 'Not allowed.'), 'no-store', { Allow: 'GET, HEAD' });
+    if (route === 'pricing') { let plans = []; try { plans = await D.publicPlans(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } return send(res, 200, P.pricing(plans), 'public, max-age=0, s-maxage=300, stale-while-revalidate=900'); }
+    if (route === 'terms' || route === 'privacy' || route === 'refunds' || route === 'help') return send(res, 200, P[route](), 'public, max-age=0, s-maxage=600');
     if (route === 'platform') return send(res, 200, R.platformPage(), 'public, max-age=300, s-maxage=3600');
     if (route === 'legacy') {
       const hit = await D.findLegacy(String(one(q.slug) || ''));

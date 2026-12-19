@@ -49,12 +49,12 @@ const Auth = {
     if (this.session.expires_at - Math.floor(Date.now() / 1000) < 60) await this.refresh();
     return this.session.access_token;
   },
-  async signIn(email, password) {
-    const r = await httpJson(CLOUD.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  async signIn(email, password, captcha) {
+    const r = await httpJson(CLOUD.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(captcha ? { email, password, gotrue_meta_security: { captcha_token: captcha } } : { email, password }) });
     this.setFrom(r, false); await this.loadProfile(); return this.session;
   },
-  async signUp(email, password, name) {
-    const r = await httpJson(CLOUD.url + '/auth/v1/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, data: { display_name: name || '' } }) });
+  async signUp(email, password, name, captcha) {
+    const r = await httpJson(CLOUD.url + '/auth/v1/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ email, password, data: { display_name: name || '' } }, captcha ? { gotrue_meta_security: { captcha_token: captcha } } : {})) });
     if (r && r.access_token) { this.setFrom(r, false); await this.loadProfile(); return { signedIn: true }; }
     return { signedIn: false };
   },
@@ -62,7 +62,7 @@ const Auth = {
     try { if (this.session) await httpJson(CLOUD.url + '/auth/v1/logout', { method: 'POST' }, this.session.access_token); } catch (e) { }
     this.clear();
   },
-  recover(email) { return httpJson(CLOUD.url + '/auth/v1/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); },
+  recover(email, captcha) { return httpJson(CLOUD.url + '/auth/v1/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(captcha ? { email, gotrue_meta_security: { captcha_token: captcha } } : { email }) }); },
   async updatePassword(password) { return httpJson(CLOUD.url + '/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }, await this.token()); },
   async loadProfile() {
     try {

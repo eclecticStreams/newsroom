@@ -1,0 +1,28 @@
+'use strict';
+/* Daily job (Vercel Cron, see vercel.json): 1. make the day's reminder notifications (renewal due, grace, plan ended), 2. send the waiting emails.
+   Vercel sends "Authorization: Bearer <CRON_SECRET>" when the CRON_SECRET environment variable exists. Without the right secret this does nothing.
+   Safe to call twice: reminders are recorded once each, and emails are claimed once each. */
+const crypto = require('crypto');
+const { makeCore } = require('../lib/billing-core');
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+function makeHandler(deps) {
+  const core = makeCore(deps), D = core.D;
+  return async function handler(req, res) {
+    const out = (code, obj) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(obj)); };
+    try {
+      if (req.method !== 'GET' && req.method !== 'POST') return out(405, { message: 'Method not allowed' });
+      const want = D.env.CRON_SECRET;
+      if (!want || want.length < 16) return out(503, { message: 'CRON_SECRET is not set (use at least 16 characters)' });
+      const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+      if (!m || !same(m[1], want)) return out(401, { message: 'Not allowed' });
+      if (!D.env.BILLING_DB_SECRET) return out(503, { message: 'BILLING_DB_SECRET is not set' });
+      const sweep = await core.rpc('notifications_sweep', { secret: D.env.BILLING_DB_SECRET }, null);
+      let mailOut = { configured: core.mail.configured(), claimed: 0, sent: 0, failed: 0 };
+      if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 60 });
+      return out(200, { reminders_created: sweep && sweep.created, email: mailOut });
+    } catch (e) { return out(500, { message: e.message || 'Server error' }); }
+  };
+}
+module.exports = makeHandler();
+module.exports.makeHandler = makeHandler;
