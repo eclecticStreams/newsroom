@@ -39,7 +39,7 @@ async function viewPlan(m) {
         el('div', {}, el('span', { class: 'muted small' }, 'Outlets you own'), el('div', {}, el('b', {}, (a.owned_outlets || 0) + (a.limits && a.limits.max_owned_outlets != null ? ' of ' + a.limits.max_owned_outlets : ' (no limit)'))))),
       ended ? el('p', { class: 'muted', style: 'margin:10px 0 0' }, 'Your ' + a.subscribed_plan + ' subscription has ended, so Free limits apply. Your content is kept.') : null,
       e.plan_id !== a.plan_id ? null : null),
-    Bill.card(a, plans),
+    Bill.card(a, plans), Founding.billingCard(),
     el('div', { class: 'card' }, el('h3', {}, 'This outlet: ' + Org.current.name), el('table', { class: 'mtable' }, el('tbody', {},
       usageRow('Stories created this month', U.stories_month || 0, L.max_stories_month == null ? null : L.max_stories_month),
       usageRow('Graphic exports this month', U.exports_month || 0, L.max_exports_month == null ? null : L.max_exports_month),

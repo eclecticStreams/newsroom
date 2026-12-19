@@ -161,6 +161,8 @@ async function openOutlet(org, legacyToCopy, keepHash) {
 }
 async function startApp() {
   renderShell();
+  Founding.loadAttr();
+  Founding.attachRef().then(() => Founding.load()).then(() => { if (Founding.showNav()) { renderShell(); setActiveNav((location.hash.slice(1) || 'dashboard').split('/')[0]); } });
   if (!appStarted) { appStarted = true; window.addEventListener('hashchange', route); }
   route();
   if (Sync.ready()) {
@@ -177,13 +179,14 @@ async function boot() {
   renderShell();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
   if (!Cloud.enabled()) { await openOutlet(Org.localOutlet, null, true); return; }
+  Founding.captureRef();
   const arrived = Auth.handleHash(); if (!arrived) Auth.load();
   if (arrived === 'recovery') { showGate('recovery'); return; }
   if (Auth.session) {
     try { await Auth.token(); } catch (e) { window.__bootErr = 'token: ' + e.message + ' ' + e.status; if (!isNetErr(e) && [400, 401, 403].includes(e.status)) Auth.clear(); }
     if (Auth.session) { try { await Auth.loadProfile(); await Org.load(); } catch (e) { window.__bootErr = 'load: ' + e.message + ' ' + e.status; console.error(e); } }
   }
-  if (!Auth.session) { showGate('signin'); return; }
+  if (!Auth.session) { showGate(Founding.pendingRef() || location.pathname === '/register' ? 'signup' : 'signin'); return; }
   if (Auth.session.profile && Auth.session.profile.suspended) { showBlocked('account'); return; }
   const o = Org.pick(); if (o) await openOutlet(o, null, true); else await showOutlets();
 }

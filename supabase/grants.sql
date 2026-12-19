@@ -111,3 +111,23 @@ revoke all on public.payment_methods, public.payment_methods_retired from anon, 
 revoke all on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz), public.notifications_sweep(text) from public;
 grant execute on function public.billing_confirm_payment(text, text, bigint, text, text, text, timestamptz), public.notifications_sweep(text) to anon, authenticated;
 
+-- ---------- 11. privileges ----------
+revoke all on function public.founding_slots_used(), public.mask_email(text), public.founding_eligible(uuid), public.founding_price_calc(uuid, public.plans, text, bigint, timestamptz),
+  public.trg_payment_founding(), public.founding_enrol_internal(uuid, uuid, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.billing_quote_calc(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.billing_start_checkout(text, text, boolean), public.my_billing() from public, anon;
+grant execute on function public.billing_start_checkout(text, text, boolean), public.my_billing() to authenticated;
+revoke all on function public.billing_due_charges(text, int) from public;
+grant execute on function public.billing_due_charges(text, int) to anon, authenticated;     -- guarded by the shared secret
+revoke all on function public.founding_public(), public.app_attribution() from public;
+grant execute on function public.founding_public(), public.app_attribution() to anon, authenticated;
+revoke all on function public.founding_my(), public.founding_apply(uuid, text, text, text, boolean), public.founding_feedback_submit(text, text, text), public.founding_my_feedback(), public.referral_attach(text) from public, anon;
+grant execute on function public.founding_my(), public.founding_apply(uuid, text, text, text, boolean), public.founding_feedback_submit(text, text, text), public.founding_my_feedback(), public.referral_attach(text) to authenticated;
+revoke all on function public.founding_admin_overview(), public.founding_admin_save(jsonb), public.founding_admin_partners(), public.founding_admin_candidates(), public.founding_admin_decide(uuid, boolean, text),
+  public.founding_admin_enrol(uuid, uuid, text), public.founding_admin_set_status(uuid, text, text), public.founding_admin_set_dates(uuid, timestamptz, timestamptz, text), public.founding_admin_add_note(uuid, text),
+  public.founding_admin_partner(uuid), public.founding_admin_feedback(), public.founding_admin_feedback_update(uuid, text, text, text), public.attribution_save(boolean, text, text) from public, anon;
+grant execute on function public.founding_admin_overview(), public.founding_admin_save(jsonb), public.founding_admin_partners(), public.founding_admin_candidates(), public.founding_admin_decide(uuid, boolean, text),
+  public.founding_admin_enrol(uuid, uuid, text), public.founding_admin_set_status(uuid, text, text), public.founding_admin_set_dates(uuid, timestamptz, timestamptz, text), public.founding_admin_add_note(uuid, text),
+  public.founding_admin_partner(uuid), public.founding_admin_feedback(), public.founding_admin_feedback_update(uuid, text, text, text), public.attribution_save(boolean, text, text) to authenticated;   -- each one checks for a platform owner itself
+revoke all on function public.founding_sweep(text) from public;
+grant execute on function public.founding_sweep(text) to anon, authenticated;     -- guarded by the shared secret

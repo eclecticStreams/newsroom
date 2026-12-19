@@ -173,6 +173,25 @@ with checks(area, what, ok) as (
   select 'autorenew', 'the card queue functions are closed to people unless they hold the secret (they check it themselves)', has_function_privilege('authenticated', 'public.billing_due_charges(text,integer)', 'execute') and not has_function_privilege('public', 'public.billing_due_charges(text,integer)', 'execute')
   union all
   select 'autorenew', 'people can switch auto-renew and remove their card; visitors cannot', has_function_privilege('authenticated', 'public.billing_set_auto_renew(boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_set_auto_renew(boolean)', 'execute') and not has_function_privilege('anon', 'public.billing_remove_method()', 'execute')
+  -- 1.15.0 founding partners
+  union all
+  select 'founding', 'table ' || t || ' exists with row-level security on and no direct access for people', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.' || t)), false)
+      and not has_table_privilege('authenticated', 'public.' || t, 'select') and not has_table_privilege('anon', 'public.' || t, 'select')
+    from unnest(array['founding_programme','partner_applications','partner_enrolments','partner_discounts','partner_referrals','partner_rewards','partner_feedback','partner_feedback_replies','partner_notes']) t
+  union all
+  select 'founding', 'the programme settings row exists', exists (select 1 from public.founding_programme where id = 1)
+  union all
+  select 'founding', 'one enrolment per account and one reward per referral are enforced', exists (select 1 from pg_indexes where tablename = 'partner_enrolments' and indexdef ilike '%unique%(account_id)%') and exists (select 1 from pg_indexes where tablename = 'partner_rewards' and indexdef ilike '%unique%(referral_id)%') and exists (select 1 from pg_indexes where tablename = 'partner_referrals' and indexdef ilike '%unique%(referred_account)%')
+  union all
+  select 'founding', 'a verified payment records discounts and qualifies referrals (trigger on payments)', exists (select 1 from pg_trigger where tgname = 'payments_founding' and not tgisinternal)
+  union all
+  select 'founding', 'visitors can read the public programme and footer; only owners can change them', has_function_privilege('anon', 'public.founding_public()', 'execute') and has_function_privilege('anon', 'public.app_attribution()', 'execute') and not has_function_privilege('anon', 'public.attribution_save(boolean, text, text)', 'execute') and not has_function_privilege('anon', 'public.founding_admin_save(jsonb)', 'execute')
+  union all
+  select 'founding', 'people cannot call the internal discount functions', not has_function_privilege('authenticated', 'public.founding_price_calc(uuid, public.plans, text, bigint, timestamptz)', 'execute') and not has_function_privilege('authenticated', 'public.founding_enrol_internal(uuid, uuid, uuid, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.billing_quote_calc(uuid, text, text)', 'execute')
+  union all
+  select 'founding', 'the daily founding sweep is secret-guarded', pg_get_functiondef('public.founding_sweep(text)'::regprocedure) ilike '%billing_secret_ok%'
+  union all
+  select 'founding', 'payments record the original price and discounts', (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name in ('list_kobo','founding_kobo','reward_kobo','reward_use')) = 4
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
