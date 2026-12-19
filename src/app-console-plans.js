@@ -80,10 +80,10 @@ async function conTemplates(host, a, fail) {
 async function conAccounts(host, a, fail) {
   try {
     const [people, plans] = await Promise.all([Con.get('platform_accounts'), Con.get('platform_plans')]);
-    let q = '';
+    let q = ''; const pg = Pager.make('con-accounts', 25);
     const tbl = el('div', { class: 'card', style: 'overflow-x:auto' });
-    const paint = () => { const L = people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)).slice(0, 200);
-      tbl.replaceChildren(el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
+    const paint = () => { const L = pg.apply(people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)), paint, q);
+      pg.put(tbl, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const ac = x.account || {}, lim = (ac.limits || {}).max_owned_outlets; return el('tr', {}, el('td', {}, el('b', {}, x.name || x.email), el('div', { class: 'muted small' }, x.email)), el('td', {}, ac.plan_name + (x.overrides ? ' · overrides' : '')), el('td', {}, ac.status + (ac.subscribed_plan && ac.subscribed_plan !== ac.plan_id ? ' (ended)' : '')), el('td', {}, ac.period_end ? Con.day(ac.period_end) : '—'), el('td', {}, (ac.owned_outlets || 0) + (lim != null ? ' / ' + lim : '')), el('td', {}, el('button', { class: 'btn sm', onclick: () => manage(x) }, 'Manage'))); })))); };
     host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } }), tbl); paint();
     function manage(x) {
@@ -166,14 +166,14 @@ async function conPayments(host, a, fail) {
   try {
     const [P, api] = await Promise.all([Con.get('platform_payments'), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
     const T = P.totals || {}, ps = (api && api.paystack) || {}, rows = P.rows || [];
-    let flt = 'all';
+    let flt = 'all'; const pg = Pager.make('con-payments', 25);
     const tick = (ok, yes, no) => el('li', { style: 'margin:4px 0' }, el('b', { style: 'color:' + (ok ? '#5fe3ad' : '#ffcb6b') }, ok ? '✓ ' : '✗ '), ok ? yes : no);
     const stChip = st => el('span', { class: 'chip' + (st === 'success' ? ' pub' : st === 'review' ? ' mp' : st === 'pending' ? '' : ' draft') }, BILL_STATUS[st] || st);
     const hook = location.origin + '/api/paystack-webhook';
     const tbl = el('div', { style: 'overflow-x:auto' });
     const draw = () => {
-      const list = rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review'));
-      tbl.replaceChildren(list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
+      const list = pg.apply(rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review')), draw, flt);
+      pg.put(tbl, list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
         el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
           el('td', {}, stChip(r.status), r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null), el('td', { class: 'small' }, r.receipt_no ? el('b', {}, r.receipt_no) : null, el('div', { class: 'muted' }, r.reference)))))) : el('div', { class: 'empty' }, 'No payments here yet.'));
     };

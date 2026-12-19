@@ -156,10 +156,10 @@ const fpAct = async (fn, args, ok) => { try { await Rest.rpc(fn, args); toast(ok
 
 async function conFpPartners(box) {
   const [rows, ov] = await Promise.all([Rest.rpc('founding_admin_partners', {}), Rest.rpc('founding_admin_overview', {})]), s = ov.stats;
-  const q = el('input', { id: 'fpq', placeholder: 'Search outlet or email' }), tb = el('tbody');
+  const q = el('input', { id: 'fpq', placeholder: 'Search outlet or email' }), tb = el('tbody'), pg = Pager.make('con-partners', 25);
   const chip = x => el('span', { class: 'chip' + (x === 'active' ? ' pub' : x === 'pending' ? ' mp' : '') }, { pending: 'Pending', active: 'Active', suspended: 'Suspended', revoked: 'Revoked', rejected: 'Rejected', withdrawn: 'Withdrawn' }[x] || x);
   const paint = () => {
-    const t = q.value.toLowerCase(), L = rows.filter(r => !t || (r.org_name + ' ' + (r.email || '') + ' ' + (r.contact_name || '')).toLowerCase().includes(t));
+    const t = q.value.toLowerCase(), L = pg.apply(rows.filter(r => !t || (r.org_name + ' ' + (r.email || '') + ' ' + (r.contact_name || '')).toLowerCase().includes(t)), paint, t);
     tb.replaceChildren(...(L.length ? L.map(r => el('tr', { 'data-org': r.org_name },
       el('td', {}, el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:nowrap' }, r.logo ? el('img', { src: r.logo, alt: '', style: 'width:28px;height:28px;object-fit:contain;border-radius:6px;background:#fff' }) : el('span', { class: 'fpini' }, (r.org_name || '?')[0].toUpperCase()), el('b', {}, r.org_name))),
       el('td', {}, r.contact_name || '—', el('div', { class: 'muted small' }, r.email || '')), el('td', {}, r.plan || '—', el('div', { class: 'muted small' }, r.sub_status || '')),
@@ -183,7 +183,7 @@ async function conFpPartners(box) {
   box.replaceChildren(
     el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px' }, el('div', {}, el('b', { id: 'fpcount', style: 'font-size:22px' }, 'Founding Partners: ' + fpPad(s.enrolled) + '/' + fpPad(s.target)), el('span', { class: 'muted' }, '  ' + ov.programme.status.replace(/^./, c => c.toUpperCase()) + ' · ' + s.remaining + ' place' + (s.remaining === 1 ? '' : 's') + ' left')),
       el('button', { class: 'btn pri', id: 'fpenrol', onclick: () => conFpEnrol() }, '+ Enrol an organisation')),
-    el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, el('div', { style: 'padding:8px' }, q), el('table', { id: 'fptable' }, el('thead', {}, el('tr', {}, ['Organisation', 'Contact', 'Plan', 'Applied', 'Approved', 'Founding status', 'Discount', 'Referrals', 'Account', ''].map(h => el('th', {}, h)))), tb)));
+    el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, el('div', { style: 'padding:8px' }, q), el('table', { id: 'fptable' }, el('thead', {}, el('tr', {}, ['Organisation', 'Contact', 'Plan', 'Applied', 'Approved', 'Founding status', 'Discount', 'Referrals', 'Account', ''].map(h => el('th', {}, h)))), tb), pg.bar));
 }
 function fpPrompt(title, label) {
   return new Promise(res => { const ov = el('div', { class: 'modal-ov' }), t = el('textarea', { id: 'fpprompt' }); const done = v => { ov.remove(); res(v); };
@@ -215,15 +215,15 @@ async function conFpView(r) {
 }
 
 async function conFpFeedback(box) {
-  const L = await Rest.rpc('founding_admin_feedback', {}), st = el('select', { id: 'fbf-status' }, [['', 'All statuses']].concat(Object.entries(FB_STATUS)).map(([k, v]) => el('option', { value: k }, v))), list = el('div');
-  const paint = () => list.replaceChildren(...(L.filter(f => !st.value || f.status === st.value).map(f => {
+  const L = await Rest.rpc('founding_admin_feedback', {}), pg = Pager.make('con-feedback', 10), st = el('select', { id: 'fbf-status' }, [['', 'All statuses']].concat(Object.entries(FB_STATUS)).map(([k, v]) => el('option', { value: k }, v))), list = el('div');
+  const paint = () => list.replaceChildren(...(pg.apply(L.filter(f => !st.value || f.status === st.value), paint, st.value).map(f => {
     const sel = el('select', { class: 'fbu-status' }, Object.entries(FB_STATUS).map(([k, v]) => el('option', { value: k, selected: k === f.status }, v))), rep = el('textarea', { class: 'fbu-reply', placeholder: 'Reply (the partner sees this)' }), inn = el('textarea', { class: 'fbu-note', placeholder: 'Internal note (private)' });
     return el('div', { class: 'card fbadmin', style: 'margin-bottom:12px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:8px' }, el('div', {}, el('b', {}, f.subject), el('div', { class: 'muted small' }, f.org_name + ' · ' + FB_CATS[f.category] + ' · ' + fpDay(f.created_at))), el('span', { class: 'chip' + (f.status === 'resolved' ? ' pub' : '') }, FB_STATUS[f.status])),
       el('p', { style: 'white-space:pre-wrap;margin:8px 0' }, f.description), ...f.replies.map(r => el('div', { class: 'fbreply', style: r.internal ? 'opacity:.75;border-style:dashed' : '' }, el('b', { class: 'small' }, (r.internal ? 'Internal note' : 'Reply') + ' · ' + fpDay(r.created_at)), el('div', { style: 'white-space:pre-wrap' }, r.body))),
       el('div', { class: 'cols2', style: 'margin-top:8px' }, field('Status', sel), el('div')), field('Reply to the partner', rep), field('Internal note', inn),
       el('button', { class: 'btn sm pri fbu-save', onclick: () => fpAct('founding_admin_feedback_update', { fid: f.id, new_status: sel.value, reply: rep.value || null, internal_note: inn.value || null }, 'Saved') }, 'Save'));
   }).concat(L.length ? [] : [el('div', { class: 'card empty' }, 'No feedback yet.')])));
-  st.addEventListener('change', paint); paint(); box.replaceChildren(el('div', { style: 'max-width:240px;margin-bottom:12px' }, st), list);
+  st.addEventListener('change', paint); paint(); box.replaceChildren(el('div', { style: 'max-width:240px;margin-bottom:12px' }, st), list, pg.bar);
 }
 
 async function conFpAnalytics(box) {

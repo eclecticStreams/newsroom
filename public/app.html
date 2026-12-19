@@ -22,6 +22,7 @@ a{color:var(--red2)}
 .sidefoot{margin-top:auto;padding:10px 8px;font-size:12px;color:var(--mu)}
 #main{padding:26px 30px 60px;min-width:0;max-width:1700px}
 #appfoot{grid-column:2;padding:0 30px 18px;font-size:12px;color:var(--mu);text-align:center}#appfoot:empty{display:none}#appfoot a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}#appfoot a:hover{color:#fff;border-bottom-color:currentColor}
+.pager{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 4px 4px}.pager:empty{display:none}.pg-ctl{display:flex;align-items:center;gap:8px}.pg-ctl select{width:auto;padding:5px 8px}
 .fbadge{display:inline-block;padding:5px 12px;border-radius:99px;font-weight:700;font-size:13px;color:#ffe9a8;background:linear-gradient(135deg,rgba(245,178,60,.28),rgba(122,44,245,.28));border:1px solid rgba(245,178,60,.55)}
 .fbitem{border-top:1px solid var(--line);padding:10px 0}.fbreply{background:#0a1233;border:1px solid #2a3a73;border-radius:9px;padding:8px 10px;margin:6px 0}
 .fpbar{display:flex;align-items:center;gap:8px;margin:6px 0}.fpbl{width:90px;font-size:13px;color:var(--mu)}.fpbt{flex:1;height:10px;background:#0a1233;border-radius:9px;overflow:hidden}.fpbt i{display:block;height:100%;background:linear-gradient(90deg,#8a2cf5,#4a3cf0)}
@@ -320,7 +321,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: '1.15.0' };
+const PP = { VERSION: "1.15.1" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -548,6 +549,38 @@ function storyLink(s) {
 /* The reader-facing page of a story (exists for every published story, whichever way Read More is set). */
 function publicStoryUrl(s) { const b = publicBase(); return b && hasOutletSite() && s && s.slug && s.status === 'published' ? b + '/' + Org.current.slug + '/story/' + s.slug : ''; }
 const slug = s => String(s || 'graphic').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'graphic';
+
+/* ---------- Paging for long lists (v1.15.1) ----------
+   Lists show one page at a time (10, 25, 50 or 100 rows, remembered per list on this device), so a long story list, graphics library or console table
+   stays quick. Changing a filter or search goes back to page 1. The bar is hidden when everything fits on one small page.
+   Usage inside a paint(): const L = pg.apply(filteredList, paint, JSON.stringify(filters)); ... pg.put(box, content) puts the page bar under the content. */
+const Pager = {
+  sizes: [10, 25, 50, 100],
+  make(key, size) {
+    let ps = size || 25; try { const v = +localStorage.getItem('mediary_ps_' + key); if (Pager.sizes.includes(v)) ps = v; } catch (e) { }
+    const P = { page: 0, size: ps, sig: null, total: 0, repaint: null, bar: el('div', { class: 'pager' }) };
+    P.go = n => { P.page = Math.max(0, n); if (P.repaint) P.repaint(); };
+    P.draw = (pages, a, n) => {
+      if (P.total <= Pager.sizes[0]) { P.bar.replaceChildren(); return; }
+      P.bar.replaceChildren(
+        el('span', { class: 'muted small pg-info' }, 'Showing ' + (a + 1) + '–' + (a + n) + ' of ' + P.total),
+        el('span', { class: 'pg-ctl' },
+          el('button', { class: 'btn sm pg-prev', 'aria-label': 'Previous page', disabled: P.page <= 0, onclick: () => P.go(P.page - 1) }, '‹ Prev'),
+          el('span', { class: 'small pg-page' }, 'Page ' + (P.page + 1) + ' of ' + pages),
+          el('button', { class: 'btn sm pg-next', 'aria-label': 'Next page', disabled: P.page >= pages - 1, onclick: () => P.go(P.page + 1) }, 'Next ›'),
+          el('select', { class: 'pg-size', 'aria-label': 'Rows per page', onchange: e => { P.size = +e.target.value; P.page = 0; try { localStorage.setItem('mediary_ps_' + key, String(P.size)); } catch (x) { } if (P.repaint) P.repaint(); } },
+            Pager.sizes.map(s => el('option', { value: s, selected: s === P.size }, s + ' per page')))));
+    };
+    P.apply = (list, repaint, sig) => {
+      if (sig !== undefined && sig !== P.sig) { P.sig = sig; P.page = 0; }
+      P.repaint = repaint; P.total = list.length;
+      const pages = Math.max(1, Math.ceil(list.length / P.size)); if (P.page >= pages) P.page = pages - 1;
+      const a = P.page * P.size, items = list.slice(a, a + P.size); P.draw(pages, a, items.length); return items;
+    };
+    P.put = (box, ...kids) => box.replaceChildren(...kids, P.bar);
+    return P;
+  }
+};
 
 /* Mediary v1.2 — Supabase client (plain fetch, no dependency), auth, and two-way sync.
    Sync model: every synced record keeps `rev` = the updatedAt value last agreed with the cloud.
@@ -4450,11 +4483,11 @@ async function conOverview(host, _a, fail) {
 
 async function conOutlets(host, _a, fail) {
   try {
-    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div');
+    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div'), pg = Pager.make('con-outlets', 25);
     const sorts = { new: (a, b) => b.created_at.localeCompare(a.created_at), stories: (a, b) => b.stories - a.stories, active: (a, b) => (b.last_activity_ms || 0) - (a.last_activity_ms || 0), name: (a, b) => a.name.localeCompare(b.name) };
     const paint = () => {
-      const L = all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]);
-      box.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
+      const L = pg.apply(all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]), paint, JSON.stringify(f));
+      pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const lim = x.features && Object.values(x.features).some(v => Array.isArray(v) && v.length) || (x.limits && Object.values(x.limits).some(v => v));
           return el('tr', {}, el('td', {}, el('b', {}, x.name), el('div', { class: 'muted small' }, '/' + x.slug)), el('td', { class: 'small' }, x.owner_email || '—'), el('td', {}, x.members), el('td', {}, `${x.stories} (${x.published} live)`), el('td', {}, x.graphics),
             el('td', { class: 'small' }, Con.ago(x.last_activity_ms)), el('td', {}, x.status === 'suspended' ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active'), lim ? el('span', { class: 'chip', style: 'margin-left:4px', title: 'Has limits or restrictions' }, 'Restricted') : null),
@@ -4526,11 +4559,11 @@ async function conOutlet(host, a, fail) {
 
 async function conPeople(host, _a, fail) {
   try {
-    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div');
+    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), pg = Pager.make('con-people', 25);
     const act = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); route(); } catch (e) { toast(e.message, 'e'); } };
     const paint = () => {
-      const L = all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q)));
-      box.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
+      const L = pg.apply(all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
+      pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(p => el('tr', {}, el('td', {}, el('b', {}, p.name || p.email), p.is_platform_admin ? el('span', { class: 'chip pub', style: 'margin-left:6px' }, 'Platform owner') : null, el('div', { class: 'muted small' }, p.email)),
           el('td', { class: 'small' }, p.outlets.length ? p.outlets.map(o => el('div', {}, el('a', { href: '#console/outlet/' + o.org_id }, o.name), ' · ' + o.role)) : el('span', { class: 'muted' }, 'none')), el('td', { class: 'small' }, Con.day(p.created_at)), el('td', { class: 'small' }, Con.ago(p.last_seen_at)),
           el('td', {}, p.suspended ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active')),
@@ -4547,10 +4580,13 @@ async function conPeople(host, _a, fail) {
 
 async function conActivity(host, _a, fail) {
   try {
-    const L = await Con.get('platform_audit_log', { max_rows: 300 });
-    host.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
+    const ALL = await Con.get('platform_audit_log', { max_rows: 300 }), pg = Pager.make('con-activity', 50), paint = () => {
+    const L = pg.apply(ALL, paint, 'a');
+    pg.put(host, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.summary ? d.summary : d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
         return el('tr', {}, el('td', { class: 'small', style: 'white-space:nowrap' }, Dt.stamp(Date.parse(a.at))), el('td', { class: 'small' }, a.actor_email || '—'), el('td', {}, CON_ACTIONS[a.action] || a.action), el('td', {}, a.target_name || '—'), el('td', { class: 'small muted' }, det)); }))) : el('div', { class: 'empty' }, 'No changes recorded yet. Every suspension, limit and permission change you make is listed here.')));
+    };
+    paint();
   } catch (e) { fail(e); }
 }
 
@@ -4636,10 +4672,10 @@ async function conTemplates(host, a, fail) {
 async function conAccounts(host, a, fail) {
   try {
     const [people, plans] = await Promise.all([Con.get('platform_accounts'), Con.get('platform_plans')]);
-    let q = '';
+    let q = ''; const pg = Pager.make('con-accounts', 25);
     const tbl = el('div', { class: 'card', style: 'overflow-x:auto' });
-    const paint = () => { const L = people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)).slice(0, 200);
-      tbl.replaceChildren(el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
+    const paint = () => { const L = pg.apply(people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)), paint, q);
+      pg.put(tbl, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const ac = x.account || {}, lim = (ac.limits || {}).max_owned_outlets; return el('tr', {}, el('td', {}, el('b', {}, x.name || x.email), el('div', { class: 'muted small' }, x.email)), el('td', {}, ac.plan_name + (x.overrides ? ' · overrides' : '')), el('td', {}, ac.status + (ac.subscribed_plan && ac.subscribed_plan !== ac.plan_id ? ' (ended)' : '')), el('td', {}, ac.period_end ? Con.day(ac.period_end) : '—'), el('td', {}, (ac.owned_outlets || 0) + (lim != null ? ' / ' + lim : '')), el('td', {}, el('button', { class: 'btn sm', onclick: () => manage(x) }, 'Manage'))); })))); };
     host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } }), tbl); paint();
     function manage(x) {
@@ -4722,14 +4758,14 @@ async function conPayments(host, a, fail) {
   try {
     const [P, api] = await Promise.all([Con.get('platform_payments'), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
     const T = P.totals || {}, ps = (api && api.paystack) || {}, rows = P.rows || [];
-    let flt = 'all';
+    let flt = 'all'; const pg = Pager.make('con-payments', 25);
     const tick = (ok, yes, no) => el('li', { style: 'margin:4px 0' }, el('b', { style: 'color:' + (ok ? '#5fe3ad' : '#ffcb6b') }, ok ? '✓ ' : '✗ '), ok ? yes : no);
     const stChip = st => el('span', { class: 'chip' + (st === 'success' ? ' pub' : st === 'review' ? ' mp' : st === 'pending' ? '' : ' draft') }, BILL_STATUS[st] || st);
     const hook = location.origin + '/api/paystack-webhook';
     const tbl = el('div', { style: 'overflow-x:auto' });
     const draw = () => {
-      const list = rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review'));
-      tbl.replaceChildren(list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
+      const list = pg.apply(rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review')), draw, flt);
+      pg.put(tbl, list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
         el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
           el('td', {}, stChip(r.status), r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null), el('td', { class: 'small' }, r.receipt_no ? el('b', {}, r.receipt_no) : null, el('div', { class: 'muted' }, r.reference)))))) : el('div', { class: 'empty' }, 'No payments here yet.'));
     };
@@ -5218,10 +5254,10 @@ const fpAct = async (fn, args, ok) => { try { await Rest.rpc(fn, args); toast(ok
 
 async function conFpPartners(box) {
   const [rows, ov] = await Promise.all([Rest.rpc('founding_admin_partners', {}), Rest.rpc('founding_admin_overview', {})]), s = ov.stats;
-  const q = el('input', { id: 'fpq', placeholder: 'Search outlet or email' }), tb = el('tbody');
+  const q = el('input', { id: 'fpq', placeholder: 'Search outlet or email' }), tb = el('tbody'), pg = Pager.make('con-partners', 25);
   const chip = x => el('span', { class: 'chip' + (x === 'active' ? ' pub' : x === 'pending' ? ' mp' : '') }, { pending: 'Pending', active: 'Active', suspended: 'Suspended', revoked: 'Revoked', rejected: 'Rejected', withdrawn: 'Withdrawn' }[x] || x);
   const paint = () => {
-    const t = q.value.toLowerCase(), L = rows.filter(r => !t || (r.org_name + ' ' + (r.email || '') + ' ' + (r.contact_name || '')).toLowerCase().includes(t));
+    const t = q.value.toLowerCase(), L = pg.apply(rows.filter(r => !t || (r.org_name + ' ' + (r.email || '') + ' ' + (r.contact_name || '')).toLowerCase().includes(t)), paint, t);
     tb.replaceChildren(...(L.length ? L.map(r => el('tr', { 'data-org': r.org_name },
       el('td', {}, el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:nowrap' }, r.logo ? el('img', { src: r.logo, alt: '', style: 'width:28px;height:28px;object-fit:contain;border-radius:6px;background:#fff' }) : el('span', { class: 'fpini' }, (r.org_name || '?')[0].toUpperCase()), el('b', {}, r.org_name))),
       el('td', {}, r.contact_name || '—', el('div', { class: 'muted small' }, r.email || '')), el('td', {}, r.plan || '—', el('div', { class: 'muted small' }, r.sub_status || '')),
@@ -5245,7 +5281,7 @@ async function conFpPartners(box) {
   box.replaceChildren(
     el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px' }, el('div', {}, el('b', { id: 'fpcount', style: 'font-size:22px' }, 'Founding Partners: ' + fpPad(s.enrolled) + '/' + fpPad(s.target)), el('span', { class: 'muted' }, '  ' + ov.programme.status.replace(/^./, c => c.toUpperCase()) + ' · ' + s.remaining + ' place' + (s.remaining === 1 ? '' : 's') + ' left')),
       el('button', { class: 'btn pri', id: 'fpenrol', onclick: () => conFpEnrol() }, '+ Enrol an organisation')),
-    el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, el('div', { style: 'padding:8px' }, q), el('table', { id: 'fptable' }, el('thead', {}, el('tr', {}, ['Organisation', 'Contact', 'Plan', 'Applied', 'Approved', 'Founding status', 'Discount', 'Referrals', 'Account', ''].map(h => el('th', {}, h)))), tb)));
+    el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, el('div', { style: 'padding:8px' }, q), el('table', { id: 'fptable' }, el('thead', {}, el('tr', {}, ['Organisation', 'Contact', 'Plan', 'Applied', 'Approved', 'Founding status', 'Discount', 'Referrals', 'Account', ''].map(h => el('th', {}, h)))), tb), pg.bar));
 }
 function fpPrompt(title, label) {
   return new Promise(res => { const ov = el('div', { class: 'modal-ov' }), t = el('textarea', { id: 'fpprompt' }); const done = v => { ov.remove(); res(v); };
@@ -5277,15 +5313,15 @@ async function conFpView(r) {
 }
 
 async function conFpFeedback(box) {
-  const L = await Rest.rpc('founding_admin_feedback', {}), st = el('select', { id: 'fbf-status' }, [['', 'All statuses']].concat(Object.entries(FB_STATUS)).map(([k, v]) => el('option', { value: k }, v))), list = el('div');
-  const paint = () => list.replaceChildren(...(L.filter(f => !st.value || f.status === st.value).map(f => {
+  const L = await Rest.rpc('founding_admin_feedback', {}), pg = Pager.make('con-feedback', 10), st = el('select', { id: 'fbf-status' }, [['', 'All statuses']].concat(Object.entries(FB_STATUS)).map(([k, v]) => el('option', { value: k }, v))), list = el('div');
+  const paint = () => list.replaceChildren(...(pg.apply(L.filter(f => !st.value || f.status === st.value), paint, st.value).map(f => {
     const sel = el('select', { class: 'fbu-status' }, Object.entries(FB_STATUS).map(([k, v]) => el('option', { value: k, selected: k === f.status }, v))), rep = el('textarea', { class: 'fbu-reply', placeholder: 'Reply (the partner sees this)' }), inn = el('textarea', { class: 'fbu-note', placeholder: 'Internal note (private)' });
     return el('div', { class: 'card fbadmin', style: 'margin-bottom:12px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:8px' }, el('div', {}, el('b', {}, f.subject), el('div', { class: 'muted small' }, f.org_name + ' · ' + FB_CATS[f.category] + ' · ' + fpDay(f.created_at))), el('span', { class: 'chip' + (f.status === 'resolved' ? ' pub' : '') }, FB_STATUS[f.status])),
       el('p', { style: 'white-space:pre-wrap;margin:8px 0' }, f.description), ...f.replies.map(r => el('div', { class: 'fbreply', style: r.internal ? 'opacity:.75;border-style:dashed' : '' }, el('b', { class: 'small' }, (r.internal ? 'Internal note' : 'Reply') + ' · ' + fpDay(r.created_at)), el('div', { style: 'white-space:pre-wrap' }, r.body))),
       el('div', { class: 'cols2', style: 'margin-top:8px' }, field('Status', sel), el('div')), field('Reply to the partner', rep), field('Internal note', inn),
       el('button', { class: 'btn sm pri fbu-save', onclick: () => fpAct('founding_admin_feedback_update', { fid: f.id, new_status: sel.value, reply: rep.value || null, internal_note: inn.value || null }, 'Saved') }, 'Save'));
   }).concat(L.length ? [] : [el('div', { class: 'card empty' }, 'No feedback yet.')])));
-  st.addEventListener('change', paint); paint(); box.replaceChildren(el('div', { style: 'max-width:240px;margin-bottom:12px' }, st), list);
+  st.addEventListener('change', paint); paint(); box.replaceChildren(el('div', { style: 'max-width:240px;margin-bottom:12px' }, st), list, pg.bar);
 }
 
 async function conFpAnalytics(box) {
@@ -5472,11 +5508,11 @@ function viewNews(m, args) {
   m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All statuses'], ...Object.entries(STATUS)], 'status'),
     sel([['', 'All categories'], ...cats.map(c => [c, c])], 'cat'), sel([['', 'All authors'], ['me', 'My stories'], ...[...new Set(Stories.list.map(s => s.authorName).filter(Boolean))].map(n => ['n:' + n, n])], 'who'),
     Perm.canEdit() ? sel([['', 'The Frontpage: any'], ['yes', 'Included in The Frontpage'], ['no', 'Not included']], 'mp') : null));
-  const box = el('div', { class: 'card', style: 'padding:6px 10px' }); m.append(box);
+  const box = el('div', { class: 'card', style: 'padding:6px 10px' }); m.append(box); const pg = Pager.make('news', 25);
   function paint() {
-    const L = Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse));
+    const L = pg.apply(Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse)), paint, JSON.stringify(f));
     if (!L.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, Stories.list.length ? 'No stories match these filters' : 'No stories yet'), el('p', {}, Stories.list.length ? 'Try clearing the search or filters.' : 'Create your first story to get started.'))); return; }
-    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Pulse') : null, el('th', {}, ''))),
+    pg.put(box, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Pulse') : null, el('th', {}, ''))),
       el('tbody', {}, L.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
         el('td', { style: 'width:78px' }, thumbImg(s.photo)),
         el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + (s.authorName ? ' · by ' + s.authorName : '') + (s.source ? ' · ' + s.source : ''))),
@@ -5705,11 +5741,11 @@ function viewLibrary(m) {
   const q = el('input', { placeholder: 'Search by story or date…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } });
   const sel = (opts, key) => el('select', { onchange: e => { f[key] = e.target.value; paint(); } }, opts.map(([v, l]) => el('option', { value: v }, l)));
   m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['pulse', 'Morning Pulse (old)']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
-  const box = el('div'); m.append(box);
+  const box = el('div'); m.append(box); const pg = Pager.make('library', 24);
   function paint() {
-    const L = Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && g.kind !== 'frontpage' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q)));
+    const L = pg.apply(Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && g.kind !== 'frontpage' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
     if (!L.length) { box.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, Graphics.list.length ? 'No graphics match' : 'No graphics yet'), el('p', {}, Graphics.list.length ? 'Clear the filters.' : 'Generate a graphic from a story or build a Frontpage and it will be kept here.'))); return; }
-    box.replaceChildren(el('div', { class: 'lib' }, L.map(g => {
+    pg.put(box, el('div', { class: 'lib' }, L.map(g => {
       const st = g.kind !== 'pulse' && g.kind !== 'frontpage' ? Stories.get(g.storyId) : null;
       return el('div', { class: 'card gcard' }, el('img', { src: g.thumb, alt: gTitle(g) }), el('div', { class: 'b' },
         el('div', { class: 't' }, gTitle(g)),
@@ -5967,7 +6003,7 @@ async function viewAssignments(m) {
     editor && Sync.ready() ? [el('button', { class: 'btn pri', onclick: () => openAssignmentForm(null, () => reload()) }, '+ New assignment')] : []));
   if (!Sync.ready()) { m.append(emptyCard('Assignments need cloud mode', 'Sign in to a Mediary outlet so the whole team shares one assignment list.')); return; }
   const host = el('div'); m.append(host); host.append(emptyCard('Loading…'));
-  const f = { q: '', status: 'active', who: '' }; let tableBox, workBox, people = [], built = false;
+  const f = { q: '', status: 'active', who: '' }; let tableBox, workBox, people = [], built = false; const pg = Pager.make('assign', 25);
   async function reload() {
     try { await Work.load(); if (editor && !people.length) people = await Work.people().catch(() => []); } catch (e) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Could not load assignments'), el('p', { class: 'muted' }, e.message))); return; }
     if (Work.error === 'missing') { host.replaceChildren(missingTableCard()); return; }
@@ -6000,13 +6036,13 @@ async function viewAssignments(m) {
   }
   function drawTable() {
     const t = todayISO();
-    const L = Work.list.filter(a => (!f.q || (a.title + ' ' + a.brief + ' ' + a.assigneeName + ' ' + a.category).toLowerCase().includes(f.q))
+    const L = pg.apply(Work.list.filter(a => (!f.q || (a.title + ' ' + a.brief + ' ' + a.assigneeName + ' ' + a.category).toLowerCase().includes(f.q))
       && (f.status === 'all' || (f.status === 'active' ? A_ACTIVE.includes(a.status) : f.status === 'late' ? isLate(a) : a.status === f.status))
       && (!f.who || (f.who === 'pool' ? !a.assigneeId : a.assigneeId === f.who)))
-      .sort((a, b) => (A_ACTIVE.includes(b.status) ? 1 : 0) - (A_ACTIVE.includes(a.status) ? 1 : 0) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || b.createdMs - a.createdMs);
+      .sort((a, b) => (A_ACTIVE.includes(b.status) ? 1 : 0) - (A_ACTIVE.includes(a.status) ? 1 : 0) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || b.createdMs - a.createdMs), drawTable, JSON.stringify(f));
     if (!L.length) { tableBox.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, Work.list.length ? 'No assignments match' : 'No assignments yet'), el('p', {}, Work.list.length ? 'Try another filter.' : 'Create the first one and your writers will see it straight away.'))); return; }
     const act = async (fn, ok) => { try { await fn(); toast(ok, 's'); await reload(); } catch (e) { toast(isNetErr(e) ? 'You are offline.' : e.message, 'e'); } };
-    tableBox.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, ['Assignment', 'Writer', 'Deadline', 'Priority', 'Status', 'Story', ''].map(h => el('th', {}, h)))),
+    pg.put(tableBox, el('table', {}, el('thead', {}, el('tr', {}, ['Assignment', 'Writer', 'Deadline', 'Priority', 'Status', 'Story', ''].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const di = dueInfo(a), st = a.storyId ? Stories.get(a.storyId) : null;
         return el('tr', {}, el('td', {}, el('b', {}, a.title), el('div', { class: 'muted small' }, [a.category, a.brief ? a.brief.slice(0, 90) + (a.brief.length > 90 ? '…' : '') : ''].filter(Boolean).join(' · ')), a.responseNote ? el('div', { class: 'small', style: 'margin-top:3px' }, '💬 ' + a.responseNote) : null),
           el('td', {}, a.assigneeId ? a.assigneeName || 'Writer' : el('span', { class: 'chip as-pool' }, 'Pitch board')),

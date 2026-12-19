@@ -56,11 +56,11 @@ async function conOverview(host, _a, fail) {
 
 async function conOutlets(host, _a, fail) {
   try {
-    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div');
+    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div'), pg = Pager.make('con-outlets', 25);
     const sorts = { new: (a, b) => b.created_at.localeCompare(a.created_at), stories: (a, b) => b.stories - a.stories, active: (a, b) => (b.last_activity_ms || 0) - (a.last_activity_ms || 0), name: (a, b) => a.name.localeCompare(b.name) };
     const paint = () => {
-      const L = all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]);
-      box.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
+      const L = pg.apply(all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]), paint, JSON.stringify(f));
+      pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const lim = x.features && Object.values(x.features).some(v => Array.isArray(v) && v.length) || (x.limits && Object.values(x.limits).some(v => v));
           return el('tr', {}, el('td', {}, el('b', {}, x.name), el('div', { class: 'muted small' }, '/' + x.slug)), el('td', { class: 'small' }, x.owner_email || '—'), el('td', {}, x.members), el('td', {}, `${x.stories} (${x.published} live)`), el('td', {}, x.graphics),
             el('td', { class: 'small' }, Con.ago(x.last_activity_ms)), el('td', {}, x.status === 'suspended' ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active'), lim ? el('span', { class: 'chip', style: 'margin-left:4px', title: 'Has limits or restrictions' }, 'Restricted') : null),
@@ -132,11 +132,11 @@ async function conOutlet(host, a, fail) {
 
 async function conPeople(host, _a, fail) {
   try {
-    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div');
+    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), pg = Pager.make('con-people', 25);
     const act = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); route(); } catch (e) { toast(e.message, 'e'); } };
     const paint = () => {
-      const L = all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q)));
-      box.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
+      const L = pg.apply(all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
+      pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(p => el('tr', {}, el('td', {}, el('b', {}, p.name || p.email), p.is_platform_admin ? el('span', { class: 'chip pub', style: 'margin-left:6px' }, 'Platform owner') : null, el('div', { class: 'muted small' }, p.email)),
           el('td', { class: 'small' }, p.outlets.length ? p.outlets.map(o => el('div', {}, el('a', { href: '#console/outlet/' + o.org_id }, o.name), ' · ' + o.role)) : el('span', { class: 'muted' }, 'none')), el('td', { class: 'small' }, Con.day(p.created_at)), el('td', { class: 'small' }, Con.ago(p.last_seen_at)),
           el('td', {}, p.suspended ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active')),
@@ -153,9 +153,12 @@ async function conPeople(host, _a, fail) {
 
 async function conActivity(host, _a, fail) {
   try {
-    const L = await Con.get('platform_audit_log', { max_rows: 300 });
-    host.replaceChildren(el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
+    const ALL = await Con.get('platform_audit_log', { max_rows: 300 }), pg = Pager.make('con-activity', 50), paint = () => {
+    const L = pg.apply(ALL, paint, 'a');
+    pg.put(host, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.summary ? d.summary : d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
         return el('tr', {}, el('td', { class: 'small', style: 'white-space:nowrap' }, Dt.stamp(Date.parse(a.at))), el('td', { class: 'small' }, a.actor_email || '—'), el('td', {}, CON_ACTIONS[a.action] || a.action), el('td', {}, a.target_name || '—'), el('td', { class: 'small muted' }, det)); }))) : el('div', { class: 'empty' }, 'No changes recorded yet. Every suspension, limit and permission change you make is listed here.')));
+    };
+    paint();
   } catch (e) { fail(e); }
 }

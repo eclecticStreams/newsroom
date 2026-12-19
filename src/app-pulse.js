@@ -7,11 +7,11 @@ function viewLibrary(m) {
   const q = el('input', { placeholder: 'Search by story or date…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } });
   const sel = (opts, key) => el('select', { onchange: e => { f[key] = e.target.value; paint(); } }, opts.map(([v, l]) => el('option', { value: v }, l)));
   m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['pulse', 'Morning Pulse (old)']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
-  const box = el('div'); m.append(box);
+  const box = el('div'); m.append(box); const pg = Pager.make('library', 24);
   function paint() {
-    const L = Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && g.kind !== 'frontpage' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q)));
+    const L = pg.apply(Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && g.kind !== 'frontpage' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
     if (!L.length) { box.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, Graphics.list.length ? 'No graphics match' : 'No graphics yet'), el('p', {}, Graphics.list.length ? 'Clear the filters.' : 'Generate a graphic from a story or build a Frontpage and it will be kept here.'))); return; }
-    box.replaceChildren(el('div', { class: 'lib' }, L.map(g => {
+    pg.put(box, el('div', { class: 'lib' }, L.map(g => {
       const st = g.kind !== 'pulse' && g.kind !== 'frontpage' ? Stories.get(g.storyId) : null;
       return el('div', { class: 'card gcard' }, el('img', { src: g.thumb, alt: gTitle(g) }), el('div', { class: 'b' },
         el('div', { class: 't' }, gTitle(g)),

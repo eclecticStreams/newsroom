@@ -132,7 +132,7 @@ async function viewAssignments(m) {
     editor && Sync.ready() ? [el('button', { class: 'btn pri', onclick: () => openAssignmentForm(null, () => reload()) }, '+ New assignment')] : []));
   if (!Sync.ready()) { m.append(emptyCard('Assignments need cloud mode', 'Sign in to a Mediary outlet so the whole team shares one assignment list.')); return; }
   const host = el('div'); m.append(host); host.append(emptyCard('Loading…'));
-  const f = { q: '', status: 'active', who: '' }; let tableBox, workBox, people = [], built = false;
+  const f = { q: '', status: 'active', who: '' }; let tableBox, workBox, people = [], built = false; const pg = Pager.make('assign', 25);
   async function reload() {
     try { await Work.load(); if (editor && !people.length) people = await Work.people().catch(() => []); } catch (e) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Could not load assignments'), el('p', { class: 'muted' }, e.message))); return; }
     if (Work.error === 'missing') { host.replaceChildren(missingTableCard()); return; }
@@ -165,13 +165,13 @@ async function viewAssignments(m) {
   }
   function drawTable() {
     const t = todayISO();
-    const L = Work.list.filter(a => (!f.q || (a.title + ' ' + a.brief + ' ' + a.assigneeName + ' ' + a.category).toLowerCase().includes(f.q))
+    const L = pg.apply(Work.list.filter(a => (!f.q || (a.title + ' ' + a.brief + ' ' + a.assigneeName + ' ' + a.category).toLowerCase().includes(f.q))
       && (f.status === 'all' || (f.status === 'active' ? A_ACTIVE.includes(a.status) : f.status === 'late' ? isLate(a) : a.status === f.status))
       && (!f.who || (f.who === 'pool' ? !a.assigneeId : a.assigneeId === f.who)))
-      .sort((a, b) => (A_ACTIVE.includes(b.status) ? 1 : 0) - (A_ACTIVE.includes(a.status) ? 1 : 0) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || b.createdMs - a.createdMs);
+      .sort((a, b) => (A_ACTIVE.includes(b.status) ? 1 : 0) - (A_ACTIVE.includes(a.status) ? 1 : 0) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || b.createdMs - a.createdMs), drawTable, JSON.stringify(f));
     if (!L.length) { tableBox.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, Work.list.length ? 'No assignments match' : 'No assignments yet'), el('p', {}, Work.list.length ? 'Try another filter.' : 'Create the first one and your writers will see it straight away.'))); return; }
     const act = async (fn, ok) => { try { await fn(); toast(ok, 's'); await reload(); } catch (e) { toast(isNetErr(e) ? 'You are offline.' : e.message, 'e'); } };
-    tableBox.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, ['Assignment', 'Writer', 'Deadline', 'Priority', 'Status', 'Story', ''].map(h => el('th', {}, h)))),
+    pg.put(tableBox, el('table', {}, el('thead', {}, el('tr', {}, ['Assignment', 'Writer', 'Deadline', 'Priority', 'Status', 'Story', ''].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const di = dueInfo(a), st = a.storyId ? Stories.get(a.storyId) : null;
         return el('tr', {}, el('td', {}, el('b', {}, a.title), el('div', { class: 'muted small' }, [a.category, a.brief ? a.brief.slice(0, 90) + (a.brief.length > 90 ? '…' : '') : ''].filter(Boolean).join(' · ')), a.responseNote ? el('div', { class: 'small', style: 'margin-top:3px' }, '💬 ' + a.responseNote) : null),
           el('td', {}, a.assigneeId ? a.assigneeName || 'Writer' : el('span', { class: 'chip as-pool' }, 'Pitch board')),

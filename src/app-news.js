@@ -138,11 +138,11 @@ function viewNews(m, args) {
   m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All statuses'], ...Object.entries(STATUS)], 'status'),
     sel([['', 'All categories'], ...cats.map(c => [c, c])], 'cat'), sel([['', 'All authors'], ['me', 'My stories'], ...[...new Set(Stories.list.map(s => s.authorName).filter(Boolean))].map(n => ['n:' + n, n])], 'who'),
     Perm.canEdit() ? sel([['', 'The Frontpage: any'], ['yes', 'Included in The Frontpage'], ['no', 'Not included']], 'mp') : null));
-  const box = el('div', { class: 'card', style: 'padding:6px 10px' }); m.append(box);
+  const box = el('div', { class: 'card', style: 'padding:6px 10px' }); m.append(box); const pg = Pager.make('news', 25);
   function paint() {
-    const L = Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse));
+    const L = pg.apply(Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse)), paint, JSON.stringify(f));
     if (!L.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, Stories.list.length ? 'No stories match these filters' : 'No stories yet'), el('p', {}, Stories.list.length ? 'Try clearing the search or filters.' : 'Create your first story to get started.'))); return; }
-    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Pulse') : null, el('th', {}, ''))),
+    pg.put(box, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Pulse') : null, el('th', {}, ''))),
       el('tbody', {}, L.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
         el('td', { style: 'width:78px' }, thumbImg(s.photo)),
         el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + (s.authorName ? ' · by ' + s.authorName : '') + (s.source ? ' · ' + s.source : ''))),
