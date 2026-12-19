@@ -98,3 +98,6 @@ Optional: tune A4 statement layouts to fill the page.
 - Tests: founding-selftest.sql, tests/founding_e2e.py, tests/mock-founding.js.
 - Defaults chosen (change in Settings): discount 20% / 6 months from approval; reward 10% off next payment, valid 180 days, combines with the founding discount but not with plan promos; lapse rule keep; attach window 72 h.
 
+
+## 1.15.1 — Pagination
+Client-side `Pager` (src/pager.js) wired into 10 lists; no DB change. Roadmap: 1.16.0 trials + promo codes (pagination is no longer 1.13.1). Server-side paging for very large lists not built.

@@ -1,4 +1,10 @@
 # Changelog
+## 1.15.1 — Pagination for long lists
+- New shared pager (`src/pager.js`): page sizes 10 / 25 / 50 / 100, remembered per list in the browser, Prev / Next / first / last, "Showing 26–50 of 60". The bar is hidden when a list has 10 rows or fewer. Searching or changing a filter returns to page 1.
+- Paged lists: Stories, Graphics library (24 per page), Assignments, Owner Console → Outlets, People, Accounts (replaces the old 200-row cut-off), Payments, Activity, Founding Partners (Partners, Feedback).
+- **How it works (honest note)**: this slices data the app has already loaded. It makes long lists easy to use but is not server-side paging; Activity loads the latest 300 entries, and billing history on the Plan page is still capped at 50 by the server. No database, API or environment change.
+- Tests: new `tests/pager_e2e.py`; console, desk, founding, billing, plans, storage, autorenew, notify and sync suites re-run and passing.
+- Pagination moved from 1.13.1 to 1.15.1 (1.13.1 is already used). Trials and promo codes remain 1.16.0.
 ## 1.15.0 — Founding Media Partners + shared "Powered by" footer
 - **Programme (Owner Console → Founding Partners → Settings)**: name, description, status Draft/Active/Paused/Closed, places (default 10, editable, never below the number already enrolled), application switch and deadline, discount % and months, when the period starts (on approval, or with the next payment), eligible plans, whether it may combine with a plan's own promo price, what happens when a subscription lapses (keep, or suspend until renewed), referral reward settings, public wording, terms, announcement, badge text. Everything persists.
 - **Eligibility**: only an active paid online subscription qualifies (never free or complimentary). Applying grants nothing; the owner approves or rejects; approval needs a free place (checked under a lock) and still-eligible billing. Suspend, reinstate, revoke (frees the place, removes recognition, voids unused rewards), enrol directly, edit discount dates, internal notes, per-partner history. Recognition and discount are separate: the discount ending never removes recognition.
