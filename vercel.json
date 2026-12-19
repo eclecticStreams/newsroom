@@ -51,6 +51,14 @@
       "destination": "/api/site?route=help"
     },
     {
+      "source": "/partners",
+      "destination": "/api/site?route=partners"
+    },
+    {
+      "source": "/register",
+      "destination": "/app.html"
+    },
+    {
       "source": "/:outlet",
       "destination": "/api/site?route=home&outlet=:outlet"
     },

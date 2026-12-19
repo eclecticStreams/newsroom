@@ -1,4 +1,4 @@
-# Mediary handoff — v1.14.0 (paste into a new chat)
+# Mediary handoff — v1.15.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -86,4 +86,15 @@ Optional: tune A4 statement layouts to fill the page.
 - Server: `lib/billing-core.js` `runAutoRenewals()` (settle old pending autos -> `billing_due_charges` -> `charge_authorization` -> settle or `billing_charge_failed` -> retire cards), called from `api/cron-reminders.js` before the reminder sweep. `api/billing.js` op `cards_sync` after Remove card. Checkout with auto_renew restricts Paystack channels to card.
 - Failure policy: next try +1 day, 3 failures -> auto_renew off. Network errors stay pending (not failures). One open auto payment per account per 24h.
 - Tests: autorenew-selftest.sql, tests/autorenew_api.js, tests/autorenew_e2e.py; mock-supabase now models quote/credit/methods.
-- Next: 1.15.0 trials (14 days, no card, Starter, once per account) and promo codes (% / fixed / free months, first payment only, expiry + max uses); 1.13.1 pagination.
+- Next: 1.16.0 trials (14 days, no card, Starter, once per account) and promo codes (% / fixed / free months, first payment only, expiry + max uses); 1.13.1 pagination.
+
+## 1.15.0 notes (Founding Media Partners, footer)
+- "Founding" in the old `founding` PLAN means the grandfathered complimentary plan. The programme is separate: tables `founding_programme` (single row of settings), `partner_applications`, `partner_enrolments` (unique per account), `partner_discounts` (ledger, unique per payment+kind), `partner_referrals` (unique per referred account), `partner_rewards` (unique per referral), `partner_feedback`, `partner_feedback_replies`, `partner_notes`. RLS on, no policies; everything through SECURITY DEFINER functions.
+- Pricing: `founding_price_calc(acct, plan, cycle, price, period_start)` is the single place that computes founding discount (window overlap fraction) and reward use; called by `billing_quote_calc`, `billing_due_charges`, `my_billing`. Payments store `list_kobo`, `founding_kobo`, `reward_kobo`, `reward_use`. Trigger `payments_founding` (after status becomes success) writes the ledger, starts a "next payment" window, consumes rewards, qualifies referrals and issues one reward; failures there are logged as billing_events `founding_error` and never block a payment.
+- Capacity: `pg_advisory_xact_lock(15001)` in enrol/apply. Slots used = enrolments not revoked. Auto-close when full (setting).
+- Footer: owner settings stored in `platform_config` key `attribution` (`app_attribution()` anon read, `attribution_save` owner only). No Eclectic URL existed in the project, so the URL defaults to empty (text only).
+- Referral capture: `Founding.captureRef()` stores `?ref=` in localStorage (14 days); `/register` rewrites to the app; `referral_attach` after sign-in.
+- Server: `/partners` page (`lib/site-pages.js partners`), cron calls `founding_sweep`.
+- Tests: founding-selftest.sql, tests/founding_e2e.py, tests/mock-founding.js.
+- Defaults chosen (change in Settings): discount 20% / 6 months from approval; reward 10% off next payment, valid 180 days, combines with the founding discount but not with plan promos; lapse rule keep; attach window 72 h.
+

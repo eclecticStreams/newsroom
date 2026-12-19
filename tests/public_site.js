@@ -114,6 +114,13 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   r = await get('/pricing'); if (r.s !== 200) console.log('DBG', r.s, r.t.slice(0,200)); ok(r.s === 200 && r.t.includes('Pricing') && r.t.includes('₦') && !/Founding/.test(r.t) && !/<script/i.test(r.t), 'pricing page shows listed plans in naira, no hidden plan, no scripts');
   for (const pg of ['terms', 'privacy', 'refunds', 'help']) { r = await get('/' + pg); ok(r.s === 200 && r.t.includes('/pricing') && r.t.includes('/terms'), '/' + pg + ' is a page, not an outlet'); }
   r = await get('/terms'); ok(/Draft\./.test(r.t), 'legal pages carry a draft banner until LEGAL_REVIEWED is set');
+  { const F = require('./mock-founding.js').init(S);
+    r = await get('/partners'); ok(r.s === 200 && /no open programme/i.test(r.t), '/partners says so while the programme is a draft');
+    F.prog.status = 'active'; F.prog.promo_headline = 'Join <b>us</b>'; for (let i = 0; i < 4; i++) F.enrol['a' + i] = { status: 'active' };
+    r = await get('/partners'); ok(r.s === 200 && r.t.includes('04/10') && r.t.includes('6 places left') && r.t.includes('Apply to become') && r.t.includes('Join &lt;b&gt;us&lt;/b&gt;') && !/<script/i.test(r.t), '/partners shows the live counter, the apply button, and escapes owner text');
+    F.prog.target = 4; r = await get('/partners'); ok(r.t.includes('currently full') && !r.t.includes('Apply to become'), '/partners swaps the button for the full message when no place is left');
+    r = await get('/register'); ok(r.s === 200 && r.t.includes('<div id="app">'), '/register opens the app (for referral links)');
+    F.enrol = {}; F.prog.status = 'draft'; }
   r = await get('/'); ok(r.t.includes('href="/privacy"') && r.t.includes('href="/pricing"'), 'platform page links to pricing and the legal pages');
 
   // ---- tenant isolation
