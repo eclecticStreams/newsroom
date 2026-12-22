@@ -239,6 +239,13 @@ with checks(area, what, ok) as (
   select 'support', 'support tables are private (no direct access for visitors or signed-in users)', not has_table_privilege('anon', 'public.support_tickets', 'select') and not has_table_privilege('authenticated', 'public.support_tickets', 'select') and not has_table_privilege('anon', 'public.site_stats', 'select') and not has_table_privilege('authenticated', 'public.site_stats', 'select') and (select relrowsecurity from pg_class where oid = 'public.support_tickets'::regclass) and (select relrowsecurity from pg_class where oid = 'public.site_stats'::regclass)
   union all
   select 'support', 'support functions: signed-in only; counters and contact details open to visitors', has_function_privilege('authenticated', 'public.support_submit(text,text,text,uuid)', 'execute') and not has_function_privilege('anon', 'public.support_submit(text,text,text,uuid)', 'execute') and not has_function_privilege('anon', 'public.platform_support_page(text,text,integer,integer)', 'execute') and not has_function_privilege('anon', 'public.platform_funnel(integer)', 'execute') and has_function_privilege('anon', 'public.track(text)', 'execute') and has_function_privilege('anon', 'public.support_public()', 'execute')
+  -- 1.22.0 hardening
+  union all
+  select 'hardening', 'the request-limit table is private', not has_table_privilege('anon', 'public.rate_hits', 'select') and not has_table_privilege('authenticated', 'public.rate_hits', 'select') and not has_table_privilege('authenticated', 'public.rate_hits', 'insert')
+  union all
+  select 'hardening', 'limit and export functions: signed-in only; the daily health summary needs the shared secret', has_function_privilege('authenticated', 'public.rate_limit_me(text,int,int)', 'execute') and not has_function_privilege('anon', 'public.rate_limit_me(text,int,int)', 'execute')
+    and has_function_privilege('authenticated', 'public.outlet_export(uuid)', 'execute') and not has_function_privilege('anon', 'public.outlet_export(uuid)', 'execute')
+    and to_regprocedure('public.ops_digest(text)') is not null
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

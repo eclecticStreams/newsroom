@@ -5,6 +5,14 @@ exports.handle = function (fn, b, me, S, isAdm) {
   S.tickets = S.tickets || []; S.supportCfg = S.supportCfg || {}; S.tracked = S.tracked || {};
   const bad = m => [400, { message: m }], need = () => (isAdm(me) ? null : bad('Platform owner access only')), now = () => new Date().toISOString();
   const prof = () => S.profiles.find(p => p.id === me.id) || {};
+  if (fn === 'rate_limit_me') { S.rl = S.rl || {}; const k = me.id + ':' + b.k; S.rl[k] = (S.rl[k] || 0) + 1; return [200, S.rl[k] <= b.max_n]; }
+  if (fn === 'outlet_export') {
+    const mm = S.memberships.find(m => m.org_id === b.org && m.user_id === me.id); if (!mm || mm.role !== 'owner') return bad('Only the outlet owner can export everything');
+    S.exports = (S.exports || 0) + 1; if (S.exports > 5) return bad('You have exported several times in the last hour. Please try again later.');
+    const o = S.organizations.find(x => x.id === b.org);
+    return [200, { app: 'mediary-outlet-export', format: 1, exported_at: now(), outlet: { id: o.id, name: o.name, slug: o.slug }, team: S.memberships.filter(m => m.org_id === b.org).map(m => ({ role: m.role })),
+      stories: S.stories.filter(x => x.org_id === b.org), story_notes: [], graphics: S.graphics.filter(x => x.org_id === b.org), assignments: [], settings: {} }];
+  }
   if (fn === 'support_public') return [200, S.supportCfg];
   if (fn === 'track') { if (['landing', 'pricing', 'partners', 'signup_start'].includes(b.k)) S.tracked[b.k] = (S.tracked[b.k] || 0) + 1; return [200, null]; }
   if (fn === 'support_submit') {

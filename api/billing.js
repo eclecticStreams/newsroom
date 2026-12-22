@@ -17,6 +17,8 @@ function makeHandler(deps) {
       if (req.method !== 'POST') return out(405, { message: 'Method not allowed' });
       const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return out(401, { message: 'Sign in first' });
       const jwt = m[1];
+      const LIMITS = { checkout: [10, 600], verify: [30, 600], cards_sync: [10, 600] };   // per person, per 10 minutes
+      if (LIMITS[body.op] && !await core.allow('billing_' + body.op, LIMITS[body.op][0], LIMITS[body.op][1], jwt)) return out(429, { message: 'Too many attempts. Please wait a few minutes and try again.' });
       if (body.op === 'checkout') {
         const args = { plan: String(body.plan || ''), cyc: String(body.cycle || ''), auto_renew: body.auto_renew === true };
         if (typeof body.promo === 'string' && body.promo.trim()) args.promo = body.promo.trim().slice(0, 40);   // the database decides whether the code is valid
@@ -33,12 +35,14 @@ function makeHandler(deps) {
         const mine = await rows('payments?select=id,status&reference=eq.' + encodeURIComponent(ref), jwt);   // row-level security: a person only ever sees their own payments
         if (!mine.length) return out(404, { message: 'That payment was not found on your account' });
         const r = await settle(ref);
+        if (r && r.status === 'review') await core.alerts.report('payment held for review', 'A payment was received that does not match what was recorded (' + ref + '). Open Console → Payments.');
         if (r && r.status === 'success' && !r.duplicate) await core.flushEmail();
         return out(200, { status: r.status, receipt_no: r.receipt_no || null, period_end: r.period_end || null, plan_id: r.plan_id || null });
       }
       if (body.op === 'cards_sync') { const n = await core.retireCards(); return out(200, { retired: n }); }   // after "remove card": tell Paystack now instead of waiting for the daily job
       return out(400, { message: 'Unknown request' });
-    } catch (e) { return out(e.status === 401 || e.status === 403 || e.status === 503 ? e.status : e.status === 400 || e.status === 409 ? 400 : 500, { message: e.message || 'Server error' }); }
+    } catch (e) { if (!e.status || e.status >= 500 && e.status !== 503) await core.alerts.report('billing error', (req.body && req.body.op || 'request') + ': ' + (e.message || 'unknown'));
+      return out(e.status === 401 || e.status === 403 || e.status === 503 ? e.status : e.status === 400 || e.status === 409 ? 400 : 500, { message: e.message || 'Server error' }); }
   };
 }
 module.exports = makeHandler();

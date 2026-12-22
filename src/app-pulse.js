@@ -131,6 +131,19 @@ function storageCard() {
         await Stories.load(); await Graphics.load(); toast('Backup imported', 's'); route();
       } catch (er) { toast('Import failed: ' + er.message, 'e'); }
     } }).click() }, '⬆ Import backup')));
+  if (Cloud.enabled() && Perm.isOwner()) {   // 1.22.0: the owner can take everything the server holds, in one file
+    const btn = el('button', { class: 'btn', onclick: async () => {
+      btn.disabled = true; const was = btn.textContent; btn.textContent = 'Preparing…';
+      try {
+        const data = await Rest.rpc('outlet_export', { org: Org.current.id });
+        download(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `${slug(Org.current.name || 'outlet')}-full-export-${todayISO()}.json`);
+        toast(`Downloaded ${(data.stories || []).length} stories and ${(data.graphics || []).length} graphics`, 's');
+      } catch (er) { toast(/several times/.test(er.message) ? er.message : 'Export failed: ' + (er.message || 'try again'), 'e'); }
+      btn.disabled = false; btn.textContent = was;
+    } }, '⬇ Download everything (owner)');
+    card.append(el('div', { class: 'xport' }, el('h4', {}, 'Take everything with you'),
+      el('p', { class: 'muted small' }, 'One file with every story (including private notes), every graphic, your team list and settings, straight from the server. Only the outlet owner can do this, up to 5 times an hour. Nothing is removed from Mediary.'), el('div', { class: 'row' }, btn)));
+  }
   return card;
 }
 

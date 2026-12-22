@@ -1,4 +1,4 @@
-# Mediary handoff — v1.21.0 (paste into a new chat)
+# Mediary handoff — v1.22.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -14,6 +14,7 @@ Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single
 - Format rule from user: each template offers only the formats that suit it (e.g. documents are A4 only); do not force all image sizes on everything.
 
 ## Release state
+1.22.0 launch hardening: lib/alerts.js (owner email alerts, daily check in api/cron-reminders), rate_limit_me on api/billing.js (429), outlet_export + 'Download everything (owner)' on Storage & backup, ops_digest, migrate-1.21-to-1.22.sql, ALERT_EMAIL env. Earlier: 1.21.0 support + visit counts; 1.20.0 landing/SEO/help; 1.19.0 server paging; 1.18.0 scheduled publishing.
 1.5.x Graphic Studio; 1.6.0 The Frontpage; 1.7.0 Owner Console; 1.8.0 Frontpage 20 styles + number switch + Mediary default icon; 1.8.1 news graphics 20 styles; 1.8.2 Occasions family (72 templates); 1.8.3 Statements & memos (36); 1.8.4 per-template sizes + A4 + PDF export; 1.8.5 Frontpage PDF + "1 lead + 3" shortcut; 1.9.0 Assignments + pitch board, publication schedule (planned dates), contributor home, My Profile. Studio = 336 templates.
 
 ## Architecture notes

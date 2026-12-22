@@ -164,3 +164,5 @@ td.late,.late{color:#ff8791;font-weight:700}.soon{color:#ffcb6b;font-weight:600}
 .notif-row{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line,#22305f);padding:12px 4px;color:inherit;cursor:pointer;font:inherit}
 .notif-row:hover{background:rgba(122,44,245,.07)}.notif-row .ndot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none;background:transparent}.notif-row.unread .ndot{background:var(--red)}
 .notif-row .nmain{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.notif-row.unread .nmain b{color:#fff}.notif-row .nwhen{flex:none;white-space:nowrap}
+
+.xport{margin-top:14px;padding-top:12px;border-top:1px solid rgba(128,128,160,.25)}.xport h4{margin:0 0 4px;font-size:14px}

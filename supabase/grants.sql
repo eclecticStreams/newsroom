@@ -179,3 +179,12 @@ grant execute on function public.support_submit(text, text, text, uuid), public.
   public.platform_support_status(uuid, text), public.platform_support_config_save(text, text, text), public.platform_funnel(int) to authenticated;   -- the platform_* ones check for a platform owner themselves
 revoke all on function public.support_public(), public.track(text) from public;
 grant execute on function public.support_public(), public.track(text) to anon, authenticated;     -- read-only contact details, and a counter that accepts only four known names
+
+
+-- ======== 1.22.0 ========
+-- ---------- 4. privileges ----------
+revoke all on table public.rate_hits from public, anon, authenticated;
+revoke all on function public.rate_limit_me(text, int, int), public.outlet_export(uuid) from public, anon;
+grant execute on function public.rate_limit_me(text, int, int), public.outlet_export(uuid) to authenticated;   -- export checks for the outlet owner itself
+revoke all on function public.ops_digest(text) from public;
+grant execute on function public.ops_digest(text) to anon, authenticated;   -- guarded by the shared secret, like the other daily-job functions

@@ -25,7 +25,12 @@ function makeHandler(deps) {
       const sweep = await core.rpc('notifications_sweep', { secret: D.env.BILLING_DB_SECRET }, null);
       let mailOut = { configured: core.mail.configured(), claimed: 0, sent: 0, failed: 0 };
       if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 60 });
-      return out(200, { renewals: renew, founding, trials, scheduled: sched, reminders_created: sweep && sweep.created, email: mailOut });
+      const fails = []; [['automatic renewals', renew], ['founding sweep', founding], ['trial sweep', trials], ['scheduled publishing', sched]].forEach(x => { if (x[1] && x[1].error) fails.push({ job: x[0], error: x[1].error }); });
+      if (mailOut.failed > 0) fails.push({ job: 'email sending', error: mailOut.failed + ' email(s) could not be sent' });
+      if (renew && renew.errors > 0) fails.push({ job: 'automatic renewals', error: renew.errors + ' renewal(s) hit a system error' });
+      let health = null; try { health = await core.rpc('ops_digest', { secret: D.env.BILLING_DB_SECRET }, null); } catch (e) { fails.push({ job: 'health summary', error: e.message }); }
+      const alert = await core.alerts.digest(fails, health);
+      return out(200, { alert, renewals: renew, founding, trials, scheduled: sched, reminders_created: sweep && sweep.created, email: mailOut });
     } catch (e) { return out(500, { message: e.message || 'Server error' }); }
   };
 }
