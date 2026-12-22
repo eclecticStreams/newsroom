@@ -144,3 +144,10 @@ grant execute on function public.trial_admin_get(), public.trial_admin_save(bool
 revoke all on function public.trial_sweep(text), public.notifications_sweep(text) from public;
 grant execute on function public.trial_sweep(text), public.notifications_sweep(text) to anon, authenticated;     -- guarded by the shared secret
 
+
+
+-- ======== 1.17.0 ========
+-- manual bank transfers and review settlement
+revoke all on function public.payment_manual_quote(uuid, text, text), public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text), public.payment_review_resolve(uuid, boolean, text) from public, anon;
+grant execute on function public.payment_manual_quote(uuid, text, text), public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text), public.payment_review_resolve(uuid, boolean, text) to authenticated;   -- each checks for a platform owner itself
+

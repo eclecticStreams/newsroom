@@ -175,7 +175,49 @@ async function conPayments(host, a, fail) {
       const list = pg.apply(rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review')), draw, flt);
       pg.put(tbl, list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
         el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
-          el('td', {}, stChip(r.status), r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null), el('td', { class: 'small' }, r.receipt_no ? el('b', {}, r.receipt_no) : null, el('div', { class: 'muted' }, r.reference)))))) : el('div', { class: 'empty' }, 'No payments here yet.'));
+          el('td', {}, stChip(r.status), r.provider === 'bank_transfer' ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Bank transfer') : null, r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null,
+            r.status === 'review' ? el('div', { class: 'row', style: 'gap:6px;margin-top:6px' }, el('button', { class: 'btn sm pri', 'data-act': 'accept', onclick: () => reviewDialog(r, true) }, 'Accept'), el('button', { class: 'btn sm', 'data-act': 'reject', onclick: () => reviewDialog(r, false) }, 'Reject')) : null),
+          el('td', { class: 'small' }, r.receipt_no ? el('b', {}, r.receipt_no) : null, el('div', { class: 'muted' }, r.reference), r.manual_ref ? el('div', { class: 'muted' }, 'Bank ref: ' + r.manual_ref) : null))))) : el('div', { class: 'empty' }, 'No payments here yet.'));
+    };
+    /* settle a payment that was held for review (Paystack reported a different amount): accept it as ordered, or reject it. A reason is required and logged. */
+    const reviewDialog = (r, accept) => {
+      const ov = el('div', { class: 'modal-ov' }), why = el('input', { id: 'rv-why', placeholder: 'Reason (recorded in the activity log)' }), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' });
+      const go = el('button', { class: 'btn pri', id: 'rv-go', onclick: async () => { go.disabled = true; msg.textContent = ''; try { await Rest.rpc('payment_review_resolve', { pid: r.id, accept, reason: why.value }); ov.remove(); toast(accept ? 'Payment accepted: the plan is active' : 'Payment rejected', 's'); route(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, accept ? 'Accept and activate' : 'Reject');
+      ov.append(el('div', { class: 'modal' }, el('h3', {}, (accept ? 'Accept ' : 'Reject ') + r.reference),
+        el('p', { class: 'muted small', style: 'margin-top:0' }, r.email + ' · ' + r.plan_name + ' (' + r.cycle + ') · ordered ' + fmtNaira(r.amount_kobo) + (r.failure_reason ? ' · ' + r.failure_reason : '') + '. ' + (accept ? 'Accepting activates the plan exactly as ordered. Only do this when you have checked that the money reached you.' : 'Rejecting leaves the plan unchanged and tells the person.')),
+        field('Reason', why), msg, el('div', { class: 'row end', style: 'margin-top:12px' }, el('button', { class: 'btn', onclick: () => ov.remove() }, 'Cancel'), go)));
+      document.body.append(ov);
+    };
+    /* record a bank transfer that arrived outside Paystack. The database prices it the same way as checkout, then confirms it through the same path as an online payment. */
+    const transferDialog = async () => {
+      let accts = [], plans = []; try { [accts, plans] = await Promise.all([Con.get('platform_accounts'), Rest.get('plans', 'select=id,name,price_monthly_kobo&order=sort')]); } catch (e) { toast(e.message, 'e'); return; }
+      plans = plans.filter(p => p.price_monthly_kobo > 0);
+      const ov = el('div', { class: 'modal-ov' }), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' }), info = el('div', { class: 'small muted', id: 'bt-info', style: 'margin:6px 0' });
+      const find = el('input', { id: 'bt-q', placeholder: 'Type part of the email' }), acct = el('select', { id: 'bt-acct', size: 4, style: 'width:100%' });
+      const fill = () => { const t = find.value.toLowerCase(), L = accts.filter(a => !t || (a.email || '').toLowerCase().includes(t)).slice(0, 40); acct.replaceChildren(...L.map(a => el('option', { value: a.id }, (a.email || a.id) + (a.account && a.account.plan_name ? ' · ' + a.account.plan_name : '')))); if (L.length) acct.value = L[0].id; quote(); };
+      const plan = el('select', { id: 'bt-plan' }, plans.map(p => el('option', { value: p.id }, p.name))), cyc = el('select', { id: 'bt-cycle' }, [['monthly', 'Monthly'], ['annual', 'Annual']].map(([v, l]) => el('option', { value: v }, l)));
+      const amt = el('input', { id: 'bt-amount', type: 'number', min: 1, step: '0.01' }), ref = el('input', { id: 'bt-ref', placeholder: 'Bank reference or narration' }), day = el('input', { id: 'bt-date', type: 'date', value: todayISO() }), note = el('input', { id: 'bt-note', placeholder: 'Optional' });
+      const why = el('input', { id: 'bt-reason', placeholder: 'Why the amount differs from the price' }), whyF = field('Reason for the different amount', why); whyF.style.display = 'none';
+      let expect = null;
+      const diff = () => { const d = expect != null && Math.round((+amt.value || 0) * 100) !== expect; whyF.style.display = d ? '' : 'none'; };
+      async function quote() {
+        expect = null; info.textContent = ''; if (!acct.value) return;
+        try { const q = await Rest.rpc('payment_manual_quote', { acct: acct.value, plan: plan.value, cyc: cyc.value }); if (q.kind === 'downgrade') { info.textContent = 'That would be a downgrade, which the account holder schedules from their Plan page.'; return; }
+          expect = +q.charge_kobo; amt.value = (expect / 100).toString(); info.textContent = q.email + ' would pay ' + fmtNaira(expect) + ' (' + q.kind + (+q.founding_kobo ? ', includes the Founding Partner discount' : '') + (+q.credit_kobo ? ', after a credit of ' + fmtNaira(q.credit_kobo) : '') + ').'; diff(); }
+        catch (e) { info.textContent = e.message; }
+      }
+      find.addEventListener('input', fill); acct.addEventListener('change', quote); plan.addEventListener('change', quote); cyc.addEventListener('change', quote); amt.addEventListener('input', diff);
+      const go = el('button', { class: 'btn pri', id: 'bt-save', onclick: async () => {
+        go.disabled = true; msg.textContent = '';
+        try { const r = await Rest.rpc('payment_manual_record', { acct: acct.value, plan: plan.value, cyc: cyc.value, received_kobo: Math.round((+amt.value || 0) * 100), bank_ref: ref.value, received_at: day.value ? new Date(day.value + 'T12:00:00').toISOString() : null, note: note.value || null, reason: why.value || null });
+          ov.remove(); toast('Recorded: receipt ' + r.receipt_no + ', ' + r.plan_name + ' active for ' + r.email, 's'); route(); } catch (e) { msg.textContent = e.message; go.disabled = false; }
+      } }, 'Record transfer and activate');
+      ov.append(el('div', { class: 'modal', style: 'max-width:560px' }, el('h3', {}, 'Record a bank transfer'),
+        el('p', { class: 'muted small', style: 'margin-top:0' }, 'Use this only after you have seen the money in your bank account. It activates the plan exactly like an online payment, with a receipt and an email to the person.'),
+        field('Account', el('div', {}, find, acct)), el('div', { class: 'cols2' }, field('Plan', plan), field('Billing', cyc)), info,
+        el('div', { class: 'cols2' }, field('Amount received (₦)', amt), field('Date received', day)), field('Bank reference', ref, 'The reference or narration on your bank statement. The same transfer cannot be recorded twice.'), whyF, field('Note', note), msg,
+        el('div', { class: 'row end', style: 'margin-top:12px' }, el('button', { class: 'btn', onclick: () => ov.remove() }, 'Cancel'), go)));
+      document.body.append(ov); fill();
     };
     const bar = el('div', { class: 'seg', style: 'margin-bottom:10px' });
     [['all', 'All'], ['paid', 'Paid'], ['failed', 'Failed or not completed (' + (T.failed || 0) + ')'], ['review', 'Needs a check (' + (T.review || 0) + ')']].forEach(([id, l]) => bar.append(el('a', { class: 'segb' + (flt === id ? ' on' : ''), href: '#', onclick: e => { e.preventDefault(); flt = id; [...bar.children].forEach(c => c.classList.toggle('on', c === e.target)); draw(); } }, l)));
@@ -190,7 +232,7 @@ async function conPayments(host, a, fail) {
         tick(ps.webhook_secret, 'Webhook signing secret found (optional)', 'No webhook signing secret: the older X-Paystack-Signature check is used (this works)')),
         el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Paystack webhook address: ', el('code', {}, hook), '. Event: charge.success. Mediary never asks for secrets in chat; they live only in Vercel and your SQL Editor.')),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('h3', { style: 'margin:0' }, 'Payments'),
-        el('button', { class: 'btn sm', onclick: () => Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])) }, 'Download CSV')),
+        el('span', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn sm pri', id: 'bt-new', onclick: () => transferDialog() }, 'Record bank transfer'), el('button', { class: 'btn sm', onclick: () => Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])) }, 'Download CSV'))),
         el('div', { style: 'margin-top:10px' }, bar, tbl)),
       (P.events || []).length ? el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent payment-server events'), el('table', { class: 'mtable' }, el('tbody', {}, P.events.map(e => el('tr', {}, el('td', { class: 'small' }, Con.day(e.at)), el('td', {}, e.outcome), el('td', { class: 'small muted' }, (e.reference || '') + (e.detail ? ' · ' + e.detail : ''))))))) : null);
   } catch (e) { fail(e); }

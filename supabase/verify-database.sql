@@ -214,6 +214,14 @@ with checks(area, what, ok) as (
   select 'offers', 'the trial and renewal reminder jobs are guarded by the shared secret and not open to the public', not has_function_privilege('public', 'public.trial_sweep(text)', 'execute') and has_function_privilege('anon', 'public.trial_sweep(text)', 'execute')
   union all
   select 'offers', 'the payment trigger that records codes exists', exists (select 1 from pg_trigger where tgname = 'payments_offers' and not tgisinternal)
+  -- 1.17.0 bank transfers recorded by hand
+  union all
+  select 'transfers', 'the same bank reference cannot be recorded twice', to_regclass('public.payments_manual_ref_uq') is not null
+  union all
+  select 'transfers', 'only signed-in people can call the transfer functions, and each one checks for the owner itself',
+    has_function_privilege('authenticated', 'public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text)', 'execute') and not has_function_privilege('anon', 'public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text)', 'execute')
+    and has_function_privilege('authenticated', 'public.payment_review_resolve(uuid, boolean, text)', 'execute') and not has_function_privilege('anon', 'public.payment_review_resolve(uuid, boolean, text)', 'execute')
+    and has_function_privilege('authenticated', 'public.payment_manual_quote(uuid, text, text)', 'execute') and not has_function_privilege('anon', 'public.payment_manual_quote(uuid, text, text)', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
