@@ -321,7 +321,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.20.0" };
+const PP = { VERSION: "1.21.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -4474,20 +4474,20 @@ const CON_ACTIONS = { 'outlet.suspend': 'Suspended an outlet', 'outlet.restore':
 
 function viewConsole(m, args) {
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'The Owner Console needs cloud mode'), el('p', {}, 'Connect Mediary to Supabase to manage outlets and people.'))); return; }
-  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['payments', 'Payments'], ['storage', 'Storage'], ['founding', 'Founding Partners'], ['offers', 'Trials & codes'], ['activity', 'Activity']];
+  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['payments', 'Payments'], ['storage', 'Storage'], ['founding', 'Founding Partners'], ['offers', 'Trials & codes'], ['support', 'Support'], ['activity', 'Activity']];
   m.append(pageHead('Owner Console', 'Everything on the platform: outlets, people, what each outlet may use, and a record of every change you make.', []));
   m.append(el('div', { class: 'seg', style: 'margin-bottom:16px' }, tabs.map(([id, l]) => el('a', { class: 'segb' + ((tab === id || (id === 'outlets' && tab === 'outlet')) ? ' on' : ''), href: '#console/' + id }, l))));
   const host = el('div'); m.append(host);
   const fail = e => host.replaceChildren(el('div', { class: 'warnbox' }, e && /Platform owner access only/.test(e.message) ? 'This account is not a platform owner. Run the one-line SQL in SETUP-v1.7.0.md to make your account the owner.' : 'Could not load: ' + (e && e.message || e)));
   host.append(el('div', { class: 'muted' }, 'Loading…'));
-  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, accounts: conAccounts, usage: conUsage, payments: conPayments, storage: conStorage, founding: conFounding, offers: conOffers, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
+  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, accounts: conAccounts, usage: conUsage, payments: conPayments, storage: conStorage, founding: conFounding, offers: conOffers, support: conSupport, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
 }
 
 function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls || '') }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l), sub ? el('div', { class: 'muted small', style: 'margin-top:4px' }, sub) : null); }
 
 async function conOverview(host, _a, fail) {
   try {
-    const [o, ov] = await Promise.all([Con.get('platform_overview'), Con.get('platform_overview_lists')]), outlets = ov.near;   // 1.19.0: the database picks the few outlets that need attention
+    const [o, ov, growth] = await Promise.all([Con.get('platform_overview'), Con.get('platform_overview_lists'), Con.get('platform_funnel', { days: 30 }).catch(() => null)]), outlets = ov.near;   // 1.19.0: the database picks the few outlets that need attention
     const days = [], map = Object.fromEntries((o.signups || []).map(s => [String(s.day).slice(0, 10), s.users]));
     for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10); days.push([d, map[d] || 0]); }
     const mx = Math.max(1, ...days.map(d => d[1])), bw = 100 / days.length;
@@ -4510,6 +4510,7 @@ async function conOverview(host, _a, fail) {
             o.suspended_users ? el('p', {}, el('b', {}, o.suspended_users + ' suspended '), el('a', { href: '#console/people' }, 'person(s)')) : null,
             near.length ? el('div', {}, el('b', {}, 'Near a limit'), el('ul', {}, near.map(t => el('li', {}, t)))) : null,
             idle.length ? el('div', {}, el('b', {}, 'No activity for 30 days'), el('ul', {}, idle.slice(0, 6).map(x => el('li', {}, el('a', { href: '#console/outlet/' + x.id }, x.name))))) : null))),
+      conGrowthCard(growth) || '',
       el('div', { class: 'card', style: 'margin-top:16px' }, el('h3', {}, 'Busiest outlets'), top.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Stories', 'Published', 'Graphics', 'People'].map(h => el('th', {}, h)))),
         el('tbody', {}, top.map(x => el('tr', {}, el('td', {}, el('a', { href: '#console/outlet/' + x.id }, x.name)), el('td', {}, x.stories), el('td', {}, x.published), el('td', {}, x.graphics), el('td', {}, x.members))))) : el('div', { class: 'muted' }, 'No outlets yet.')));
   } catch (e) { fail(e); }
@@ -4861,6 +4862,55 @@ async function conPayments(host, a, fail) {
         el('div', { style: 'margin-top:10px' }, bar, el('input', { id: 'pay-q', placeholder: 'Search email, reference, receipt or bank reference', style: 'max-width:380px;margin-bottom:10px', oninput: e => { pq = e.target.value.trim(); drawSoon(); } }), tbl)),
       (P.events || []).length ? el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent payment-server events'), el('table', { class: 'mtable' }, el('tbody', {}, P.events.map(e => el('tr', {}, el('td', { class: 'small' }, Con.day(e.at)), el('td', {}, e.outcome), el('td', { class: 'small muted' }, (e.reference || '') + (e.detail ? ' · ' + e.detail : ''))))))) : null);
   } catch (e) { fail(e); }
+}
+
+/* Mediary 1.21.0 — Owner Console: Support inbox and contact settings, and the Growth card for the Overview. */
+const SUP_TOPICS = { payment: 'Payment or plan', account: 'My account', stories: 'Stories', graphics: 'Graphics', site: 'Public site', other: 'Something else' };
+
+async function conSupport(host, _a, fail) {
+  try {
+    const cfg = await Con.get('support_public'); const f = { st: 'open', q: '' };
+    const page = (off, lim) => Con.get('platform_support_page', { st: f.st, q: f.q, lim, off });
+    const list = el('div'), head = el('div', { class: 'muted small', id: 'sup-count' });
+    const pg = Pager.remote('con-support', 10, page, rows => paint(rows)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300);
+    const email = el('input', { id: 'sc-email', value: cfg.email || '', placeholder: 'help@yourdomain.com' }), wa = el('input', { id: 'sc-wa', value: cfg.whatsapp || '', placeholder: '2348012345678' }), hrs = el('input', { id: 'sc-hours', value: cfg.hours || '', placeholder: 'Mon–Fri, 9am–5pm. We reply within one working day.' });
+    const settings = el('div', { class: 'card' }, el('h3', {}, 'Support contact'),
+      el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'Shown on the Help pages and the landing page. If you also set SUPPORT_EMAIL / SUPPORT_WHATSAPP in Vercel, those take priority.'),
+      el('div', { class: 'cols2' }, field('Support email', email), field('WhatsApp number (digits with country code)', wa)), field('When you reply (optional)', hrs),
+      el('button', { class: 'btn pri', id: 'sc-save', onclick: async () => { try { await Con.get('platform_support_config_save', { email: email.value, whatsapp: wa.value, hours: hrs.value }); toast('Support contact saved', 's'); } catch (e) { toast(e.message, 'e'); } } }, 'Save contact'));
+    const act = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); reload(); } catch (e) { toast(e.message, 'e'); } };
+    const paint = rows => {
+      head.textContent = pg.total ? pg.total + ' message' + (pg.total === 1 ? '' : 's') : '';
+      pg.put(list, ...(rows.length ? rows.map(t => {
+        const box = el('textarea', { rows: 3, placeholder: 'Write your reply. The person is notified, and emailed if their settings allow.', style: 'width:100%', 'data-reply': t.id });
+        return el('div', { class: 'card sup-msg', 'data-id': t.id, style: 'margin-top:12px' },
+          el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center' }, el('b', {}, t.subject),
+            el('span', {}, el('span', { class: 'chip' }, SUP_TOPICS[t.topic] || t.topic), ' ', el('span', { class: 'chip st-' + (t.status === 'open' ? 'pending' : t.status === 'answered' ? 'approved' : 'draft') }, t.status[0].toUpperCase() + t.status.slice(1)))),
+          el('div', { class: 'muted small' }, t.email + (t.org_name ? ' · ' + t.org_name : '') + ' · ' + Con.ago(t.created_at)),
+          el('p', { style: 'white-space:pre-wrap;margin:8px 0' }, t.body),
+          t.reply ? el('div', { class: 'okbox', style: 'white-space:pre-wrap' }, el('b', {}, 'Your reply ' + Con.ago(t.replied_at) + ': '), t.reply) : null,
+          el('div', { style: 'margin-top:8px' }, box),
+          el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px' },
+            el('button', { class: 'btn sm pri', 'data-act': 'reply', onclick: () => act('platform_support_reply', { tid: t.id, msg: box.value, close: false }, 'Reply sent') }, 'Send reply'),
+            el('button', { class: 'btn sm', 'data-act': 'replyclose', onclick: () => act('platform_support_reply', { tid: t.id, msg: box.value, close: true }, 'Reply sent and message closed') }, 'Reply and close'),
+            t.status === 'closed' ? el('button', { class: 'btn sm', 'data-act': 'reopen', onclick: () => act('platform_support_status', { tid: t.id, st: 'open' }, 'Reopened') }, 'Reopen') : el('button', { class: 'btn sm', 'data-act': 'close', onclick: () => act('platform_support_status', { tid: t.id, st: 'closed' }, 'Closed') }, 'Close without reply')));
+      }) : [el('div', { class: 'empty' }, f.st === 'open' && !f.q ? '✓ No open messages.' : 'No messages match.')]));
+    };
+    host.replaceChildren(settings, el('div', { class: 'toolbar', style: 'margin-top:16px' }, el('div', { class: 'grow' }, el('input', { id: 'sup-q', placeholder: 'Search messages, emails or outlets…', oninput: e => { f.q = e.target.value; reloadSoon(); } })),
+      el('select', { id: 'sup-st', onchange: e => { f.st = e.target.value; reload(); } }, [['open', 'Open'], ['answered', 'Answered'], ['closed', 'Closed'], ['', 'All']].map(([v, l]) => el('option', { value: v }, l)))), head, list);
+    reload();
+  } catch (e) { fail(e); }
+}
+
+/* the growth card shown on the Overview: what happened in the last 30 days, and how far people got */
+function conGrowthCard(g) {
+  if (!g) return null;
+  const v = g.views || {}, rows = [['Visited the home page', v.landing, 'Counts page loads, not people; search-engine robots can be included. No cookies, no tracking of individuals.'], ['Looked at pricing', v.pricing], ['Started to create an account', v.signup_start], ['Created an account', g.signups], ['Created an outlet', g.outlets], ['Wrote a first story', g.with_story, 'Of outlets created in this period'], ['Published a story', g.with_published, 'Of outlets created in this period'], ['Started a free trial', g.trials_started], ['Paid for the first time', g.first_payments]];
+  const top = Math.max(1, ...rows.map(r => Number(r[1]) || 0));
+  return el('div', { class: 'card', id: 'growth-card', style: 'margin-top:16px' }, el('h3', {}, 'Growth, last ' + g.days + ' days'),
+    el('div', { style: 'display:grid;gap:6px;margin-top:8px' }, rows.map(([l, n, tip]) => el('div', { class: 'row', style: 'align-items:center;gap:10px', title: tip || '' },
+      el('div', { style: 'flex:0 0 210px;font-size:14px' }, l), el('div', { style: 'flex:1;background:var(--line,#e4e4df);border-radius:4px;height:14px;overflow:hidden' }, el('div', { style: 'height:100%;background:var(--v,#5b3df5);width:' + Math.round((Number(n) || 0) / top * 100) + '%' })), el('b', { style: 'flex:0 0 52px;text-align:right', 'data-g': l }, Number(n) || 0)))),
+    el('div', { class: 'muted small', style: 'margin-top:10px' }, 'Revenue in this period: ' + fmtNaira(g.revenue_kobo || 0) + '. Visits are counted without cookies or any personal data.'));
 }
 
 /* ---------- Billing (v1.12.0) ----------
@@ -5539,6 +5589,9 @@ async function conOfTrials(box) {
   paint();
 }
 
+/* Counts that someone opened the sign-up form (1.21.0): once per page load, no cookie, nothing about the person. Skipped when the browser says Do Not Track. */
+const Track = { sent: false, signup() { if (this.sent) return; this.sent = true; try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return; Rest.rpc('track', { k: 'signup_start' }).catch(() => {}); } catch (e) { /* counting is a nicety */ } } };
+
 /* Mediary 1.20.0 — "Get started" checklist (dashboard) and the in-app Help page (#help). Nothing here changes data: the first four steps tick themselves from what you have already done. */
 const Guide = {
   key() { return 'mediary.guide.' + (Org.current ? Org.current.id : 'local'); },
@@ -5596,7 +5649,27 @@ async function viewHelp(m) {
   const cfg = (typeof Site !== 'undefined' ? await Site.load() : {}) || {}, bits = [];
   if (cfg.support_email) bits.push(el('a', { class: 'btn sm pri', href: 'mailto:' + cfg.support_email }, 'Email ' + cfg.support_email));
   if (cfg.support_whatsapp) bits.push(el('a', { class: 'btn sm', href: 'https://wa.me/' + cfg.support_whatsapp, target: '_blank', rel: 'noopener' }, 'WhatsApp +' + cfg.support_whatsapp));
-  box.replaceChildren(el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, bits.length ? 'Please include your account email and, for payments, your receipt number or payment reference.' : 'Support contact details are being set up. Please check the public Help page.'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, bits, cloud ? el('a', { class: 'btn sm', href: '/help', target: '_blank', rel: 'noopener' }, 'Public Help page') : null));
+  box.replaceChildren(el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, bits.length ? 'Please include your account email and, for payments, your receipt number or payment reference.' : 'Support contact details are being set up. Please check the public Help page.'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, bits, cloud ? el('a', { class: 'btn sm', href: '/help', target: '_blank', rel: 'noopener' }, 'Public Help page') : null), cfg.hours ? el('p', { class: 'muted small', style: 'margin:10px 0 0' }, cfg.hours) : null);
+  if (cloud && Auth.session && !(Org.current && Org.current.platform)) m.append(supportForm());
+}
+
+/* "Send us a message" (1.21.0): stored for the platform owner, who replies from the Owner Console. Replies show here and arrive as a notification. */
+function supportForm() {
+  const topic = el('select', { id: 'sf-topic' }, Object.entries(SUP_TOPICS).map(([v, l]) => el('option', { value: v }, l))), subject = el('input', { id: 'sf-subject', maxlength: 120, placeholder: 'A short title, for example: My plan did not change' }),
+    body = el('textarea', { id: 'sf-body', rows: 5, maxlength: 4000, placeholder: 'What happened? Include your receipt number or payment reference if this is about a payment.', style: 'width:100%' }), mine = el('div', { id: 'sf-mine', style: 'margin-top:14px' });
+  const load = async () => {
+    try { const L = await Rest.rpc('support_mine', {}); mine.replaceChildren(L.length ? el('h4', { style: 'margin:0 0 6px' }, 'Your messages') : '', ...L.map(t => el('div', { class: 'sf-item', style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('div', {}, el('b', {}, t.subject), ' ', el('span', { class: 'chip st-' + (t.status === 'open' ? 'pending' : t.status === 'answered' ? 'approved' : 'draft') }, t.status === 'open' ? 'Waiting for a reply' : t.status === 'answered' ? 'Answered' : 'Closed'), ' ', el('span', { class: 'muted small' }, Con.ago(t.created_at))),
+      t.reply ? el('div', { class: 'okbox', style: 'white-space:pre-wrap;margin-top:6px' }, el('b', {}, 'Reply: '), t.reply) : null))); }
+    catch (e) { mine.replaceChildren(); }   // an older database has no support messages yet
+  };
+  const send = el('button', { class: 'btn pri', id: 'sf-send', onclick: async () => {
+    send.disabled = true;
+    try { await Rest.rpc('support_submit', { topic: topic.value, subject: subject.value, body: body.value, org: Org.current && Org.current.id !== 'local' ? Org.current.id : null }); toast('Message sent. We will reply here and by notification.', 's'); subject.value = ''; body.value = ''; await load(); }
+    catch (e) { toast(e.message || 'Could not send your message', 'e'); } finally { send.disabled = false; }
+  } }, 'Send message');
+  const card = el('div', { class: 'card', style: 'margin-top:16px', id: 'help-send' }, el('h3', {}, 'Send us a message'), el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'We reply here, and you also get a notification. You can send up to 5 messages a day.'),
+    el('div', { class: 'cols2' }, field('About', topic), field('Subject', subject)), field('Message', body), send, mine);
+  load(); return card;
 }
 
 /* Mediary — app shell, shared UI parts, Dashboard, News Manager, Graphic Editor. */
@@ -6539,7 +6612,7 @@ function showGate(mode, note) {
     submitBtn.onclick = () => busy(submitBtn, async () => { if (!email.value.trim()) throw new Error('Enter your email.'); if (Captcha.required() && !Captcha.token) throw new Error('Please complete the check above.'); try { await Auth.recover(email.value.trim(), Captcha.token); } finally { Captcha.reset(); } say('If that email has an account, a reset link is on its way.', 'ok'); });
     body = [el('h2', {}, 'Reset password'), msg, field('Email', email), submitBtn, el('p', { class: 'small', style: 'text-align:center' }, el('a', { href: '#', onclick: e => { e.preventDefault(); go('signin'); } }, '← Back to sign in'))];
   } else {
-    const up = mode === 'signup'; submitBtn.textContent = up ? 'Create account' : 'Sign in';
+    const up = mode === 'signup'; if (up) Track.signup(); submitBtn.textContent = up ? 'Create account' : 'Sign in';
     submitBtn.onclick = () => busy(submitBtn, async () => {
       if (!email.value.trim() || !pw.value) throw new Error('Enter your email and password.');
       if (up) {

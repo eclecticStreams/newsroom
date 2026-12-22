@@ -52,7 +52,7 @@ function showGate(mode, note) {
     submitBtn.onclick = () => busy(submitBtn, async () => { if (!email.value.trim()) throw new Error('Enter your email.'); if (Captcha.required() && !Captcha.token) throw new Error('Please complete the check above.'); try { await Auth.recover(email.value.trim(), Captcha.token); } finally { Captcha.reset(); } say('If that email has an account, a reset link is on its way.', 'ok'); });
     body = [el('h2', {}, 'Reset password'), msg, field('Email', email), submitBtn, el('p', { class: 'small', style: 'text-align:center' }, el('a', { href: '#', onclick: e => { e.preventDefault(); go('signin'); } }, '← Back to sign in'))];
   } else {
-    const up = mode === 'signup'; submitBtn.textContent = up ? 'Create account' : 'Sign in';
+    const up = mode === 'signup'; if (up) Track.signup(); submitBtn.textContent = up ? 'Create account' : 'Sign in';
     submitBtn.onclick = () => busy(submitBtn, async () => {
       if (!email.value.trim() || !pw.value) throw new Error('Enter your email and password.');
       if (up) {

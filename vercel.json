@@ -18,6 +18,9 @@
     },
     "api/publish-due.js": {
       "maxDuration": 30
+    },
+    "api/t.js": {
+      "maxDuration": 10
     }
   },
   "rewrites": [

@@ -1,3 +1,6 @@
+/* Counts that someone opened the sign-up form (1.21.0): once per page load, no cookie, nothing about the person. Skipped when the browser says Do Not Track. */
+const Track = { sent: false, signup() { if (this.sent) return; this.sent = true; try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return; Rest.rpc('track', { k: 'signup_start' }).catch(() => {}); } catch (e) { /* counting is a nicety */ } } };
+
 /* Mediary 1.20.0 — "Get started" checklist (dashboard) and the in-app Help page (#help). Nothing here changes data: the first four steps tick themselves from what you have already done. */
 const Guide = {
   key() { return 'mediary.guide.' + (Org.current ? Org.current.id : 'local'); },
@@ -55,5 +58,25 @@ async function viewHelp(m) {
   const cfg = (typeof Site !== 'undefined' ? await Site.load() : {}) || {}, bits = [];
   if (cfg.support_email) bits.push(el('a', { class: 'btn sm pri', href: 'mailto:' + cfg.support_email }, 'Email ' + cfg.support_email));
   if (cfg.support_whatsapp) bits.push(el('a', { class: 'btn sm', href: 'https://wa.me/' + cfg.support_whatsapp, target: '_blank', rel: 'noopener' }, 'WhatsApp +' + cfg.support_whatsapp));
-  box.replaceChildren(el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, bits.length ? 'Please include your account email and, for payments, your receipt number or payment reference.' : 'Support contact details are being set up. Please check the public Help page.'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, bits, cloud ? el('a', { class: 'btn sm', href: '/help', target: '_blank', rel: 'noopener' }, 'Public Help page') : null));
+  box.replaceChildren(el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, bits.length ? 'Please include your account email and, for payments, your receipt number or payment reference.' : 'Support contact details are being set up. Please check the public Help page.'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, bits, cloud ? el('a', { class: 'btn sm', href: '/help', target: '_blank', rel: 'noopener' }, 'Public Help page') : null), cfg.hours ? el('p', { class: 'muted small', style: 'margin:10px 0 0' }, cfg.hours) : null);
+  if (cloud && Auth.session && !(Org.current && Org.current.platform)) m.append(supportForm());
+}
+
+/* "Send us a message" (1.21.0): stored for the platform owner, who replies from the Owner Console. Replies show here and arrive as a notification. */
+function supportForm() {
+  const topic = el('select', { id: 'sf-topic' }, Object.entries(SUP_TOPICS).map(([v, l]) => el('option', { value: v }, l))), subject = el('input', { id: 'sf-subject', maxlength: 120, placeholder: 'A short title, for example: My plan did not change' }),
+    body = el('textarea', { id: 'sf-body', rows: 5, maxlength: 4000, placeholder: 'What happened? Include your receipt number or payment reference if this is about a payment.', style: 'width:100%' }), mine = el('div', { id: 'sf-mine', style: 'margin-top:14px' });
+  const load = async () => {
+    try { const L = await Rest.rpc('support_mine', {}); mine.replaceChildren(L.length ? el('h4', { style: 'margin:0 0 6px' }, 'Your messages') : '', ...L.map(t => el('div', { class: 'sf-item', style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('div', {}, el('b', {}, t.subject), ' ', el('span', { class: 'chip st-' + (t.status === 'open' ? 'pending' : t.status === 'answered' ? 'approved' : 'draft') }, t.status === 'open' ? 'Waiting for a reply' : t.status === 'answered' ? 'Answered' : 'Closed'), ' ', el('span', { class: 'muted small' }, Con.ago(t.created_at))),
+      t.reply ? el('div', { class: 'okbox', style: 'white-space:pre-wrap;margin-top:6px' }, el('b', {}, 'Reply: '), t.reply) : null))); }
+    catch (e) { mine.replaceChildren(); }   // an older database has no support messages yet
+  };
+  const send = el('button', { class: 'btn pri', id: 'sf-send', onclick: async () => {
+    send.disabled = true;
+    try { await Rest.rpc('support_submit', { topic: topic.value, subject: subject.value, body: body.value, org: Org.current && Org.current.id !== 'local' ? Org.current.id : null }); toast('Message sent. We will reply here and by notification.', 's'); subject.value = ''; body.value = ''; await load(); }
+    catch (e) { toast(e.message || 'Could not send your message', 'e'); } finally { send.disabled = false; }
+  } }, 'Send message');
+  const card = el('div', { class: 'card', style: 'margin-top:16px', id: 'help-send' }, el('h3', {}, 'Send us a message'), el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'We reply here, and you also get a notification. You can send up to 5 messages a day.'),
+    el('div', { class: 'cols2' }, field('About', topic), field('Subject', subject)), field('Message', body), send, mine);
+  load(); return card;
 }

@@ -1,4 +1,4 @@
-# Mediary handoff — v1.20.0 (paste into a new chat)
+# Mediary handoff — v1.21.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -128,3 +128,11 @@ Trial = subscription with source 'trial' (grace 0) + row in account_trials (PK =
 - `lib/site-pages.js`: `landing()`, `sitemap()`, `robots()`, `seo()` (canonical/OG from PUBLIC_APP_URL; TITLEPATH maps page titles to paths). Routes `sitemap`, `robots`, `outletsitemap` in `api/site.js` + rewrites in `vercel.json`. `D.sitemapStories`, `R.sitemapXml`.
 - `src/app-guide.js`: `Guide` (checklist, per-outlet localStorage key `mediary.guide.<orgId>`), `viewHelp`, `HELP_TOPICS`. `help` added to both nav lists and the contributor whitelist.
 - Next: 1.21.0 support contact + analytics, 1.22.0 hardening.
+
+
+## 1.21.0 notes (support + analytics)
+- Tables `support_tickets`, `site_stats` (RLS on, no policies). Functions listed in CHANGELOG. `track(k)` accepts only landing / pricing / partners / signup_start. `platform_funnel(days)` derives most numbers from real tables.
+- App: `src/app-console-support.js` (`conSupport`, `conGrowthCard`, `SUP_TOPICS`); `supportForm()` and `Track` in `src/app-guide.js`; Console tab `support`.
+- Server: `api/t.js` (pixel, DNT-aware), `api/config.js` merges DB contact, `D.withSupport(env)` merges contact into public pages, 5-minute cache.
+- GOTCHA found: DOM `replaceChildren(array)` stringifies the array. Always spread (`...list.map(...)`).
+- Next: 1.22.0 hardening.

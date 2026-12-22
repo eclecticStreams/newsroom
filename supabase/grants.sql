@@ -168,3 +168,14 @@ revoke all on function public.platform_outlet_one(uuid), public.platform_outlets
   public.platform_payments_page(text, text, int, int), public.platform_audit_page(text, int, int), public.platform_overview_lists() from public, anon;
 grant execute on function public.platform_outlet_one(uuid), public.platform_outlets_page(text, text, text, int, int), public.platform_users_page(text, text, int, int), public.platform_accounts_page(text, int, int),
   public.platform_payments_page(text, text, int, int), public.platform_audit_page(text, int, int), public.platform_overview_lists() to authenticated;   -- each one checks for a platform owner itself
+
+
+-- ======== 1.21.0 ========
+-- support messages and visit counts
+revoke all on public.support_tickets, public.site_stats from anon, authenticated;
+revoke all on function public.support_submit(text, text, text, uuid), public.support_mine(), public.platform_support_page(text, text, int, int), public.platform_support_reply(uuid, text, boolean),
+  public.platform_support_status(uuid, text), public.platform_support_config_save(text, text, text), public.platform_funnel(int) from public, anon;
+grant execute on function public.support_submit(text, text, text, uuid), public.support_mine(), public.platform_support_page(text, text, int, int), public.platform_support_reply(uuid, text, boolean),
+  public.platform_support_status(uuid, text), public.platform_support_config_save(text, text, text), public.platform_funnel(int) to authenticated;   -- the platform_* ones check for a platform owner themselves
+revoke all on function public.support_public(), public.track(text) from public;
+grant execute on function public.support_public(), public.track(text) to anon, authenticated;     -- read-only contact details, and a counter that accepts only four known names
