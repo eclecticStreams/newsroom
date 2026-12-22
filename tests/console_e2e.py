@@ -42,7 +42,7 @@ try:
     A.goto(URL+'#console'); A.wait_for_selector('.stat'); time.sleep(.5)
     txt=A.locator('#main').inner_text(); ok('Outlets' in txt and '2' in A.locator('.stat .n').nth(0).inner_text(),'overview counts 2 outlets'); ok(A.locator('.stat .n').nth(1).inner_text()=='2','overview counts 2 people')
     if os.environ.get('SHOTS'): A.screenshot(path='/tmp/con-overview.png')
-    A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); ok(A.locator('tbody tr').count()==2,'outlets list shows both outlets'); A.locator('input[placeholder^="Search outlets"]').fill('beta'); ok(A.locator('tbody tr').count()==1,'outlet search filters')
+    A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); ok(A.locator('tbody tr').count()==2,'outlets list shows both outlets'); A.locator('input[placeholder^="Search outlets"]').fill('beta'); time.sleep(.9); ok(A.locator('tbody tr').count()==1,'outlet search filters')
     A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use'); ok('Beta Times' in A.locator('h2').first.inner_text(),'outlet page opens')
     if os.environ.get('SHOTS'): A.screenshot(path='/tmp/con-outlet.png',full_page=True)
     # limit + restrict tones/styles
@@ -55,12 +55,12 @@ try:
     B.goto(URL+'#studio/new/overlay-light'); time.sleep(.6); ok('studio/new' not in B.evaluate("location.hash"),'opening a blocked template is refused')
     B.goto(URL+'#pulse'); B.wait_for_selector('.stg .tcard'); ok(B.locator('.stg .tcard').count()==19 and B.locator('.toneb').count()==1,'Frontpage editor offers only allowed styles and tones')
     # suspend outlet
-    A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); A.locator('input[placeholder^="Search outlets"]').fill('beta'); A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use')
+    A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); A.locator('input[placeholder^="Search outlets"]').fill('beta'); time.sleep(.9); A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use')
     A.locator('select').first.select_option('suspended'); A.locator('input[placeholder^="e.g. Unpaid"]').fill('Unpaid invoice'); A.get_by_role('button',name='Save changes').click(); A.wait_for_selector('.modal button:has-text("Suspend outlet")'); A.locator('.modal button:has-text("Suspend outlet")').click(); time.sleep(1.2)
     ok([x for x in state()['organizations'] if x['slug']=='beta'][0]['status']=='suspended','outlet suspended')
     B.reload(); B.wait_for_selector('#gate'); gt=B.locator('#gate').inner_text(); ok('Beta Times is suspended' in gt and 'Unpaid invoice' in gt,'suspended outlet shows the blocked screen with the reason')
     A.goto(URL+'#console/outlets'); A.wait_for_selector('table'); ok(A.locator('.chip:has-text("Suspended")').count()==1,'owner list shows the suspended chip')
-    A.locator('input[placeholder^="Search outlets"]').fill('beta'); A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use'); A.locator('select').first.select_option('active'); A.get_by_role('button',name='Save changes').click(); time.sleep(1.2)
+    A.locator('input[placeholder^="Search outlets"]').fill('beta'); time.sleep(.9); A.get_by_role('link',name='Manage',exact=True).click(); A.wait_for_selector('text=What this outlet may use'); A.locator('select').first.select_option('active'); A.get_by_role('button',name='Save changes').click(); time.sleep(1.2)
     B.reload(); B.wait_for_function(READY); ok(True,'restored outlet opens again')
     # suspend person
     A.goto(URL+'#console/people'); A.wait_for_selector('table'); ok(A.locator('tbody tr').count()==2,'people list shows both people')

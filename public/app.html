@@ -321,7 +321,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.18.0" };
+const PP = { VERSION: "1.19.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -582,6 +582,32 @@ const Pager = {
     return P;
   }
 };
+
+/* ---------- Server-side paging (v1.19.0) ----------
+   For very large lists the database does the filtering, sorting and slicing and returns ONE page plus the total, so nothing big is downloaded.
+   Usage: const pg = Pager.remote('key', 25, (off, lim) => Rest.rpc('fn', { ..., lim, off }), rows => paint(rows));  pg.put(box, content);  pg.load(JSON.stringify(filters)) after a filter changes (goes back to page 1), pg.load() to refresh.
+   pg.all(fetch) collects every page (200 at a time, at most 5000 rows) for a CSV export. A slower earlier answer never overwrites a newer one. */
+Pager.remote = function (key, size, fetcher, onRows) {
+  const P = Pager.make(key, size); let seq = 0; P.rows = []; P.error = null;
+  P.load = async function (sig) {
+    if (sig !== undefined && sig !== P.sig) { P.sig = sig; P.page = 0; }
+    const my = ++seq;
+    try {
+      const r = await fetcher(P.page * P.size, P.size); if (my !== seq) return;
+      const total = Number(r.total) || 0, pages = Math.max(1, Math.ceil(total / P.size));
+      if (P.page >= pages && P.page > 0) { P.page = pages - 1; return P.load(); }   // the list shrank (a row was removed): step back
+      P.total = total; P.rows = r.rows || []; P.error = null; P.draw(pages, P.page * P.size, P.rows.length); onRows(P.rows);
+    } catch (e) { if (my === seq) { P.error = e; toast(e.message || 'Could not load this list', 'e'); } }
+  };
+  P.repaint = () => P.load();
+  P.all = async function (fetch, cap) {
+    const out = [], max = cap || 5000; let total = Infinity;
+    for (let off = 0; off < Math.min(total, max); off += 200) { const r = await fetch(off, 200); total = Number(r.total) || 0; out.push(...(r.rows || [])); if (!(r.rows || []).length) break; }
+    return out;
+  };
+  return P;
+};
+
 
 /* Mediary v1.2 — Supabase client (plain fetch, no dependency), auth, and two-way sync.
    Sync model: every synced record keeps `rev` = the updatedAt value last agreed with the cloud.
@@ -4461,7 +4487,7 @@ function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls
 
 async function conOverview(host, _a, fail) {
   try {
-    const [o, outlets] = await Promise.all([Con.get('platform_overview'), Con.get('platform_outlets')]);
+    const [o, ov] = await Promise.all([Con.get('platform_overview'), Con.get('platform_overview_lists')]), outlets = ov.near;   // 1.19.0: the database picks the few outlets that need attention
     const days = [], map = Object.fromEntries((o.signups || []).map(s => [String(s.day).slice(0, 10), s.users]));
     for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10); days.push([d, map[d] || 0]); }
     const mx = Math.max(1, ...days.map(d => d[1])), bw = 100 / days.length;
@@ -4469,8 +4495,8 @@ async function conOverview(host, _a, fail) {
     const near = [], idle = [];
     outlets.forEach(x => { [['max_stories', 'stories', 'stories'], ['max_members', 'members', 'team members'], ['max_graphics', 'graphics', 'graphics']].forEach(([k, f, n]) => { const lim = x.limits && x.limits[k]; if (lim && x[f] >= lim * 0.9) near.push(`${x.name}: ${x[f]} of ${lim} ${n}`); });
       if (x.status === 'active' && (!x.last_activity_ms || Date.now() - x.last_activity_ms > 30 * 86400000) && Date.now() - Date.parse(x.created_at) > 7 * 86400000) idle.push(x); });
-    const susp = outlets.filter(x => x.status === 'suspended');
-    const top = outlets.slice().sort((a, b) => b.stories - a.stories).slice(0, 5);
+    const susp = ov.suspended; idle.length = 0; idle.push(...ov.idle);
+    const top = ov.top;
     const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Morning Pulse (old)' };
     host.replaceChildren(
       el('div', { class: 'grid4', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px' },
@@ -4480,7 +4506,7 @@ async function conOverview(host, _a, fail) {
         el('div', { class: 'card' }, el('h3', {}, 'New sign-ups, last 30 days'), chart, el('div', { class: 'muted small', style: 'margin-top:6px' }, days[0][0] + ' → ' + days[29][0])),
         el('div', { class: 'card' }, el('h3', {}, 'Needs attention'),
           !susp.length && !near.length && !idle.length && !o.suspended_users ? el('div', { class: 'okbox' }, '✓ Nothing needs attention.') : el('div', {},
-            susp.length ? el('p', {}, el('b', {}, susp.length + ' suspended outlet' + (susp.length > 1 ? 's: ' : ': ')), susp.map(x => el('a', { href: '#console/outlet/' + x.id, style: 'margin-right:8px' }, x.name))) : null,
+            susp.length ? el('p', {}, el('b', {}, ov.suspended_n + ' suspended outlet' + (ov.suspended_n > 1 ? 's: ' : ': ')), susp.map(x => el('a', { href: '#console/outlet/' + x.id, style: 'margin-right:8px' }, x.name))) : null,
             o.suspended_users ? el('p', {}, el('b', {}, o.suspended_users + ' suspended '), el('a', { href: '#console/people' }, 'person(s)')) : null,
             near.length ? el('div', {}, el('b', {}, 'Near a limit'), el('ul', {}, near.map(t => el('li', {}, t)))) : null,
             idle.length ? el('div', {}, el('b', {}, 'No activity for 30 days'), el('ul', {}, idle.slice(0, 6).map(x => el('li', {}, el('a', { href: '#console/outlet/' + x.id }, x.name))))) : null))),
@@ -4491,28 +4517,27 @@ async function conOverview(host, _a, fail) {
 
 async function conOutlets(host, _a, fail) {
   try {
-    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div'), pg = Pager.make('con-outlets', 25);
-    const sorts = { new: (a, b) => b.created_at.localeCompare(a.created_at), stories: (a, b) => b.stories - a.stories, active: (a, b) => (b.last_activity_ms || 0) - (a.last_activity_ms || 0), name: (a, b) => a.name.localeCompare(b.name) };
-    const paint = () => {
-      const L = pg.apply(all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]), paint, JSON.stringify(f));
+    const f = { q: '', st: '', sort: 'new' }, box = el('div'), page = (off, lim) => Con.get('platform_outlets_page', { q: f.q, st: f.st, sort: f.sort, lim, off }),
+      pg = Pager.remote('con-outlets', 25, page, L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300);   // the database filters, sorts and pages (1.19.0)
+    const paint = L => {
       pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const lim = x.features && Object.values(x.features).some(v => Array.isArray(v) && v.length) || (x.limits && Object.values(x.limits).some(v => v));
           return el('tr', {}, el('td', {}, el('b', {}, x.name), el('div', { class: 'muted small' }, '/' + x.slug)), el('td', { class: 'small' }, x.owner_email || '—'), el('td', {}, x.members), el('td', {}, `${x.stories} (${x.published} live)`), el('td', {}, x.graphics),
             el('td', { class: 'small' }, Con.ago(x.last_activity_ms)), el('td', {}, x.status === 'suspended' ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active'), lim ? el('span', { class: 'chip', style: 'margin-left:4px', title: 'Has limits or restrictions' }, 'Restricted') : null),
             el('td', { style: 'text-align:right' }, el('a', { class: 'btn sm', href: '#console/outlet/' + x.id }, 'Manage'))); }))) : el('div', { class: 'empty' }, 'No outlets match.')));
     };
-    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search outlets, addresses or owners…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } })),
-      el('select', { onchange: e => { f.st = e.target.value; paint(); } }, [['', 'All statuses'], ['active', 'Active'], ['suspended', 'Suspended']].map(([v, l]) => el('option', { value: v }, l))),
-      el('select', { onchange: e => { f.sort = e.target.value; paint(); } }, [['new', 'Newest first'], ['stories', 'Most stories'], ['active', 'Most recently active'], ['name', 'Name A–Z']].map(([v, l]) => el('option', { value: v }, l))),
-      el('button', { class: 'btn', onclick: () => Con.save('mediary-outlets-' + todayISO() + '.csv', Con.csv(all, [['Outlet', x => x.name], ['Address', x => x.slug], ['Owner', x => x.owner_email], ['Status', x => x.status], ['People', x => x.members], ['Stories', x => x.stories], ['Published', x => x.published], ['Graphics', x => x.graphics], ['Created', x => Con.day(x.created_at)]])) }, '⬇ CSV')), box);
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search outlets, addresses or owners…', oninput: e => { f.q = e.target.value; reloadSoon(); } })),
+      el('select', { onchange: e => { f.st = e.target.value; reload(); } }, [['', 'All statuses'], ['active', 'Active'], ['suspended', 'Suspended']].map(([v, l]) => el('option', { value: v }, l))),
+      el('select', { onchange: e => { f.sort = e.target.value; reload(); } }, [['new', 'Newest first'], ['stories', 'Most stories'], ['active', 'Most recently active'], ['name', 'Name A–Z']].map(([v, l]) => el('option', { value: v }, l))),
+      el('button', { class: 'btn', onclick: async () => { try { const all = await pg.all(page); Con.save('mediary-outlets-' + todayISO() + '.csv', Con.csv(all, [['Outlet', x => x.name], ['Address', x => x.slug], ['Owner', x => x.owner_email], ['Status', x => x.status], ['People', x => x.members], ['Stories', x => x.stories], ['Published', x => x.published], ['Graphics', x => x.graphics], ['Created', x => Con.day(x.created_at)]])); } catch (e) { toast(e.message, 'e'); } } }, '⬇ CSV')), box);
+    reload();
   } catch (e) { fail(e); }
 }
 
 async function conOutlet(host, a, fail) {
   try {
-    const [all, members] = await Promise.all([Con.get('platform_outlets'), Con.get('platform_outlet_members', { org: a[0] })]);
-    const x = all.find(o => o.id === a[0]); if (!x) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Outlet not found'), el('a', { class: 'btn', href: '#console/outlets' }, 'Back to outlets'))); return; }
+    const [one, members] = await Promise.all([Con.get('platform_outlet_one', { org: a[0] }), Con.get('platform_outlet_members', { org: a[0] })]);
+    const x = one && one.id === a[0] ? one : null; if (!x) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Outlet not found'), el('a', { class: 'btn', href: '#console/outlets' }, 'Back to outlets'))); return; }
     const S = { status: x.status, reason: x.suspended_reason || '', note: x.note || '', limits: Object.assign({}, x.limits), tones: new Set(Array.isArray(x.features.tones) && x.features.tones.length ? x.features.tones : STUDIO_TONES.map(t => t.id)),
       families: new Set(Array.isArray(x.features.families) && x.features.families.length ? x.features.families : STUDIO_FAMILIES.map(f => f.id)), blocked: new Set(x.features.blocked_layouts || []),
       styles: new Set(Array.isArray(x.features.frontpage_styles) && x.features.frontpage_styles.length ? x.features.frontpage_styles : FRONTPAGE_STYLES.map(s => s.id)) };
@@ -4567,10 +4592,10 @@ async function conOutlet(host, a, fail) {
 
 async function conPeople(host, _a, fail) {
   try {
-    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), pg = Pager.make('con-people', 25);
+    const me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), page = (off, lim) => Con.get('platform_users_page', { q: f.q, flt: f.st, lim, off }),
+      pg = Pager.remote('con-people', 25, page, L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300);   // 1.19.0: server-side paging
     const act = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); route(); } catch (e) { toast(e.message, 'e'); } };
-    const paint = () => {
-      const L = pg.apply(all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
+    const paint = L => {
       pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(p => el('tr', {}, el('td', {}, el('b', {}, p.name || p.email), p.is_platform_admin ? el('span', { class: 'chip pub', style: 'margin-left:6px' }, 'Platform owner') : null, el('div', { class: 'muted small' }, p.email)),
           el('td', { class: 'small' }, p.outlets.length ? p.outlets.map(o => el('div', {}, el('a', { href: '#console/outlet/' + o.org_id }, o.name), ' · ' + o.role)) : el('span', { class: 'muted' }, 'none')), el('td', { class: 'small' }, Con.day(p.created_at)), el('td', { class: 'small' }, Con.ago(p.last_seen_at)),
@@ -4579,22 +4604,22 @@ async function conPeople(host, _a, fail) {
             !p.is_platform_admin ? el('button', { class: 'btn sm' + (p.suspended ? '' : ' danger'), onclick: async () => { if (p.suspended || await confirmDialog('Suspend ' + (p.name || p.email) + '?', 'They will lose access to every outlet until you restore them. Nothing is deleted.', 'Suspend')) act('platform_set_user', { target: p.id, new_suspended: !p.suspended }, p.suspended ? 'Restored' : 'Suspended'); } }, p.suspended ? 'Restore' : 'Suspend') : null,
             el('button', { class: 'btn sm ghost', style: 'margin-left:6px', onclick: async () => { if (await confirmDialog(p.is_platform_admin ? 'Remove owner access?' : 'Make a platform owner?', p.is_platform_admin ? (p.email + ' will no longer see the Owner Console.') : (p.email + ' will be able to see and control every outlet and person on the platform.'), p.is_platform_admin ? 'Remove access' : 'Make owner')) act('platform_set_admin', { target: p.id, make_admin: !p.is_platform_admin }, 'Updated'); } }, p.is_platform_admin ? 'Remove owner' : 'Make owner')])))) ) : el('div', { class: 'empty' }, 'No one matches.')));
     };
-    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search by name, email or outlet…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } })),
-      el('select', { onchange: e => { f.st = e.target.value; paint(); } }, [['', 'Everyone (' + all.length + ')'], ['suspended', 'Suspended'], ['owners', 'Platform owners'], ['none', 'Not in any outlet']].map(([v, l]) => el('option', { value: v }, l))),
-      el('button', { class: 'btn', onclick: () => Con.save('mediary-people-' + todayISO() + '.csv', Con.csv(all, [['Name', p => p.name], ['Email', p => p.email], ['Outlets', p => p.outlets.map(o => o.name + ' (' + o.role + ')').join('; ')], ['Joined', p => Con.day(p.created_at)], ['Last seen', p => Con.day(p.last_seen_at)], ['Suspended', p => p.suspended ? 'yes' : 'no']])) }, '⬇ CSV')), box);
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search by name, email or outlet…', oninput: e => { f.q = e.target.value; reloadSoon(); } })),
+      el('select', { onchange: e => { f.st = e.target.value; reload(); } }, [['', 'Everyone'], ['suspended', 'Suspended'], ['owners', 'Platform owners'], ['none', 'Not in any outlet']].map(([v, l]) => el('option', { value: v }, l))),
+      el('button', { class: 'btn', onclick: async () => { try { const all = await pg.all(page); Con.save('mediary-people-' + todayISO() + '.csv', Con.csv(all, [['Name', p => p.name], ['Email', p => p.email], ['Outlets', p => p.outlets.map(o => o.name + ' (' + o.role + ')').join('; ')], ['Joined', p => Con.day(p.created_at)], ['Last seen', p => Con.day(p.last_seen_at)], ['Suspended', p => p.suspended ? 'yes' : 'no']])); } catch (e) { toast(e.message, 'e'); } } }, '⬇ CSV')), box);
+    reload();
   } catch (e) { fail(e); }
 }
 
 async function conActivity(host, _a, fail) {
   try {
-    const ALL = await Con.get('platform_audit_log', { max_rows: 300 }), pg = Pager.make('con-activity', 50), paint = () => {
-    const L = pg.apply(ALL, paint, 'a');
-    pg.put(host, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
+    const f = { q: '' }, box = el('div'), pg = Pager.remote('con-activity', 50, (off, lim) => Con.get('platform_audit_page', { q: f.q, lim, off }), L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300), paint = L => {
+    pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.summary ? d.summary : d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
         return el('tr', {}, el('td', { class: 'small', style: 'white-space:nowrap' }, Dt.stamp(Date.parse(a.at))), el('td', { class: 'small' }, a.actor_email || '—'), el('td', {}, CON_ACTIONS[a.action] || a.action), el('td', {}, a.target_name || '—'), el('td', { class: 'small muted' }, det)); }))) : el('div', { class: 'empty' }, 'No changes recorded yet. Every suspension, limit and permission change you make is listed here.')));
     };
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { id: 'act-q', placeholder: 'Search activity: who, what, which outlet or person…', oninput: e => { f.q = e.target.value; reloadSoon(); } }))), box);
+    reload();
   } catch (e) { fail(e); }
 }
 
@@ -4679,13 +4704,13 @@ async function conTemplates(host, a, fail) {
 /* ----- Accounts: who is on which plan, complimentary access, overrides ----- */
 async function conAccounts(host, a, fail) {
   try {
-    const [people, plans] = await Promise.all([Con.get('platform_accounts'), Con.get('platform_plans')]);
-    let q = ''; const pg = Pager.make('con-accounts', 25);
+    const plans = await Con.get('platform_plans');
+    let q = ''; const pg = Pager.remote('con-accounts', 25, (off, lim) => Con.get('platform_accounts_page', { q, lim, off }), L => paint(L)), reload = () => pg.load(q), reloadSoon = debounce(reload, 300);   // 1.19.0: server-side paging
     const tbl = el('div', { class: 'card', style: 'overflow-x:auto' });
-    const paint = () => { const L = pg.apply(people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)), paint, q);
+    const paint = L => {
       pg.put(tbl, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const ac = x.account || {}, lim = (ac.limits || {}).max_owned_outlets; return el('tr', {}, el('td', {}, el('b', {}, x.name || x.email), el('div', { class: 'muted small' }, x.email)), el('td', {}, ac.plan_name + (x.overrides ? ' · overrides' : '')), el('td', {}, ac.status + (ac.subscribed_plan && ac.subscribed_plan !== ac.plan_id ? ' (ended)' : '')), el('td', {}, ac.period_end ? Con.day(ac.period_end) : '—'), el('td', {}, (ac.owned_outlets || 0) + (lim != null ? ' / ' + lim : '')), el('td', {}, el('button', { class: 'btn sm', onclick: () => manage(x) }, 'Manage'))); })))); };
-    host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } }), tbl); paint();
+    host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim(); reloadSoon(); } }), tbl); reload();
     function manage(x) {
       const ac = x.account || {}, sub = x.subscription || {}, ov = x.overrides || { limits: {}, features: {} };
       const S = { plan: sub.plan_id || 'free', cycle: sub.cycle || 'monthly', status: sub.status || 'free', end: sub.current_period_end ? String(sub.current_period_end).slice(0, 10) : '', grace: sub.grace_days == null ? 7 : sub.grace_days, limits: Object.assign({}, ov.limits), reason: '' };
@@ -4764,15 +4789,15 @@ async function conStorage(host, a, fail) {
 /* ----- Payments (v1.12.0) ----- */
 async function conPayments(host, a, fail) {
   try {
-    const [P, api] = await Promise.all([Con.get('platform_payments'), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
-    const T = P.totals || {}, ps = (api && api.paystack) || {}, rows = P.rows || [];
-    let flt = 'all'; const pg = Pager.make('con-payments', 25);
+    const [P, api] = await Promise.all([Con.get('platform_payments', { max_rows: 1 }), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
+    const T = P.totals || {}, ps = (api && api.paystack) || {};
+    let flt = 'all', pq = ''; const page = (off, lim) => Con.get('platform_payments_page', { flt, q: pq, lim, off }), pg = Pager.remote('con-payments', 25, page, L => paint(L));   // 1.19.0: server-side paging
     const tick = (ok, yes, no) => el('li', { style: 'margin:4px 0' }, el('b', { style: 'color:' + (ok ? '#5fe3ad' : '#ffcb6b') }, ok ? '✓ ' : '✗ '), ok ? yes : no);
     const stChip = st => el('span', { class: 'chip' + (st === 'success' ? ' pub' : st === 'review' ? ' mp' : st === 'pending' ? '' : ' draft') }, BILL_STATUS[st] || st);
     const hook = location.origin + '/api/paystack-webhook';
     const tbl = el('div', { style: 'overflow-x:auto' });
-    const draw = () => {
-      const list = pg.apply(rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review')), draw, flt);
+    const draw = () => pg.load(flt + '|' + pq), drawSoon = debounce(draw, 300);
+    const paint = list => {
       pg.put(tbl, list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
         el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
           el('td', {}, stChip(r.status), r.provider === 'bank_transfer' ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Bank transfer') : null, r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null,
@@ -4790,11 +4815,11 @@ async function conPayments(host, a, fail) {
     };
     /* record a bank transfer that arrived outside Paystack. The database prices it the same way as checkout, then confirms it through the same path as an online payment. */
     const transferDialog = async () => {
-      let accts = [], plans = []; try { [accts, plans] = await Promise.all([Con.get('platform_accounts'), Rest.get('plans', 'select=id,name,price_monthly_kobo&order=sort')]); } catch (e) { toast(e.message, 'e'); return; }
+      let accts = [], plans = []; try { [accts, plans] = await Promise.all([Con.get('platform_accounts_page', { q: '', lim: 40, off: 0 }).then(r => r.rows), Rest.get('plans', 'select=id,name,price_monthly_kobo&order=sort')]); } catch (e) { toast(e.message, 'e'); return; }
       plans = plans.filter(p => p.price_monthly_kobo > 0);
       const ov = el('div', { class: 'modal-ov' }), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' }), info = el('div', { class: 'small muted', id: 'bt-info', style: 'margin:6px 0' });
       const find = el('input', { id: 'bt-q', placeholder: 'Type part of the email' }), acct = el('select', { id: 'bt-acct', size: 4, style: 'width:100%' });
-      const fill = () => { const t = find.value.toLowerCase(), L = accts.filter(a => !t || (a.email || '').toLowerCase().includes(t)).slice(0, 40); acct.replaceChildren(...L.map(a => el('option', { value: a.id }, (a.email || a.id) + (a.account && a.account.plan_name ? ' · ' + a.account.plan_name : '')))); if (L.length) acct.value = L[0].id; quote(); };
+      let fseq = 0; const fill = async () => { const my = ++fseq; try { const r = await Con.get('platform_accounts_page', { q: find.value.trim(), lim: 40, off: 0 }); if (my !== fseq) return; accts = r.rows; } catch (e) { return; } const L = accts; acct.replaceChildren(...L.map(a => el('option', { value: a.id }, (a.email || a.id) + (a.account && a.account.plan_name ? ' · ' + a.account.plan_name : '')))); if (L.length) acct.value = L[0].id; quote(); };
       const plan = el('select', { id: 'bt-plan' }, plans.map(p => el('option', { value: p.id }, p.name))), cyc = el('select', { id: 'bt-cycle' }, [['monthly', 'Monthly'], ['annual', 'Annual']].map(([v, l]) => el('option', { value: v }, l)));
       const amt = el('input', { id: 'bt-amount', type: 'number', min: 1, step: '0.01' }), ref = el('input', { id: 'bt-ref', placeholder: 'Bank reference or narration' }), day = el('input', { id: 'bt-date', type: 'date', value: todayISO() }), note = el('input', { id: 'bt-note', placeholder: 'Optional' });
       const why = el('input', { id: 'bt-reason', placeholder: 'Why the amount differs from the price' }), whyF = field('Reason for the different amount', why); whyF.style.display = 'none';
@@ -4806,7 +4831,7 @@ async function conPayments(host, a, fail) {
           expect = +q.charge_kobo; amt.value = (expect / 100).toString(); info.textContent = q.email + ' would pay ' + fmtNaira(expect) + ' (' + q.kind + (+q.founding_kobo ? ', includes the Founding Partner discount' : '') + (+q.credit_kobo ? ', after a credit of ' + fmtNaira(q.credit_kobo) : '') + ').'; diff(); }
         catch (e) { info.textContent = e.message; }
       }
-      find.addEventListener('input', fill); acct.addEventListener('change', quote); plan.addEventListener('change', quote); cyc.addEventListener('change', quote); amt.addEventListener('input', diff);
+      find.addEventListener('input', debounce(fill, 250)); acct.addEventListener('change', quote); plan.addEventListener('change', quote); cyc.addEventListener('change', quote); amt.addEventListener('input', diff);
       const go = el('button', { class: 'btn pri', id: 'bt-save', onclick: async () => {
         go.disabled = true; msg.textContent = '';
         try { const r = await Rest.rpc('payment_manual_record', { acct: acct.value, plan: plan.value, cyc: cyc.value, received_kobo: Math.round((+amt.value || 0) * 100), bank_ref: ref.value, received_at: day.value ? new Date(day.value + 'T12:00:00').toISOString() : null, note: note.value || null, reason: why.value || null });
@@ -4832,8 +4857,8 @@ async function conPayments(host, a, fail) {
         tick(ps.webhook_secret, 'Webhook signing secret found (optional)', 'No webhook signing secret: the older X-Paystack-Signature check is used (this works)')),
         el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Paystack webhook address: ', el('code', {}, hook), '. Event: charge.success. Mediary never asks for secrets in chat; they live only in Vercel and your SQL Editor.')),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('h3', { style: 'margin:0' }, 'Payments'),
-        el('span', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn sm pri', id: 'bt-new', onclick: () => transferDialog() }, 'Record bank transfer'), el('button', { class: 'btn sm', onclick: () => Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])) }, 'Download CSV'))),
-        el('div', { style: 'margin-top:10px' }, bar, tbl)),
+        el('span', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn sm pri', id: 'bt-new', onclick: () => transferDialog() }, 'Record bank transfer'), el('button', { class: 'btn sm', onclick: async () => { try { const rows = await pg.all(page); Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])); } catch (e) { toast(e.message, 'e'); } } }, 'Download CSV'))),
+        el('div', { style: 'margin-top:10px' }, bar, el('input', { id: 'pay-q', placeholder: 'Search email, reference, receipt or bank reference', style: 'max-width:380px;margin-bottom:10px', oninput: e => { pq = e.target.value.trim(); drawSoon(); } }), tbl)),
       (P.events || []).length ? el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent payment-server events'), el('table', { class: 'mtable' }, el('tbody', {}, P.events.map(e => el('tr', {}, el('td', { class: 'small' }, Con.day(e.at)), el('td', {}, e.outcome), el('td', { class: 'small muted' }, (e.reference || '') + (e.detail ? ' · ' + e.detail : ''))))))) : null);
   } catch (e) { fail(e); }
 }

@@ -79,13 +79,13 @@ async function conTemplates(host, a, fail) {
 /* ----- Accounts: who is on which plan, complimentary access, overrides ----- */
 async function conAccounts(host, a, fail) {
   try {
-    const [people, plans] = await Promise.all([Con.get('platform_accounts'), Con.get('platform_plans')]);
-    let q = ''; const pg = Pager.make('con-accounts', 25);
+    const plans = await Con.get('platform_plans');
+    let q = ''; const pg = Pager.remote('con-accounts', 25, (off, lim) => Con.get('platform_accounts_page', { q, lim, off }), L => paint(L)), reload = () => pg.load(q), reloadSoon = debounce(reload, 300);   // 1.19.0: server-side paging
     const tbl = el('div', { class: 'card', style: 'overflow-x:auto' });
-    const paint = () => { const L = pg.apply(people.filter(x => !q || (x.email + ' ' + (x.name || '')).toLowerCase().includes(q)), paint, q);
+    const paint = L => {
       pg.put(tbl, el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Person', 'Plan', 'Status', 'Ends', 'Outlets', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const ac = x.account || {}, lim = (ac.limits || {}).max_owned_outlets; return el('tr', {}, el('td', {}, el('b', {}, x.name || x.email), el('div', { class: 'muted small' }, x.email)), el('td', {}, ac.plan_name + (x.overrides ? ' · overrides' : '')), el('td', {}, ac.status + (ac.subscribed_plan && ac.subscribed_plan !== ac.plan_id ? ' (ended)' : '')), el('td', {}, ac.period_end ? Con.day(ac.period_end) : '—'), el('td', {}, (ac.owned_outlets || 0) + (lim != null ? ' / ' + lim : '')), el('td', {}, el('button', { class: 'btn sm', onclick: () => manage(x) }, 'Manage'))); })))); };
-    host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } }), tbl); paint();
+    host.replaceChildren(el('input', { placeholder: 'Search by name or email', style: 'margin-bottom:12px;max-width:340px', oninput: e => { q = e.target.value.trim(); reloadSoon(); } }), tbl); reload();
     function manage(x) {
       const ac = x.account || {}, sub = x.subscription || {}, ov = x.overrides || { limits: {}, features: {} };
       const S = { plan: sub.plan_id || 'free', cycle: sub.cycle || 'monthly', status: sub.status || 'free', end: sub.current_period_end ? String(sub.current_period_end).slice(0, 10) : '', grace: sub.grace_days == null ? 7 : sub.grace_days, limits: Object.assign({}, ov.limits), reason: '' };
@@ -164,15 +164,15 @@ async function conStorage(host, a, fail) {
 /* ----- Payments (v1.12.0) ----- */
 async function conPayments(host, a, fail) {
   try {
-    const [P, api] = await Promise.all([Con.get('platform_payments'), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
-    const T = P.totals || {}, ps = (api && api.paystack) || {}, rows = P.rows || [];
-    let flt = 'all'; const pg = Pager.make('con-payments', 25);
+    const [P, api] = await Promise.all([Con.get('platform_payments', { max_rows: 1 }), fetch('/api/billing?op=status').then(r => r.json()).catch(() => null)]);
+    const T = P.totals || {}, ps = (api && api.paystack) || {};
+    let flt = 'all', pq = ''; const page = (off, lim) => Con.get('platform_payments_page', { flt, q: pq, lim, off }), pg = Pager.remote('con-payments', 25, page, L => paint(L));   // 1.19.0: server-side paging
     const tick = (ok, yes, no) => el('li', { style: 'margin:4px 0' }, el('b', { style: 'color:' + (ok ? '#5fe3ad' : '#ffcb6b') }, ok ? '✓ ' : '✗ '), ok ? yes : no);
     const stChip = st => el('span', { class: 'chip' + (st === 'success' ? ' pub' : st === 'review' ? ' mp' : st === 'pending' ? '' : ' draft') }, BILL_STATUS[st] || st);
     const hook = location.origin + '/api/paystack-webhook';
     const tbl = el('div', { style: 'overflow-x:auto' });
-    const draw = () => {
-      const list = pg.apply(rows.filter(r => flt === 'all' || (flt === 'paid' && r.status === 'success') || (flt === 'failed' && ['failed', 'abandoned'].includes(r.status)) || (flt === 'review' && r.status === 'review')), draw, flt);
+    const draw = () => pg.load(flt + '|' + pq), drawSoon = debounce(draw, 300);
+    const paint = list => {
       pg.put(tbl, list.length ? el('table', { class: 'mtable' }, el('thead', {}, el('tr', {}, ['Date', 'Account', 'Plan', 'Amount', 'Status', 'Receipt / reference'].map(h => el('th', {}, h)))),
         el('tbody', {}, list.map(r => el('tr', {}, el('td', {}, Con.day(r.paid_at || r.created_at)), el('td', {}, r.email || '—'), el('td', {}, r.plan_name + ' · ' + r.cycle + (r.kind !== 'new' ? ' · ' + r.kind : '')), el('td', {}, fmtNaira(r.amount_kobo)),
           el('td', {}, stChip(r.status), r.provider === 'bank_transfer' ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Bank transfer') : null, r.failure_reason ? el('div', { class: 'muted small' }, r.failure_reason) : null,
@@ -190,11 +190,11 @@ async function conPayments(host, a, fail) {
     };
     /* record a bank transfer that arrived outside Paystack. The database prices it the same way as checkout, then confirms it through the same path as an online payment. */
     const transferDialog = async () => {
-      let accts = [], plans = []; try { [accts, plans] = await Promise.all([Con.get('platform_accounts'), Rest.get('plans', 'select=id,name,price_monthly_kobo&order=sort')]); } catch (e) { toast(e.message, 'e'); return; }
+      let accts = [], plans = []; try { [accts, plans] = await Promise.all([Con.get('platform_accounts_page', { q: '', lim: 40, off: 0 }).then(r => r.rows), Rest.get('plans', 'select=id,name,price_monthly_kobo&order=sort')]); } catch (e) { toast(e.message, 'e'); return; }
       plans = plans.filter(p => p.price_monthly_kobo > 0);
       const ov = el('div', { class: 'modal-ov' }), msg = el('div', { class: 'small', style: 'margin-top:8px;color:#ff9aa3' }), info = el('div', { class: 'small muted', id: 'bt-info', style: 'margin:6px 0' });
       const find = el('input', { id: 'bt-q', placeholder: 'Type part of the email' }), acct = el('select', { id: 'bt-acct', size: 4, style: 'width:100%' });
-      const fill = () => { const t = find.value.toLowerCase(), L = accts.filter(a => !t || (a.email || '').toLowerCase().includes(t)).slice(0, 40); acct.replaceChildren(...L.map(a => el('option', { value: a.id }, (a.email || a.id) + (a.account && a.account.plan_name ? ' · ' + a.account.plan_name : '')))); if (L.length) acct.value = L[0].id; quote(); };
+      let fseq = 0; const fill = async () => { const my = ++fseq; try { const r = await Con.get('platform_accounts_page', { q: find.value.trim(), lim: 40, off: 0 }); if (my !== fseq) return; accts = r.rows; } catch (e) { return; } const L = accts; acct.replaceChildren(...L.map(a => el('option', { value: a.id }, (a.email || a.id) + (a.account && a.account.plan_name ? ' · ' + a.account.plan_name : '')))); if (L.length) acct.value = L[0].id; quote(); };
       const plan = el('select', { id: 'bt-plan' }, plans.map(p => el('option', { value: p.id }, p.name))), cyc = el('select', { id: 'bt-cycle' }, [['monthly', 'Monthly'], ['annual', 'Annual']].map(([v, l]) => el('option', { value: v }, l)));
       const amt = el('input', { id: 'bt-amount', type: 'number', min: 1, step: '0.01' }), ref = el('input', { id: 'bt-ref', placeholder: 'Bank reference or narration' }), day = el('input', { id: 'bt-date', type: 'date', value: todayISO() }), note = el('input', { id: 'bt-note', placeholder: 'Optional' });
       const why = el('input', { id: 'bt-reason', placeholder: 'Why the amount differs from the price' }), whyF = field('Reason for the different amount', why); whyF.style.display = 'none';
@@ -206,7 +206,7 @@ async function conPayments(host, a, fail) {
           expect = +q.charge_kobo; amt.value = (expect / 100).toString(); info.textContent = q.email + ' would pay ' + fmtNaira(expect) + ' (' + q.kind + (+q.founding_kobo ? ', includes the Founding Partner discount' : '') + (+q.credit_kobo ? ', after a credit of ' + fmtNaira(q.credit_kobo) : '') + ').'; diff(); }
         catch (e) { info.textContent = e.message; }
       }
-      find.addEventListener('input', fill); acct.addEventListener('change', quote); plan.addEventListener('change', quote); cyc.addEventListener('change', quote); amt.addEventListener('input', diff);
+      find.addEventListener('input', debounce(fill, 250)); acct.addEventListener('change', quote); plan.addEventListener('change', quote); cyc.addEventListener('change', quote); amt.addEventListener('input', diff);
       const go = el('button', { class: 'btn pri', id: 'bt-save', onclick: async () => {
         go.disabled = true; msg.textContent = '';
         try { const r = await Rest.rpc('payment_manual_record', { acct: acct.value, plan: plan.value, cyc: cyc.value, received_kobo: Math.round((+amt.value || 0) * 100), bank_ref: ref.value, received_at: day.value ? new Date(day.value + 'T12:00:00').toISOString() : null, note: note.value || null, reason: why.value || null });
@@ -232,8 +232,8 @@ async function conPayments(host, a, fail) {
         tick(ps.webhook_secret, 'Webhook signing secret found (optional)', 'No webhook signing secret: the older X-Paystack-Signature check is used (this works)')),
         el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Paystack webhook address: ', el('code', {}, hook), '. Event: charge.success. Mediary never asks for secrets in chat; they live only in Vercel and your SQL Editor.')),
       el('div', { class: 'card', style: 'margin-top:14px' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('h3', { style: 'margin:0' }, 'Payments'),
-        el('span', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn sm pri', id: 'bt-new', onclick: () => transferDialog() }, 'Record bank transfer'), el('button', { class: 'btn sm', onclick: () => Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])) }, 'Download CSV'))),
-        el('div', { style: 'margin-top:10px' }, bar, tbl)),
+        el('span', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn sm pri', id: 'bt-new', onclick: () => transferDialog() }, 'Record bank transfer'), el('button', { class: 'btn sm', onclick: async () => { try { const rows = await pg.all(page); Con.save('mediary-payments-' + todayISO() + '.csv', Con.csv(rows, [['Date', r => Con.day(r.paid_at || r.created_at)], ['Account', r => r.email], ['Plan', r => r.plan_name], ['Cycle', r => r.cycle], ['Kind', r => r.kind], ['Amount (NGN)', r => r.amount_kobo / 100], ['Status', r => r.status], ['Receipt', r => r.receipt_no], ['Reference', r => r.reference], ['Note', r => r.failure_reason]])); } catch (e) { toast(e.message, 'e'); } } }, 'Download CSV'))),
+        el('div', { style: 'margin-top:10px' }, bar, el('input', { id: 'pay-q', placeholder: 'Search email, reference, receipt or bank reference', style: 'max-width:380px;margin-bottom:10px', oninput: e => { pq = e.target.value.trim(); drawSoon(); } }), tbl)),
       (P.events || []).length ? el('div', { class: 'card', style: 'margin-top:14px' }, el('h3', {}, 'Recent payment-server events'), el('table', { class: 'mtable' }, el('tbody', {}, P.events.map(e => el('tr', {}, el('td', { class: 'small' }, Con.day(e.at)), el('td', {}, e.outcome), el('td', { class: 'small muted' }, (e.reference || '') + (e.detail ? ' · ' + e.detail : ''))))))) : null);
   } catch (e) { fail(e); }
 }

@@ -1,4 +1,4 @@
-# Mediary handoff — v1.18.0 (paste into a new chat)
+# Mediary handoff — v1.19.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -114,3 +114,11 @@ Trial = subscription with source 'trial' (grace 0) + row in account_trials (PK =
 - Triggers: `Sync.publishDue()` in `src/cloud.js` (each 60 s sync), `D.publishDue()` in `api/site.js` before outlet pages, `api/publish-due.js` (CRON_SECRET guarded), the daily `api/cron-reminders.js`.
 - UI: `scheduleBox()` and `fmtLagos/lagosInput` in `src/app-news.js`; `statusChip(status, story)` shows "Scheduled · …". Times are entered as Lagos (+01:00).
 - Next: 1.19.0 server-side paging.
+
+
+## 1.19.0 notes (server-side paging)
+- `Pager.remote(key, size, fetcher, onRows)` in `src/pager.js`; `pg.load(sig)` reloads (sig change = back to page 1), `pg.all(fetch)` collects pages for CSV.
+- RPCs return `{total, rows}`: `platform_outlets_page(q,st,sort,lim,off)`, `platform_users_page(q,flt,lim,off)`, `platform_accounts_page(q,lim,off)`, `platform_payments_page(flt,q,lim,off)`, `platform_audit_page(q,lim,off)`; plus `platform_outlet_one(org)` and `platform_overview_lists()`. Page size is clamped 1–200.
+- Search boxes are debounced 300 ms; tests wait ~1 s after typing.
+- Stories/Graphics/Assignments stay client-side (local-first app).
+- Next: launch checklist (see claude/launch-checklist.md).

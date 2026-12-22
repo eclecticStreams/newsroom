@@ -159,3 +159,12 @@ revoke all on function public.trg_story_schedule() from public, anon, authentica
 revoke all on function public.publish_due_stories() from public;
 grant execute on function public.publish_due_stories() to anon, authenticated;
 
+
+
+-- ======== 1.19.0 ========
+-- server-side paging for the Owner Console
+revoke all on function public.platform_outlet_row(uuid) from public, anon, authenticated;   -- internal helper: only the functions below use it
+revoke all on function public.platform_outlet_one(uuid), public.platform_outlets_page(text, text, text, int, int), public.platform_users_page(text, text, int, int), public.platform_accounts_page(text, int, int),
+  public.platform_payments_page(text, text, int, int), public.platform_audit_page(text, int, int), public.platform_overview_lists() from public, anon;
+grant execute on function public.platform_outlet_one(uuid), public.platform_outlets_page(text, text, text, int, int), public.platform_users_page(text, text, int, int), public.platform_accounts_page(text, int, int),
+  public.platform_payments_page(text, text, int, int), public.platform_audit_page(text, int, int), public.platform_overview_lists() to authenticated;   -- each one checks for a platform owner itself

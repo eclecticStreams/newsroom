@@ -1,4 +1,12 @@
 # Changelog
+## 1.19.0 — Server-side paging for the Owner Console
+- **Outlets, People, Accounts, Payments and Activity** now ask the database for one page at a time (10 / 25 / 50 / 100 rows). Search, filters and sorting are done by the database too, so these lists stay fast with thousands of rows. "Showing 26–50 of 1,204" is the true total.
+- **Payments** gained a search box (email, reference, receipt or bank reference). **Activity** gained a search box and is no longer limited to the latest 300 entries. The bank-transfer account search asks the server as you type.
+- **CSV downloads** collect every page (200 rows at a time, up to 5,000 rows).
+- **Overview**: "Needs attention" and "Busiest outlets" now come from a small database summary instead of downloading every outlet. One outlet opens from its own call.
+- Database: `migrate-1.18-to-1.19.sql` (also schema.sql, grants.sql, verify-database.sql): `platform_outlets_page`, `platform_users_page`, `platform_accounts_page`, `platform_payments_page`, `platform_audit_page`, `platform_outlet_one`, `platform_overview_lists` (each checks for a platform owner) and a private helper `platform_outlet_row`. The old full-list functions stay, so nothing breaks if an old app talks to the new database.
+- Tests: `paging-selftest.sql` (43 checks, real PostgreSQL 16, migrated and fresh), `tests/paging_e2e.py` (21: 121 outlets, 90 payments, 120 activity rows); older tests adjusted only for the half-second search delay.
+- **Not paged on the server, by design**: Stories, Graphics library, Assignments and Founding Partner lists in each outlet. Outlet data is kept on the device so the app works offline; at newsroom scale this is fine. Revisit only if one outlet reaches many thousands of stories.
 ## 1.18.0 — Scheduled publishing
 - **Schedule an approved story**: in the story's Publishing card an approved story shows "Publish automatically": pick a date and time (always **Lagos time**) and press Schedule. Change time and Unschedule are there too. Past times are refused. The story list, desk and Frontpage show a "Scheduled · Tue 22 Dec, 08:30" chip.
 - **Only editors schedule**, and only an Approved story. Sending a story back, archiving it or publishing it by hand cancels the schedule. Writers cannot set a time.

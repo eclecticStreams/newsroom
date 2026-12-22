@@ -29,3 +29,29 @@ const Pager = {
     return P;
   }
 };
+
+/* ---------- Server-side paging (v1.19.0) ----------
+   For very large lists the database does the filtering, sorting and slicing and returns ONE page plus the total, so nothing big is downloaded.
+   Usage: const pg = Pager.remote('key', 25, (off, lim) => Rest.rpc('fn', { ..., lim, off }), rows => paint(rows));  pg.put(box, content);  pg.load(JSON.stringify(filters)) after a filter changes (goes back to page 1), pg.load() to refresh.
+   pg.all(fetch) collects every page (200 at a time, at most 5000 rows) for a CSV export. A slower earlier answer never overwrites a newer one. */
+Pager.remote = function (key, size, fetcher, onRows) {
+  const P = Pager.make(key, size); let seq = 0; P.rows = []; P.error = null;
+  P.load = async function (sig) {
+    if (sig !== undefined && sig !== P.sig) { P.sig = sig; P.page = 0; }
+    const my = ++seq;
+    try {
+      const r = await fetcher(P.page * P.size, P.size); if (my !== seq) return;
+      const total = Number(r.total) || 0, pages = Math.max(1, Math.ceil(total / P.size));
+      if (P.page >= pages && P.page > 0) { P.page = pages - 1; return P.load(); }   // the list shrank (a row was removed): step back
+      P.total = total; P.rows = r.rows || []; P.error = null; P.draw(pages, P.page * P.size, P.rows.length); onRows(P.rows);
+    } catch (e) { if (my === seq) { P.error = e; toast(e.message || 'Could not load this list', 'e'); } }
+  };
+  P.repaint = () => P.load();
+  P.all = async function (fetch, cap) {
+    const out = [], max = cap || 5000; let total = Infinity;
+    for (let off = 0; off < Math.min(total, max); off += 200) { const r = await fetch(off, 200); total = Number(r.total) || 0; out.push(...(r.rows || [])); if (!(r.rows || []).length) break; }
+    return out;
+  };
+  return P;
+};
+

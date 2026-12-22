@@ -26,7 +26,7 @@ function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls
 
 async function conOverview(host, _a, fail) {
   try {
-    const [o, outlets] = await Promise.all([Con.get('platform_overview'), Con.get('platform_outlets')]);
+    const [o, ov] = await Promise.all([Con.get('platform_overview'), Con.get('platform_overview_lists')]), outlets = ov.near;   // 1.19.0: the database picks the few outlets that need attention
     const days = [], map = Object.fromEntries((o.signups || []).map(s => [String(s.day).slice(0, 10), s.users]));
     for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10); days.push([d, map[d] || 0]); }
     const mx = Math.max(1, ...days.map(d => d[1])), bw = 100 / days.length;
@@ -34,8 +34,8 @@ async function conOverview(host, _a, fail) {
     const near = [], idle = [];
     outlets.forEach(x => { [['max_stories', 'stories', 'stories'], ['max_members', 'members', 'team members'], ['max_graphics', 'graphics', 'graphics']].forEach(([k, f, n]) => { const lim = x.limits && x.limits[k]; if (lim && x[f] >= lim * 0.9) near.push(`${x.name}: ${x[f]} of ${lim} ${n}`); });
       if (x.status === 'active' && (!x.last_activity_ms || Date.now() - x.last_activity_ms > 30 * 86400000) && Date.now() - Date.parse(x.created_at) > 7 * 86400000) idle.push(x); });
-    const susp = outlets.filter(x => x.status === 'suspended');
-    const top = outlets.slice().sort((a, b) => b.stories - a.stories).slice(0, 5);
+    const susp = ov.suspended; idle.length = 0; idle.push(...ov.idle);
+    const top = ov.top;
     const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Morning Pulse (old)' };
     host.replaceChildren(
       el('div', { class: 'grid4', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px' },
@@ -45,7 +45,7 @@ async function conOverview(host, _a, fail) {
         el('div', { class: 'card' }, el('h3', {}, 'New sign-ups, last 30 days'), chart, el('div', { class: 'muted small', style: 'margin-top:6px' }, days[0][0] + ' → ' + days[29][0])),
         el('div', { class: 'card' }, el('h3', {}, 'Needs attention'),
           !susp.length && !near.length && !idle.length && !o.suspended_users ? el('div', { class: 'okbox' }, '✓ Nothing needs attention.') : el('div', {},
-            susp.length ? el('p', {}, el('b', {}, susp.length + ' suspended outlet' + (susp.length > 1 ? 's: ' : ': ')), susp.map(x => el('a', { href: '#console/outlet/' + x.id, style: 'margin-right:8px' }, x.name))) : null,
+            susp.length ? el('p', {}, el('b', {}, ov.suspended_n + ' suspended outlet' + (ov.suspended_n > 1 ? 's: ' : ': ')), susp.map(x => el('a', { href: '#console/outlet/' + x.id, style: 'margin-right:8px' }, x.name))) : null,
             o.suspended_users ? el('p', {}, el('b', {}, o.suspended_users + ' suspended '), el('a', { href: '#console/people' }, 'person(s)')) : null,
             near.length ? el('div', {}, el('b', {}, 'Near a limit'), el('ul', {}, near.map(t => el('li', {}, t)))) : null,
             idle.length ? el('div', {}, el('b', {}, 'No activity for 30 days'), el('ul', {}, idle.slice(0, 6).map(x => el('li', {}, el('a', { href: '#console/outlet/' + x.id }, x.name))))) : null))),
@@ -56,28 +56,27 @@ async function conOverview(host, _a, fail) {
 
 async function conOutlets(host, _a, fail) {
   try {
-    const all = await Con.get('platform_outlets'); const f = { q: '', st: '', sort: 'new' }, box = el('div'), pg = Pager.make('con-outlets', 25);
-    const sorts = { new: (a, b) => b.created_at.localeCompare(a.created_at), stories: (a, b) => b.stories - a.stories, active: (a, b) => (b.last_activity_ms || 0) - (a.last_activity_ms || 0), name: (a, b) => a.name.localeCompare(b.name) };
-    const paint = () => {
-      const L = pg.apply(all.filter(x => (!f.st || x.status === f.st) && (!f.q || (x.name + ' ' + x.slug + ' ' + (x.owner_email || '')).toLowerCase().includes(f.q))).sort(sorts[f.sort]), paint, JSON.stringify(f));
+    const f = { q: '', st: '', sort: 'new' }, box = el('div'), page = (off, lim) => Con.get('platform_outlets_page', { q: f.q, st: f.st, sort: f.sort, lim, off }),
+      pg = Pager.remote('con-outlets', 25, page, L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300);   // the database filters, sorts and pages (1.19.0)
+    const paint = L => {
       pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Outlet', 'Owner', 'People', 'Stories', 'Graphics', 'Last activity', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(x => { const lim = x.features && Object.values(x.features).some(v => Array.isArray(v) && v.length) || (x.limits && Object.values(x.limits).some(v => v));
           return el('tr', {}, el('td', {}, el('b', {}, x.name), el('div', { class: 'muted small' }, '/' + x.slug)), el('td', { class: 'small' }, x.owner_email || '—'), el('td', {}, x.members), el('td', {}, `${x.stories} (${x.published} live)`), el('td', {}, x.graphics),
             el('td', { class: 'small' }, Con.ago(x.last_activity_ms)), el('td', {}, x.status === 'suspended' ? el('span', { class: 'chip st-pending' }, 'Suspended') : el('span', { class: 'chip pub' }, 'Active'), lim ? el('span', { class: 'chip', style: 'margin-left:4px', title: 'Has limits or restrictions' }, 'Restricted') : null),
             el('td', { style: 'text-align:right' }, el('a', { class: 'btn sm', href: '#console/outlet/' + x.id }, 'Manage'))); }))) : el('div', { class: 'empty' }, 'No outlets match.')));
     };
-    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search outlets, addresses or owners…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } })),
-      el('select', { onchange: e => { f.st = e.target.value; paint(); } }, [['', 'All statuses'], ['active', 'Active'], ['suspended', 'Suspended']].map(([v, l]) => el('option', { value: v }, l))),
-      el('select', { onchange: e => { f.sort = e.target.value; paint(); } }, [['new', 'Newest first'], ['stories', 'Most stories'], ['active', 'Most recently active'], ['name', 'Name A–Z']].map(([v, l]) => el('option', { value: v }, l))),
-      el('button', { class: 'btn', onclick: () => Con.save('mediary-outlets-' + todayISO() + '.csv', Con.csv(all, [['Outlet', x => x.name], ['Address', x => x.slug], ['Owner', x => x.owner_email], ['Status', x => x.status], ['People', x => x.members], ['Stories', x => x.stories], ['Published', x => x.published], ['Graphics', x => x.graphics], ['Created', x => Con.day(x.created_at)]])) }, '⬇ CSV')), box);
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search outlets, addresses or owners…', oninput: e => { f.q = e.target.value; reloadSoon(); } })),
+      el('select', { onchange: e => { f.st = e.target.value; reload(); } }, [['', 'All statuses'], ['active', 'Active'], ['suspended', 'Suspended']].map(([v, l]) => el('option', { value: v }, l))),
+      el('select', { onchange: e => { f.sort = e.target.value; reload(); } }, [['new', 'Newest first'], ['stories', 'Most stories'], ['active', 'Most recently active'], ['name', 'Name A–Z']].map(([v, l]) => el('option', { value: v }, l))),
+      el('button', { class: 'btn', onclick: async () => { try { const all = await pg.all(page); Con.save('mediary-outlets-' + todayISO() + '.csv', Con.csv(all, [['Outlet', x => x.name], ['Address', x => x.slug], ['Owner', x => x.owner_email], ['Status', x => x.status], ['People', x => x.members], ['Stories', x => x.stories], ['Published', x => x.published], ['Graphics', x => x.graphics], ['Created', x => Con.day(x.created_at)]])); } catch (e) { toast(e.message, 'e'); } } }, '⬇ CSV')), box);
+    reload();
   } catch (e) { fail(e); }
 }
 
 async function conOutlet(host, a, fail) {
   try {
-    const [all, members] = await Promise.all([Con.get('platform_outlets'), Con.get('platform_outlet_members', { org: a[0] })]);
-    const x = all.find(o => o.id === a[0]); if (!x) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Outlet not found'), el('a', { class: 'btn', href: '#console/outlets' }, 'Back to outlets'))); return; }
+    const [one, members] = await Promise.all([Con.get('platform_outlet_one', { org: a[0] }), Con.get('platform_outlet_members', { org: a[0] })]);
+    const x = one && one.id === a[0] ? one : null; if (!x) { host.replaceChildren(el('div', { class: 'card empty' }, el('h3', {}, 'Outlet not found'), el('a', { class: 'btn', href: '#console/outlets' }, 'Back to outlets'))); return; }
     const S = { status: x.status, reason: x.suspended_reason || '', note: x.note || '', limits: Object.assign({}, x.limits), tones: new Set(Array.isArray(x.features.tones) && x.features.tones.length ? x.features.tones : STUDIO_TONES.map(t => t.id)),
       families: new Set(Array.isArray(x.features.families) && x.features.families.length ? x.features.families : STUDIO_FAMILIES.map(f => f.id)), blocked: new Set(x.features.blocked_layouts || []),
       styles: new Set(Array.isArray(x.features.frontpage_styles) && x.features.frontpage_styles.length ? x.features.frontpage_styles : FRONTPAGE_STYLES.map(s => s.id)) };
@@ -132,10 +131,10 @@ async function conOutlet(host, a, fail) {
 
 async function conPeople(host, _a, fail) {
   try {
-    const all = await Con.get('platform_users'), me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), pg = Pager.make('con-people', 25);
+    const me = Auth.session.user.id, f = { q: '', st: '' }, box = el('div'), page = (off, lim) => Con.get('platform_users_page', { q: f.q, flt: f.st, lim, off }),
+      pg = Pager.remote('con-people', 25, page, L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300);   // 1.19.0: server-side paging
     const act = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); route(); } catch (e) { toast(e.message, 'e'); } };
-    const paint = () => {
-      const L = pg.apply(all.filter(p => (!f.st || (f.st === 'suspended' ? p.suspended : f.st === 'owners' ? p.is_platform_admin : !p.outlets.length)) && (!f.q || ((p.name || '') + ' ' + p.email + ' ' + p.outlets.map(o => o.name).join(' ')).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
+    const paint = L => {
       pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Person', 'Outlets', 'Joined', 'Last seen', 'Status', ''].map(h => el('th', {}, h)))),
         el('tbody', {}, L.map(p => el('tr', {}, el('td', {}, el('b', {}, p.name || p.email), p.is_platform_admin ? el('span', { class: 'chip pub', style: 'margin-left:6px' }, 'Platform owner') : null, el('div', { class: 'muted small' }, p.email)),
           el('td', { class: 'small' }, p.outlets.length ? p.outlets.map(o => el('div', {}, el('a', { href: '#console/outlet/' + o.org_id }, o.name), ' · ' + o.role)) : el('span', { class: 'muted' }, 'none')), el('td', { class: 'small' }, Con.day(p.created_at)), el('td', { class: 'small' }, Con.ago(p.last_seen_at)),
@@ -144,21 +143,21 @@ async function conPeople(host, _a, fail) {
             !p.is_platform_admin ? el('button', { class: 'btn sm' + (p.suspended ? '' : ' danger'), onclick: async () => { if (p.suspended || await confirmDialog('Suspend ' + (p.name || p.email) + '?', 'They will lose access to every outlet until you restore them. Nothing is deleted.', 'Suspend')) act('platform_set_user', { target: p.id, new_suspended: !p.suspended }, p.suspended ? 'Restored' : 'Suspended'); } }, p.suspended ? 'Restore' : 'Suspend') : null,
             el('button', { class: 'btn sm ghost', style: 'margin-left:6px', onclick: async () => { if (await confirmDialog(p.is_platform_admin ? 'Remove owner access?' : 'Make a platform owner?', p.is_platform_admin ? (p.email + ' will no longer see the Owner Console.') : (p.email + ' will be able to see and control every outlet and person on the platform.'), p.is_platform_admin ? 'Remove access' : 'Make owner')) act('platform_set_admin', { target: p.id, make_admin: !p.is_platform_admin }, 'Updated'); } }, p.is_platform_admin ? 'Remove owner' : 'Make owner')])))) ) : el('div', { class: 'empty' }, 'No one matches.')));
     };
-    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search by name, email or outlet…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } })),
-      el('select', { onchange: e => { f.st = e.target.value; paint(); } }, [['', 'Everyone (' + all.length + ')'], ['suspended', 'Suspended'], ['owners', 'Platform owners'], ['none', 'Not in any outlet']].map(([v, l]) => el('option', { value: v }, l))),
-      el('button', { class: 'btn', onclick: () => Con.save('mediary-people-' + todayISO() + '.csv', Con.csv(all, [['Name', p => p.name], ['Email', p => p.email], ['Outlets', p => p.outlets.map(o => o.name + ' (' + o.role + ')').join('; ')], ['Joined', p => Con.day(p.created_at)], ['Last seen', p => Con.day(p.last_seen_at)], ['Suspended', p => p.suspended ? 'yes' : 'no']])) }, '⬇ CSV')), box);
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { placeholder: 'Search by name, email or outlet…', oninput: e => { f.q = e.target.value; reloadSoon(); } })),
+      el('select', { onchange: e => { f.st = e.target.value; reload(); } }, [['', 'Everyone'], ['suspended', 'Suspended'], ['owners', 'Platform owners'], ['none', 'Not in any outlet']].map(([v, l]) => el('option', { value: v }, l))),
+      el('button', { class: 'btn', onclick: async () => { try { const all = await pg.all(page); Con.save('mediary-people-' + todayISO() + '.csv', Con.csv(all, [['Name', p => p.name], ['Email', p => p.email], ['Outlets', p => p.outlets.map(o => o.name + ' (' + o.role + ')').join('; ')], ['Joined', p => Con.day(p.created_at)], ['Last seen', p => Con.day(p.last_seen_at)], ['Suspended', p => p.suspended ? 'yes' : 'no']])); } catch (e) { toast(e.message, 'e'); } } }, '⬇ CSV')), box);
+    reload();
   } catch (e) { fail(e); }
 }
 
 async function conActivity(host, _a, fail) {
   try {
-    const ALL = await Con.get('platform_audit_log', { max_rows: 300 }), pg = Pager.make('con-activity', 50), paint = () => {
-    const L = pg.apply(ALL, paint, 'a');
-    pg.put(host, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
+    const f = { q: '' }, box = el('div'), pg = Pager.remote('con-activity', 50, (off, lim) => Con.get('platform_audit_page', { q: f.q, lim, off }), L => paint(L)), reload = () => pg.load(JSON.stringify(f)), reloadSoon = debounce(reload, 300), paint = L => {
+    pg.put(box, el('div', { class: 'card', style: 'padding:6px 10px;overflow:auto' }, L.length ? el('table', {}, el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'Target', 'Detail'].map(h => el('th', {}, h)))),
       el('tbody', {}, L.map(a => { const d = a.detail || {}; const det = d.summary ? d.summary : d.reason ? 'Reason: ' + d.reason : (d.to ? Object.entries(d.to).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.length + ' allowed' : v)).join(', ') || 'cleared' : '');
         return el('tr', {}, el('td', { class: 'small', style: 'white-space:nowrap' }, Dt.stamp(Date.parse(a.at))), el('td', { class: 'small' }, a.actor_email || '—'), el('td', {}, CON_ACTIONS[a.action] || a.action), el('td', {}, a.target_name || '—'), el('td', { class: 'small muted' }, det)); }))) : el('div', { class: 'empty' }, 'No changes recorded yet. Every suspension, limit and permission change you make is listed here.')));
     };
-    paint();
+    host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { id: 'act-q', placeholder: 'Search activity: who, what, which outlet or person…', oninput: e => { f.q = e.target.value; reloadSoon(); } }))), box);
+    reload();
   } catch (e) { fail(e); }
 }

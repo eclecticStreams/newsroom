@@ -229,6 +229,11 @@ with checks(area, what, ok) as (
   select 'schedule', 'the schedule guard trigger exists', exists (select 1 from pg_trigger where tgname = 'stories_schedule' and not tgisinternal)
   union all
   select 'schedule', 'anyone may ask for due stories to be published, but the guard function is private', has_function_privilege('anon', 'public.publish_due_stories()', 'execute') and not has_function_privilege('authenticated', 'public.trg_story_schedule()', 'execute')
+  -- 1.19.0 paging
+  union all
+  select 'paging', 'console page functions exist and only signed-in people may run them', (select count(*) from unnest(array['platform_outlet_one(uuid)','platform_outlets_page(text,text,text,integer,integer)','platform_users_page(text,text,integer,integer)','platform_accounts_page(text,integer,integer)','platform_payments_page(text,text,integer,integer)','platform_audit_page(text,integer,integer)','platform_overview_lists()']) f where has_function_privilege('authenticated', 'public.' || f, 'execute') and not has_function_privilege('anon', 'public.' || f, 'execute')) = 7
+  union all
+  select 'paging', 'the internal outlet helper is private', to_regprocedure('public.platform_outlet_row(uuid)') is not null and not has_function_privilege('authenticated', 'public.platform_outlet_row(uuid)', 'execute') and not has_function_privilege('anon', 'public.platform_outlet_row(uuid)', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
