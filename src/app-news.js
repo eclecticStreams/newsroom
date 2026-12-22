@@ -21,7 +21,10 @@ const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], [
 const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const STATUS = { draft: 'Draft', pending: 'Pending review', approved: 'Approved', published: 'Published', archived: 'Archived' };
-const statusChip = s => el('span', { class: 'chip st-' + (STATUS[s] ? s : 'draft') }, STATUS[s] || 'Draft');
+// Lagos date/time of a scheduled moment, e.g. "Tue 22 Dec, 8:00"
+const fmtLagos = iso => { try { return new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
+const lagosInput = iso => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return p.year + '-' + p.month + '-' + p.day + 'T' + (p.hour === '24' ? '00' : p.hour) + ':' + p.minute; } catch (e) { return ''; } };
+const statusChip = (s, story) => story && s === 'approved' && story.publishAt ? el('span', { class: 'chip st-approved', title: 'Goes live by itself' }, 'Scheduled · ' + fmtLagos(story.publishAt)) : el('span', { class: 'chip st-' + (STATUS[s] ? s : 'draft') }, STATUS[s] || 'Draft');
 const thumbImg = (src, cls) => src ? el('img', { class: cls || 'thumb', src, alt: '' }) : el('div', { class: cls || 'thumb', style: 'display:grid;place-items:center;color:#4f61a8;font-size:11px' }, 'No photo');
 
 const App = {
@@ -113,7 +116,7 @@ function viewDashboard(m) {
   const recent = S.slice(0, 6);
   const articles = el('div', { class: 'card' }, el('h3', {}, 'Recent articles'),
     recent.length ? el('table', {}, el('tbody', {}, recent.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
-      el('td', { style: 'width:74px' }, thumbImg(s.photo)), el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'width:150px;text-align:right' }, statusChip(s.status), ' ', s.includeInPulse ? el('span', { class: 'chip mp' }, 'Pulse') : null)))))
+      el('td', { style: 'width:74px' }, thumbImg(s.photo)), el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'width:150px;text-align:right' }, statusChip(s.status, s), ' ', s.includeInPulse ? el('span', { class: 'chip mp' }, 'Pulse') : null)))))
       : el('div', { class: 'empty' }, el('h3', {}, 'No stories yet'), el('p', {}, 'Create your first story to start building graphics.'), el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news')));
   const gs = Graphics.list.slice(0, 6);
   const graphics = el('div', { class: 'card' }, el('h3', {}, 'Recently generated graphics'),
@@ -146,7 +149,7 @@ function viewNews(m, args) {
       el('tbody', {}, L.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
         el('td', { style: 'width:78px' }, thumbImg(s.photo)),
         el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + (s.authorName ? ' · by ' + s.authorName : '') + (s.source ? ' · ' + s.source : ''))),
-        el('td', { class: 'hm muted' }, Dt.short(s.pubDate)), el('td', {}, statusChip(s.status)),
+        el('td', { class: 'hm muted' }, Dt.short(s.pubDate)), el('td', {}, statusChip(s.status, s)),
         Perm.canEdit() ? el('td', {}, s.includeInPulse ? el('span', { class: 'chip mp' }, '✓ Included') : el('span', { class: 'muted small' }, '—')) : null,
         el('td', { style: 'text-align:right;white-space:nowrap', onclick: e => e.stopPropagation() },
           el('button', { class: 'btn sm pri', onclick: () => App.go('editor/story/' + s.id) }, 'Generate Graphic'), ' ', Perm.canEdit() ? el('button', { class: 'btn sm', title: 'Open Graphic Studio with this story', onclick: () => App.go('studio/story/' + s.id) }, 'Studio') : null, ' ',
@@ -219,7 +222,7 @@ function viewStoryForm(m, id, asgId) {
   }
   function workflowCard(togMP) {
     const c = el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', {}, 'Publishing'),
-      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('span', { class: 'muted small' }, 'Status'), statusChip(orig.status || 'draft')),
+      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('span', { class: 'muted small' }, 'Status'), statusChip(orig.status || 'draft', orig)),
       field('Planned publish date', el('input', { type: 'date', value: s.plannedDate || '', oninput: e => { s.plannedDate = e.target.value; } }), 'optional · shows on the Schedule'));
     if (s.reviewNote && ['draft', 'pending'].includes(orig.status)) c.append(el('div', { class: 'callout' }, el('b', {}, 'Editor’s note: '), s.reviewNote));
     if (Perm.canEdit()) {
@@ -232,6 +235,7 @@ function viewStoryForm(m, id, asgId) {
         else if (orig.status === 'draft') q.push(['Publish now', 'published', 'btn pri']);
         else if (orig.status === 'published') q.push(['Archive', 'archived', 'btn']);
         else if (orig.status === 'archived') q.push(['Restore to draft', 'draft', 'btn']);
+        if (orig.status === 'approved') c.append(scheduleBox());
         if (q.length) c.append(el('div', { class: 'row', style: 'margin-top:12px;gap:8px;flex-wrap:wrap' }, q.map(([l, to, cls, ask]) => el('button', { class: cls + ' sm', onclick: async () => {
           let note; if (ask) { note = await askNote('Request changes', 'Tell the writer what to fix. They will see this note.'); if (note === null) return; }
           await save(false, to, note);
@@ -241,6 +245,21 @@ function viewStoryForm(m, id, asgId) {
       c.append(el('p', { class: 'muted small', style: 'margin:0' }, isLocked() ? 'This story is with the editors, so it can no longer be changed here.' : orig.status === 'pending' ? 'Submitted — waiting for an editor to review it.' : 'Save drafts as often as you like, then submit when it is ready for review.'));
     }
     return c;
+  }
+  // Scheduling (1.18.0): an approved story can go live by itself at a time you choose (Lagos time).
+  function scheduleBox() {
+    const inp = el('input', { type: 'datetime-local', id: 'sch-at', value: s.publishAt ? lagosInput(s.publishAt) : '' });
+    const box = el('div', { class: 'callout', id: 'sch-box', style: 'margin-top:12px' }, el('b', {}, 'Publish automatically'),
+      el('p', { class: 'muted small', style: 'margin:4px 0 8px' }, s.publishAt && orig.publishAt ? 'Goes live on ' + fmtLagos(orig.publishAt) + ' (Lagos time). Change it or cancel below.' : 'Pick a date and time (Lagos time). The story goes live by itself.'), inp,
+      el('div', { class: 'row', style: 'margin-top:8px;gap:8px;flex-wrap:wrap' },
+        el('button', { class: 'btn pri sm', id: 'sch-go', onclick: async () => {
+          if (!inp.value) { toast('Pick the date and time first.', 'w'); return; }
+          const d = new Date(inp.value + ':00+01:00');
+          if (isNaN(d) || d.getTime() < Date.now() - 120000) { toast('That time has already passed. Pick a time in the future.', 'w'); return; }
+          s.publishAt = d.toISOString(); s.plannedDate = inp.value.slice(0, 10); await save(false, 'approved', undefined, true);
+        } }, orig.publishAt ? 'Change time' : 'Schedule'),
+        orig.publishAt ? el('button', { class: 'btn sm', id: 'sch-off', onclick: async () => { s.publishAt = ''; await save(false, 'approved', undefined, true); toast('Schedule cancelled. The story stays approved.', 's'); } }, 'Unschedule') : null));
+    return box;
   }
   function buttonsCard() {
     if (isLocked()) return el('div', { class: 'card' }, el('a', { class: 'btn', href: '#news' }, '← Back to stories'), ' ', el('button', { class: 'btn pri', onclick: () => App.go('editor/story/' + s.id) }, 'Generate Graphic'));
@@ -256,7 +275,7 @@ function viewStoryForm(m, id, asgId) {
     if ((s.history || []).length) card.append(el('div', { style: 'margin-top:14px' }, el('b', { class: 'small' }, 'History'), el('ul', { class: 'hist' }, [...s.history].reverse().slice(0, 8).map(h => el('li', {}, new Date(h.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (h.by || '') + ' → ' + (STATUS[h.to] || h.to) + (h.note ? ' — “' + h.note + '”' : ''))))));
     return card;
   }
-  async function save(gen, toStatus, note) {
+  async function save(gen, toStatus, note, scheduled) {
     errs = {};
     if (toStatus) { s.status = toStatus; if (note !== undefined) s.reviewNote = note; else if (toStatus === 'pending') s.reviewNote = ''; }
     if (s.status === 'pending' && !((s.summary || '').trim() || (s.body || '').trim())) errs.headline = 'Add a summary or the story body before submitting for review.';
@@ -268,7 +287,7 @@ function viewStoryForm(m, id, asgId) {
     s.headline = s.headline.trim();
     try { const saved = clone(s); await Stories.save(saved); Object.assign(s, saved); } catch (e) { toast('Could not save: ' + e.message, 'e'); return; }
     if (asg || (!isNew && Sync.ready())) await Work.followStory(s, asg);
-    toast(s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
+    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
     if (gen) App.go('editor/story/' + s.id); else if (isNew) App.go('news/edit/' + s.id); else { orig = clone(s); draw(); }
   }
   draw();

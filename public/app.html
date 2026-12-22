@@ -321,7 +321,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.17.0" };
+const PP = { VERSION: "1.18.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -483,11 +483,12 @@ const Stories = {
   async load() { this.list = (await DB.all('stories')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); return this.list; },
   get(id) { return this.list.find(s => s.id === id); },
   blank() {
-    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: (Auth.session && Auth.session.profile && Auth.session.profile.default_byline) || '', plannedDate: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
+    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: (Auth.session && Auth.session.profile && Auth.session.profile.default_byline) || '', plannedDate: '', publishAt: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
   },
   async save(s) {
     s.updatedAt = Date.now();
     const before = this.get(s.id); if (!s.history) s.history = [];
+    if (s.status !== 'approved') s.publishAt = '';   // only an approved story can be scheduled
     if (!before || before.status !== s.status) { s.history.push({ at: s.updatedAt, by: Perm.myName(), to: s.status, note: s.reviewNote && s.status === 'draft' ? s.reviewNote : '' }); if (s.status === 'published' && !s.publishedMs) s.publishedMs = s.updatedAt; }
     if (!s.slug) s.slug = (slug(s.headline).slice(0, 60) + '-' + s.id.slice(-5)).replace(/^-/, '');
     if (!s.linkMode) s.linkMode = storyLinkMode(s);
@@ -728,12 +729,17 @@ const Sync = {
     if (!Sync.ready()) return;
     window.addEventListener('online', () => this.run()); clearInterval(this.timer); this.timer = setInterval(() => this.run(), 60000); this.run();
   },
+  // Scheduled stories whose time has come are published by the database (publish_due_stories). Any open app asks once a minute; the public site and the daily job ask too.
+  async publishDue() {
+    if (!Org.current || Org.current.platform || !Perm.canEdit()) return 0;
+    try { const n = await Rest.rpc('publish_due_stories', {}); return Number(n) > 0 ? 1 : 0; } catch (e) { return 0; }   // an older database has no such function: ignore
+  },
   async run() {
     if (!Sync.ready() || localStorage.getItem('pp_sync_paused_' + Org.current.id) === '1') return;
     if (this.running) { this.again = true; return; }
     this.running = true; this.set('syncing'); let changed = false;
     try {
-      changed = (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
+      changed = (await this.publishDue()) | (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
       this.last = Date.now(); this.set('ok');
     } catch (e) {
       if (isNetErr(e)) this.set('offline', `Offline — ${await this.countPending()} change(s) waiting`);
@@ -764,6 +770,8 @@ const Sync = {
     const row = { org_id: Org.current.id, id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, author_id: (s.authorId && s.authorId !== 'local') ? s.authorId : Auth.session.user.id, author_name: s.authorName || null, tags: s.tags || [], seo_title: s.seoTitle || null, seo_description: s.seoDescription || null, frontpage_eligible: s.frontpageEligible !== false, published_ms: s.publishedMs || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
     // planned_date is only sent when set (or when clearing a value that was synced), so outlets that have not yet run migrate-1.8-to-1.9.sql keep syncing
     if (s.plannedDate) { row.planned_date = s.plannedDate; s.plannedSynced = true; } else if (s.plannedSynced) { row.planned_date = null; s.plannedSynced = false; }
+    // publish_at (1.18.0) follows the same rule, so an outlet that has not run migrate-1.17-to-1.18.sql keeps syncing
+    if (s.publishAt) { row.publish_at = s.publishAt; s.publishSynced = true; } else if (s.publishSynced) { row.publish_at = null; s.publishSynced = false; }
     return row;
   },
   async pushStory(s) {
@@ -776,7 +784,7 @@ const Sync = {
       if (l && l.photoRemote && l.photoRemote.url === r.photo_url && l.photo) { photo = l.photo; photoRemote = l.photoRemote; }
       else { photo = await urlToDataUrl(r.photo_url); photoRemote = { hash: photo.startsWith('data:') ? await sha256Hex(photo) : '', url: r.photo_url }; }
     }
-    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', plannedDate: r.planned_date || '', plannedSynced: !!r.planned_date, frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
+    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', plannedDate: r.planned_date || '', plannedSynced: !!r.planned_date, publishAt: r.publish_at || '', publishSynced: !!r.publish_at, frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
     await DB.put('stories', s); const i = Stories.list.findIndex(x => x.id === s.id); if (i >= 0) Stories.list[i] = s; else Stories.list.push(s);
     Stories.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   },
@@ -4314,7 +4322,7 @@ function viewPulse(m) {
       const isLead = D.lead === s.id, si = D.supports.indexOf(s.id), sel = isLead || si >= 0;
       return el('div', { class: 'scard' + (sel ? ' sel' : '') }, thumbImg(s.photo, 'thumb'),
         el('div', { class: 'grow', style: 'min-width:0' }, el('div', { class: 't' }, s.headline), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate)),
-          el('div', { class: 'row', style: 'gap:6px;margin:5px 0' }, statusChip(s.status), !s.photo ? el('span', { class: 'chip', title: 'A placeholder is shown on the graphic' }, 'No photo') : null),
+          el('div', { class: 'row', style: 'gap:6px;margin:5px 0' }, statusChip(s.status, s), !s.photo ? el('span', { class: 'chip', title: 'A placeholder is shown on the graphic' }, 'No photo') : null),
           el('div', { class: 'row', style: 'gap:6px' },
             isLead ? el('span', { class: 'chip pub' }, '★ Lead') : el('button', { class: 'btn sm', onclick: () => setLead(s.id) }, D.lead ? 'Make lead' : 'Set as lead'),
             si >= 0 ? el('span', { class: 'chip pub' }, 'Supporting #' + (si + 1)) : (!isLead ? el('button', { class: 'btn sm', onclick: () => addSupport(s.id) }, '+ Supporting') : null),
@@ -5529,7 +5537,10 @@ const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], [
 const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const STATUS = { draft: 'Draft', pending: 'Pending review', approved: 'Approved', published: 'Published', archived: 'Archived' };
-const statusChip = s => el('span', { class: 'chip st-' + (STATUS[s] ? s : 'draft') }, STATUS[s] || 'Draft');
+// Lagos date/time of a scheduled moment, e.g. "Tue 22 Dec, 8:00"
+const fmtLagos = iso => { try { return new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
+const lagosInput = iso => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return p.year + '-' + p.month + '-' + p.day + 'T' + (p.hour === '24' ? '00' : p.hour) + ':' + p.minute; } catch (e) { return ''; } };
+const statusChip = (s, story) => story && s === 'approved' && story.publishAt ? el('span', { class: 'chip st-approved', title: 'Goes live by itself' }, 'Scheduled · ' + fmtLagos(story.publishAt)) : el('span', { class: 'chip st-' + (STATUS[s] ? s : 'draft') }, STATUS[s] || 'Draft');
 const thumbImg = (src, cls) => src ? el('img', { class: cls || 'thumb', src, alt: '' }) : el('div', { class: cls || 'thumb', style: 'display:grid;place-items:center;color:#4f61a8;font-size:11px' }, 'No photo');
 
 const App = {
@@ -5621,7 +5632,7 @@ function viewDashboard(m) {
   const recent = S.slice(0, 6);
   const articles = el('div', { class: 'card' }, el('h3', {}, 'Recent articles'),
     recent.length ? el('table', {}, el('tbody', {}, recent.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
-      el('td', { style: 'width:74px' }, thumbImg(s.photo)), el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'width:150px;text-align:right' }, statusChip(s.status), ' ', s.includeInPulse ? el('span', { class: 'chip mp' }, 'Pulse') : null)))))
+      el('td', { style: 'width:74px' }, thumbImg(s.photo)), el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'width:150px;text-align:right' }, statusChip(s.status, s), ' ', s.includeInPulse ? el('span', { class: 'chip mp' }, 'Pulse') : null)))))
       : el('div', { class: 'empty' }, el('h3', {}, 'No stories yet'), el('p', {}, 'Create your first story to start building graphics.'), el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news')));
   const gs = Graphics.list.slice(0, 6);
   const graphics = el('div', { class: 'card' }, el('h3', {}, 'Recently generated graphics'),
@@ -5654,7 +5665,7 @@ function viewNews(m, args) {
       el('tbody', {}, L.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
         el('td', { style: 'width:78px' }, thumbImg(s.photo)),
         el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + (s.authorName ? ' · by ' + s.authorName : '') + (s.source ? ' · ' + s.source : ''))),
-        el('td', { class: 'hm muted' }, Dt.short(s.pubDate)), el('td', {}, statusChip(s.status)),
+        el('td', { class: 'hm muted' }, Dt.short(s.pubDate)), el('td', {}, statusChip(s.status, s)),
         Perm.canEdit() ? el('td', {}, s.includeInPulse ? el('span', { class: 'chip mp' }, '✓ Included') : el('span', { class: 'muted small' }, '—')) : null,
         el('td', { style: 'text-align:right;white-space:nowrap', onclick: e => e.stopPropagation() },
           el('button', { class: 'btn sm pri', onclick: () => App.go('editor/story/' + s.id) }, 'Generate Graphic'), ' ', Perm.canEdit() ? el('button', { class: 'btn sm', title: 'Open Graphic Studio with this story', onclick: () => App.go('studio/story/' + s.id) }, 'Studio') : null, ' ',
@@ -5727,7 +5738,7 @@ function viewStoryForm(m, id, asgId) {
   }
   function workflowCard(togMP) {
     const c = el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', {}, 'Publishing'),
-      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('span', { class: 'muted small' }, 'Status'), statusChip(orig.status || 'draft')),
+      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('span', { class: 'muted small' }, 'Status'), statusChip(orig.status || 'draft', orig)),
       field('Planned publish date', el('input', { type: 'date', value: s.plannedDate || '', oninput: e => { s.plannedDate = e.target.value; } }), 'optional · shows on the Schedule'));
     if (s.reviewNote && ['draft', 'pending'].includes(orig.status)) c.append(el('div', { class: 'callout' }, el('b', {}, 'Editor’s note: '), s.reviewNote));
     if (Perm.canEdit()) {
@@ -5740,6 +5751,7 @@ function viewStoryForm(m, id, asgId) {
         else if (orig.status === 'draft') q.push(['Publish now', 'published', 'btn pri']);
         else if (orig.status === 'published') q.push(['Archive', 'archived', 'btn']);
         else if (orig.status === 'archived') q.push(['Restore to draft', 'draft', 'btn']);
+        if (orig.status === 'approved') c.append(scheduleBox());
         if (q.length) c.append(el('div', { class: 'row', style: 'margin-top:12px;gap:8px;flex-wrap:wrap' }, q.map(([l, to, cls, ask]) => el('button', { class: cls + ' sm', onclick: async () => {
           let note; if (ask) { note = await askNote('Request changes', 'Tell the writer what to fix. They will see this note.'); if (note === null) return; }
           await save(false, to, note);
@@ -5749,6 +5761,21 @@ function viewStoryForm(m, id, asgId) {
       c.append(el('p', { class: 'muted small', style: 'margin:0' }, isLocked() ? 'This story is with the editors, so it can no longer be changed here.' : orig.status === 'pending' ? 'Submitted — waiting for an editor to review it.' : 'Save drafts as often as you like, then submit when it is ready for review.'));
     }
     return c;
+  }
+  // Scheduling (1.18.0): an approved story can go live by itself at a time you choose (Lagos time).
+  function scheduleBox() {
+    const inp = el('input', { type: 'datetime-local', id: 'sch-at', value: s.publishAt ? lagosInput(s.publishAt) : '' });
+    const box = el('div', { class: 'callout', id: 'sch-box', style: 'margin-top:12px' }, el('b', {}, 'Publish automatically'),
+      el('p', { class: 'muted small', style: 'margin:4px 0 8px' }, s.publishAt && orig.publishAt ? 'Goes live on ' + fmtLagos(orig.publishAt) + ' (Lagos time). Change it or cancel below.' : 'Pick a date and time (Lagos time). The story goes live by itself.'), inp,
+      el('div', { class: 'row', style: 'margin-top:8px;gap:8px;flex-wrap:wrap' },
+        el('button', { class: 'btn pri sm', id: 'sch-go', onclick: async () => {
+          if (!inp.value) { toast('Pick the date and time first.', 'w'); return; }
+          const d = new Date(inp.value + ':00+01:00');
+          if (isNaN(d) || d.getTime() < Date.now() - 120000) { toast('That time has already passed. Pick a time in the future.', 'w'); return; }
+          s.publishAt = d.toISOString(); s.plannedDate = inp.value.slice(0, 10); await save(false, 'approved', undefined, true);
+        } }, orig.publishAt ? 'Change time' : 'Schedule'),
+        orig.publishAt ? el('button', { class: 'btn sm', id: 'sch-off', onclick: async () => { s.publishAt = ''; await save(false, 'approved', undefined, true); toast('Schedule cancelled. The story stays approved.', 's'); } }, 'Unschedule') : null));
+    return box;
   }
   function buttonsCard() {
     if (isLocked()) return el('div', { class: 'card' }, el('a', { class: 'btn', href: '#news' }, '← Back to stories'), ' ', el('button', { class: 'btn pri', onclick: () => App.go('editor/story/' + s.id) }, 'Generate Graphic'));
@@ -5764,7 +5791,7 @@ function viewStoryForm(m, id, asgId) {
     if ((s.history || []).length) card.append(el('div', { style: 'margin-top:14px' }, el('b', { class: 'small' }, 'History'), el('ul', { class: 'hist' }, [...s.history].reverse().slice(0, 8).map(h => el('li', {}, new Date(h.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (h.by || '') + ' → ' + (STATUS[h.to] || h.to) + (h.note ? ' — “' + h.note + '”' : ''))))));
     return card;
   }
-  async function save(gen, toStatus, note) {
+  async function save(gen, toStatus, note, scheduled) {
     errs = {};
     if (toStatus) { s.status = toStatus; if (note !== undefined) s.reviewNote = note; else if (toStatus === 'pending') s.reviewNote = ''; }
     if (s.status === 'pending' && !((s.summary || '').trim() || (s.body || '').trim())) errs.headline = 'Add a summary or the story body before submitting for review.';
@@ -5776,7 +5803,7 @@ function viewStoryForm(m, id, asgId) {
     s.headline = s.headline.trim();
     try { const saved = clone(s); await Stories.save(saved); Object.assign(s, saved); } catch (e) { toast('Could not save: ' + e.message, 'e'); return; }
     if (asg || (!isNew && Sync.ready())) await Work.followStory(s, asg);
-    toast(s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
+    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
     if (gen) App.go('editor/story/' + s.id); else if (isNew) App.go('news/edit/' + s.id); else { orig = clone(s); draw(); }
   }
   draw();
@@ -6185,7 +6212,7 @@ async function viewAssignments(m) {
         return el('tr', {}, el('td', {}, el('b', {}, a.title), el('div', { class: 'muted small' }, [a.category, a.brief ? a.brief.slice(0, 90) + (a.brief.length > 90 ? '…' : '') : ''].filter(Boolean).join(' · ')), a.responseNote ? el('div', { class: 'small', style: 'margin-top:3px' }, '💬 ' + a.responseNote) : null),
           el('td', {}, a.assigneeId ? a.assigneeName || 'Writer' : el('span', { class: 'chip as-pool' }, 'Pitch board')),
           el('td', { class: di.cls }, di.text), el('td', {}, pChip(a.priority)), el('td', {}, aChip(a.status)),
-          el('td', {}, a.storyId ? (st ? el('a', { href: '#news/edit/' + st.id }, (st.headline || '(untitled)').slice(0, 36), ' ', statusChip(st.status)) : el('span', { class: 'muted small' }, 'Linked')) : el('span', { class: 'muted' }, '—')),
+          el('td', {}, a.storyId ? (st ? el('a', { href: '#news/edit/' + st.id }, (st.headline || '(untitled)').slice(0, 36), ' ', statusChip(st.status, st)) : el('span', { class: 'muted small' }, 'Linked')) : el('span', { class: 'muted' }, '—')),
           el('td', { style: 'text-align:right;white-space:nowrap' }, el('button', { class: 'btn sm', onclick: () => openAssignmentForm(a, () => reload()) }, 'Edit'), ' ',
             ['submitted', 'accepted'].includes(a.status) ? el('button', { class: 'btn sm', onclick: () => act(() => Work.respond(a, 'done'), 'Marked done') }, 'Mark done') : null,
             ['done', 'cancelled'].includes(a.status) ? el('button', { class: 'btn sm', onclick: () => act(() => Work.respond(a, 'open'), 'Reopened') }, 'Reopen') : el('button', { class: 'btn sm ghost', onclick: () => act(() => Work.respond(a, 'cancelled'), 'Cancelled') }, 'Cancel'), ' ',
@@ -6318,7 +6345,7 @@ function viewContributorHome(m) {
   const paintAttn = extra => { const rows = [...fbRows, ...extra]; attn.replaceChildren(el('h3', {}, 'Needs your attention'), rows.length ? el('div', { class: 'stack', style: 'margin-top:8px' }, rows) : el('p', { class: 'muted', style: 'margin:8px 0 0' }, 'Nothing needs your attention. Nice and tidy.')); };
   paintAttn([]);
   const recent = mine.slice(0, 5), recentCard = el('div', { class: 'card' }, el('h3', {}, 'Your recent stories'),
-    recent.length ? el('table', {}, el('tbody', {}, recent.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) }, el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'text-align:right' }, statusChip(s.status)))))) : el('div', { class: 'empty' }, el('p', {}, 'You have not written a story yet.'), el('a', { class: 'btn pri', href: '#news/edit/new' }, 'Write your first story')));
+    recent.length ? el('table', {}, el('tbody', {}, recent.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) }, el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate))), el('td', { style: 'text-align:right' }, statusChip(s.status, s)))))) : el('div', { class: 'empty' }, el('p', {}, 'You have not written a story yet.'), el('a', { class: 'btn pri', href: '#news/edit/new' }, 'Write your first story')));
   m.append(attn, el('div', { class: 'two', style: 'margin-top:16px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)' }, recentCard, asg));
   if (Sync.ready()) Work.load().then(() => {
     const A = Work.list.filter(a => a.assigneeId === me && A_ACTIVE.includes(a.status)).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')), pool = Work.list.filter(a => !a.assigneeId && a.status === 'open').length;

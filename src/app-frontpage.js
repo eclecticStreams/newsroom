@@ -52,7 +52,7 @@ function viewPulse(m) {
       const isLead = D.lead === s.id, si = D.supports.indexOf(s.id), sel = isLead || si >= 0;
       return el('div', { class: 'scard' + (sel ? ' sel' : '') }, thumbImg(s.photo, 'thumb'),
         el('div', { class: 'grow', style: 'min-width:0' }, el('div', { class: 't' }, s.headline), el('div', { class: 'muted small' }, s.category + ' · ' + Dt.short(s.pubDate)),
-          el('div', { class: 'row', style: 'gap:6px;margin:5px 0' }, statusChip(s.status), !s.photo ? el('span', { class: 'chip', title: 'A placeholder is shown on the graphic' }, 'No photo') : null),
+          el('div', { class: 'row', style: 'gap:6px;margin:5px 0' }, statusChip(s.status, s), !s.photo ? el('span', { class: 'chip', title: 'A placeholder is shown on the graphic' }, 'No photo') : null),
           el('div', { class: 'row', style: 'gap:6px' },
             isLead ? el('span', { class: 'chip pub' }, '★ Lead') : el('button', { class: 'btn sm', onclick: () => setLead(s.id) }, D.lead ? 'Make lead' : 'Set as lead'),
             si >= 0 ? el('span', { class: 'chip pub' }, 'Supporting #' + (si + 1)) : (!isLead ? el('button', { class: 'btn sm', onclick: () => addSupport(s.id) }, '+ Supporting') : null),

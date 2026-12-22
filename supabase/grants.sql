@@ -151,3 +151,11 @@ grant execute on function public.trial_sweep(text), public.notifications_sweep(t
 revoke all on function public.payment_manual_quote(uuid, text, text), public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text), public.payment_review_resolve(uuid, boolean, text) from public, anon;
 grant execute on function public.payment_manual_quote(uuid, text, text), public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text), public.payment_review_resolve(uuid, boolean, text) to authenticated;   -- each checks for a platform owner itself
 
+
+
+-- ======== 1.18.0 ========
+-- scheduled publishing
+revoke all on function public.trg_story_schedule() from public, anon, authenticated;
+revoke all on function public.publish_due_stories() from public;
+grant execute on function public.publish_due_stories() to anon, authenticated;
+

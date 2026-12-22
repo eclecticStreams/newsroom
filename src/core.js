@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.17.0" };
+const PP = { VERSION: "1.18.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -167,11 +167,12 @@ const Stories = {
   async load() { this.list = (await DB.all('stories')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); return this.list; },
   get(id) { return this.list.find(s => s.id === id); },
   blank() {
-    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: (Auth.session && Auth.session.profile && Auth.session.profile.default_byline) || '', plannedDate: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
+    return { id: uid('story'), headline: '', category: 'Politics', summary: '', body: '', photo: null, pubDate: todayISO(), source: '', url: '', linkMode: 'site', byline: (Auth.session && Auth.session.profile && Auth.session.profile.default_byline) || '', plannedDate: '', publishAt: '', status: 'draft', includeInPulse: false, tags: [], seoTitle: '', seoDescription: '', frontpageEligible: true, verificationNotes: '', reviewNote: '', history: [], publishedMs: null, authorId: Perm.myId(), authorName: Perm.myName(), createdAt: Date.now(), updatedAt: Date.now() };
   },
   async save(s) {
     s.updatedAt = Date.now();
     const before = this.get(s.id); if (!s.history) s.history = [];
+    if (s.status !== 'approved') s.publishAt = '';   // only an approved story can be scheduled
     if (!before || before.status !== s.status) { s.history.push({ at: s.updatedAt, by: Perm.myName(), to: s.status, note: s.reviewNote && s.status === 'draft' ? s.reviewNote : '' }); if (s.status === 'published' && !s.publishedMs) s.publishedMs = s.updatedAt; }
     if (!s.slug) s.slug = (slug(s.headline).slice(0, 60) + '-' + s.id.slice(-5)).replace(/^-/, '');
     if (!s.linkMode) s.linkMode = storyLinkMode(s);

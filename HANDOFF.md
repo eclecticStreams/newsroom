@@ -1,4 +1,4 @@
-# Mediary handoff — v1.15.0 (paste into a new chat)
+# Mediary handoff — v1.18.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -107,3 +107,10 @@ Trial = subscription with source 'trial' (grace 0) + row in account_trials (PK =
 
 ## 1.17.0 — Manual bank transfers
 `payment_manual_record` inserts a payments row (provider/channel bank_transfer, unique manual_ref) and calls `billing_confirm_payment` (using the real billing secret, or a throw-away one inside the transaction if none is set) so all rules stay in one place. `payment_review_resolve` accepts/rejects status 'review' payments. UI: conPayments in app-console-plans.js (transferDialog, reviewDialog).
+
+
+## 1.18.0 notes (scheduled publishing)
+- `stories.publish_at` (timestamptz) set only on approved stories by editors; trigger `trg_story_schedule` guards it (bypassed by GUC `mediary.flip`); `publish_due_stories()` SECURITY DEFINER, callable by anon/authenticated, no input.
+- Triggers: `Sync.publishDue()` in `src/cloud.js` (each 60 s sync), `D.publishDue()` in `api/site.js` before outlet pages, `api/publish-due.js` (CRON_SECRET guarded), the daily `api/cron-reminders.js`.
+- UI: `scheduleBox()` and `fmtLagos/lagosInput` in `src/app-news.js`; `statusChip(status, story)` shows "Scheduled · …". Times are entered as Lagos (+01:00).
+- Next: 1.19.0 server-side paging.

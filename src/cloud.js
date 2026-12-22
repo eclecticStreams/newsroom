@@ -144,12 +144,17 @@ const Sync = {
     if (!Sync.ready()) return;
     window.addEventListener('online', () => this.run()); clearInterval(this.timer); this.timer = setInterval(() => this.run(), 60000); this.run();
   },
+  // Scheduled stories whose time has come are published by the database (publish_due_stories). Any open app asks once a minute; the public site and the daily job ask too.
+  async publishDue() {
+    if (!Org.current || Org.current.platform || !Perm.canEdit()) return 0;
+    try { const n = await Rest.rpc('publish_due_stories', {}); return Number(n) > 0 ? 1 : 0; } catch (e) { return 0; }   // an older database has no such function: ignore
+  },
   async run() {
     if (!Sync.ready() || localStorage.getItem('pp_sync_paused_' + Org.current.id) === '1') return;
     if (this.running) { this.again = true; return; }
     this.running = true; this.set('syncing'); let changed = false;
     try {
-      changed = (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
+      changed = (await this.publishDue()) | (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
       this.last = Date.now(); this.set('ok');
     } catch (e) {
       if (isNetErr(e)) this.set('offline', `Offline — ${await this.countPending()} change(s) waiting`);
@@ -180,6 +185,8 @@ const Sync = {
     const row = { org_id: Org.current.id, id: s.id, headline: s.headline, category: s.category || null, summary: s.summary || null, body: s.body || null, photo_url, pub_date: s.pubDate || null, source: s.source || null, url: s.url || null, byline: s.byline || null, author_id: (s.authorId && s.authorId !== 'local') ? s.authorId : Auth.session.user.id, author_name: s.authorName || null, tags: s.tags || [], seo_title: s.seoTitle || null, seo_description: s.seoDescription || null, frontpage_eligible: s.frontpageEligible !== false, published_ms: s.publishedMs || null, status: s.status, include_in_pulse: !!s.includeInPulse, link_mode: storyLinkMode(s), slug: s.slug || null, created_ms: s.createdAt || s.updatedAt, updated_ms: s.updatedAt, updated_by: Auth.session.user.id };
     // planned_date is only sent when set (or when clearing a value that was synced), so outlets that have not yet run migrate-1.8-to-1.9.sql keep syncing
     if (s.plannedDate) { row.planned_date = s.plannedDate; s.plannedSynced = true; } else if (s.plannedSynced) { row.planned_date = null; s.plannedSynced = false; }
+    // publish_at (1.18.0) follows the same rule, so an outlet that has not run migrate-1.17-to-1.18.sql keeps syncing
+    if (s.publishAt) { row.publish_at = s.publishAt; s.publishSynced = true; } else if (s.publishSynced) { row.publish_at = null; s.publishSynced = false; }
     return row;
   },
   async pushStory(s) {
@@ -192,7 +199,7 @@ const Sync = {
       if (l && l.photoRemote && l.photoRemote.url === r.photo_url && l.photo) { photo = l.photo; photoRemote = l.photoRemote; }
       else { photo = await urlToDataUrl(r.photo_url); photoRemote = { hash: photo.startsWith('data:') ? await sha256Hex(photo) : '', url: r.photo_url }; }
     }
-    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', plannedDate: r.planned_date || '', plannedSynced: !!r.planned_date, frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
+    const s = { id: r.id, headline: r.headline, category: r.category || 'Other', summary: r.summary || '', body: r.body || '', photo, photoRemote, pubDate: r.pub_date || '', source: r.source || '', url: r.url || '', byline: r.byline || '', authorId: r.author_id || null, authorName: r.author_name || '', tags: r.tags || [], seoTitle: r.seo_title || '', seoDescription: r.seo_description || '', plannedDate: r.planned_date || '', plannedSynced: !!r.planned_date, publishAt: r.publish_at || '', publishSynced: !!r.publish_at, frontpageEligible: r.frontpage_eligible !== false, publishedMs: r.published_ms || null, verificationNotes: priv ? priv.verification_notes || '' : (l ? l.verificationNotes || '' : ''), reviewNote: priv ? priv.review_note || '' : (l ? l.reviewNote || '' : ''), history: priv ? priv.history || [] : (l ? l.history || [] : []), status: r.status, includeInPulse: !!r.include_in_pulse, linkMode: r.link_mode, slug: r.slug, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms };
     await DB.put('stories', s); const i = Stories.list.findIndex(x => x.id === s.id); if (i >= 0) Stories.list[i] = s; else Stories.list.push(s);
     Stories.list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   },

@@ -15,6 +15,9 @@
     },
     "api/cron-reminders.js": {
       "maxDuration": 60
+    },
+    "api/publish-due.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

@@ -3,6 +3,7 @@
    Vercel sends "Authorization: Bearer <CRON_SECRET>" when the CRON_SECRET environment variable exists. Without the right secret this does nothing.
    Safe to call twice: reminders are recorded once each, and emails are claimed once each. */
 const crypto = require('crypto');
+const D2 = require('../lib/site-data');
 const { makeCore } = require('../lib/billing-core');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
@@ -20,10 +21,11 @@ function makeHandler(deps) {
       let renew = { skipped: true }; try { renew = await core.runAutoRenewals(30); } catch (e) { renew = { error: e.message }; }   // charges first, so the reminders below see the new end dates
       let founding = { skipped: true }; try { founding = await core.rpc('founding_sweep', { secret: D.env.BILLING_DB_SECRET }, null); } catch (e) { founding = { error: e.message }; }   // expire rewards, pause lapsed partners, discount-ending reminders
       let trials = { skipped: true }; try { trials = await core.rpc('trial_sweep', { secret: D.env.BILLING_DB_SECRET }, null); } catch (e) { trials = { error: e.message }; }   // trial ending reminders and ending
+      let sched = { skipped: true }; try { sched = { published: Number(await D2.publishDue()) || 0 }; } catch (e) { sched = { error: e.message }; }   // scheduled stories (safety net: the site and app also do this)
       const sweep = await core.rpc('notifications_sweep', { secret: D.env.BILLING_DB_SECRET }, null);
       let mailOut = { configured: core.mail.configured(), claimed: 0, sent: 0, failed: 0 };
       if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 60 });
-      return out(200, { renewals: renew, founding, trials, reminders_created: sweep && sweep.created, email: mailOut });
+      return out(200, { renewals: renew, founding, trials, scheduled: sched, reminders_created: sweep && sweep.created, email: mailOut });
     } catch (e) { return out(500, { message: e.message || 'Server error' }); }
   };
 }

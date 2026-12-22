@@ -222,6 +222,13 @@ with checks(area, what, ok) as (
     has_function_privilege('authenticated', 'public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text)', 'execute') and not has_function_privilege('anon', 'public.payment_manual_record(uuid, text, text, bigint, text, timestamptz, text, text)', 'execute')
     and has_function_privilege('authenticated', 'public.payment_review_resolve(uuid, boolean, text)', 'execute') and not has_function_privilege('anon', 'public.payment_review_resolve(uuid, boolean, text)', 'execute')
     and has_function_privilege('authenticated', 'public.payment_manual_quote(uuid, text, text)', 'execute') and not has_function_privilege('anon', 'public.payment_manual_quote(uuid, text, text)', 'execute')
+  -- 1.18.0 scheduled publishing
+  union all
+  select 'schedule', 'stories have a publish time that visitors cannot read', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'stories' and column_name = 'publish_at') and not has_column_privilege('anon', 'public.stories', 'publish_at', 'select')
+  union all
+  select 'schedule', 'the schedule guard trigger exists', exists (select 1 from pg_trigger where tgname = 'stories_schedule' and not tgisinternal)
+  union all
+  select 'schedule', 'anyone may ask for due stories to be published, but the guard function is private', has_function_privilege('anon', 'public.publish_due_stories()', 'execute') and not has_function_privilege('authenticated', 'public.trg_story_schedule()', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

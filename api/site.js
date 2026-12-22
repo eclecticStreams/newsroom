@@ -60,6 +60,7 @@ module.exports = async function handler(req, res) {
     }
     if (route === 'notfound') return send(res, 404, R.notFound(null), CACHE_404);
 
+    try { await D.publishDue(); } catch (e) { /* scheduled stories are only a nicety here: an older database has no such function, or Supabase is slow */ }   // 1.18.0: publish anything whose time has come before this page is built
     const outlet = await D.getOutlet(outletSlug);
     if (!outlet) return send(res, 404, R.notFound(null, 'We could not find that newsroom.'), CACHE_404);
     const cats = await D.getCategories(outlet.id), ctx = await context(req, outlet, cats);
