@@ -1,6 +1,7 @@
 'use strict';
 /* Mediary public newsroom — one Vercel function behind clean URLs (see vercel.json):
-     /                              platform page
+     /                              platform landing page (also /sitemap.xml and /robots.txt)
+     /<outlet>/sitemap.xml          that outlet's sitemap
      /<outlet>                      outlet homepage            ?page=2 for older stories
      /<outlet>/category/<category>  category page
      /<outlet>/story/<slug>         story page
@@ -25,6 +26,9 @@ function send(res, code, html, cache, extra) {
   res.setHeader('Content-Security-Policy', `default-src 'none'; img-src https: data:${devOrigin}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`);
   Object.entries(extra || {}).forEach(([k, v]) => res.setHeader(k, v));
   res.end(html);
+}
+function sendText(res, code, body, type, cache) {
+  res.statusCode = code; res.setHeader('Content-Type', type + '; charset=utf-8'); res.setHeader('Cache-Control', cache); res.setHeader('X-Content-Type-Options', 'nosniff'); res.end(body);
 }
 function origin(req) {
   if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
@@ -53,7 +57,9 @@ module.exports = async function handler(req, res) {
       return send(res, 200, P.pricing(plans, undefined, trial), 'public, max-age=0, s-maxage=300, stale-while-revalidate=900'); }
     if (route === 'partners') { let f = null; try { f = await D.foundingPublic(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } return send(res, 200, P.partners(f), 'public, max-age=0, s-maxage=60'); }
     if (route === 'terms' || route === 'privacy' || route === 'refunds' || route === 'help') return send(res, 200, P[route](), 'public, max-age=0, s-maxage=600');
-    if (route === 'platform') return send(res, 200, R.platformPage(), 'public, max-age=300, s-maxage=3600');
+    if (route === 'platform') return send(res, 200, P.landing(), 'public, max-age=300, s-maxage=3600');
+    if (route === 'sitemap') return sendText(res, 200, P.sitemap(process.env, origin(req)), 'application/xml', 'public, max-age=300, s-maxage=3600');
+    if (route === 'robots') return sendText(res, 200, P.robots(process.env, origin(req)), 'text/plain', 'public, max-age=300, s-maxage=3600');
     if (route === 'legacy') {
       const hit = await D.findLegacy(String(one(q.slug) || ''));
       return hit ? send(res, 301, '', 'public, max-age=0, s-maxage=600', { Location: `/${hit.outlet}/story/${hit.slug}` }) : send(res, 404, R.notFound(null, 'That story link is no longer available.'), CACHE_404);
@@ -65,6 +71,7 @@ module.exports = async function handler(req, res) {
     if (!outlet) return send(res, 404, R.notFound(null, 'We could not find that newsroom.'), CACHE_404);
     const cats = await D.getCategories(outlet.id), ctx = await context(req, outlet, cats);
 
+    if (route === 'outletsitemap') return sendText(res, 200, R.sitemapXml(ctx, await D.sitemapStories(outlet.id), cats), 'application/xml', CACHE_OK);
     if (route === 'home') return send(res, 200, R.homePage(ctx, Object.assign(await D.getStories(outlet.id, { page }), { page })), CACHE_OK);
     if (route === 'category') {
       const cat = cats.find(c => c.slug === String(one(q.cat) || '').toLowerCase());

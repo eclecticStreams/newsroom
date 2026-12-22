@@ -27,9 +27,12 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   const get = async (p, o) => { const r = await fetch(B + p, Object.assign({ redirect: 'manual' }, o)); return { s: r.status, h: r.headers, t: await r.text() }; };
 
   // ---- routing
-  let r = await get('/'); ok(r.s === 200 && r.t.includes('Sign in to your newsroom') && r.t.includes('/app'), 'platform page at /');
+  let r = await get('/'); ok(r.s === 200 && r.t.includes('Start free') && r.t.includes('Manage') && r.t.includes('href="/app"') && r.t.includes('og:title') && r.t.includes('application/ld+json'), 'landing page at / (with share-preview tags)');
   r = await get('/app'); ok(r.s === 200 && r.t.includes('<div id="app">'), '/app serves the newsroom app');
-  r = await get('/robots.txt'); ok(r.s === 200 && /Disallow: \/app/.test(r.t), 'robots.txt served');
+  r = await get('/robots.txt'); ok(r.s === 200 && /Disallow: \/app/.test(r.t) && /Sitemap: https?:\/\/[^\s]+\/sitemap\.xml/.test(r.t), 'robots.txt served, with the sitemap address');
+  r = await get('/sitemap.xml'); ok(r.s === 200 && /xml/.test(r.h.get('content-type')) && r.t.includes('/pricing') && r.t.includes('/terms') && !r.t.includes('/app<'), 'platform sitemap.xml lists the public pages and not the app');
+  r = await get('/pulsepoint/sitemap.xml'); ok(r.s === 200 && /xml/.test(r.h.get('content-type')) && r.t.includes('/pulsepoint/story/') && r.t.includes('/pulsepoint/category/') && !/<loc>[^<]*draft/i.test(r.t), 'outlet sitemap lists published stories and sections');
+  r = await get('/nope-outlet/sitemap.xml'); ok(r.s === 404, 'sitemap of an unknown outlet is 404');
   const home = await get('/pulsepoint'); ok(home.s === 200 && home.t.includes('PulsePoint Media'), 'outlet homepage /pulsepoint');
   r = await get('/pulsepoint/'); ok(r.s === 200, 'trailing slash tolerated');
   r = await get('/PulsePoint'); ok(r.s === 200, 'outlet address is case-insensitive');

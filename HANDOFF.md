@@ -1,4 +1,4 @@
-# Mediary handoff — v1.19.0 (paste into a new chat)
+# Mediary handoff — v1.20.0 (paste into a new chat)
 
 ## What it is
 Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
@@ -122,3 +122,9 @@ Trial = subscription with source 'trial' (grace 0) + row in account_trials (PK =
 - Search boxes are debounced 300 ms; tests wait ~1 s after typing.
 - Stories/Graphics/Assignments stay client-side (local-first app).
 - Next: launch checklist (see claude/launch-checklist.md).
+
+
+## 1.20.0 notes (polish)
+- `lib/site-pages.js`: `landing()`, `sitemap()`, `robots()`, `seo()` (canonical/OG from PUBLIC_APP_URL; TITLEPATH maps page titles to paths). Routes `sitemap`, `robots`, `outletsitemap` in `api/site.js` + rewrites in `vercel.json`. `D.sitemapStories`, `R.sitemapXml`.
+- `src/app-guide.js`: `Guide` (checklist, per-outlet localStorage key `mediary.guide.<orgId>`), `viewHelp`, `HELP_TOPICS`. `help` added to both nav lists and the contributor whitelist.
+- Next: 1.21.0 support contact + analytics, 1.22.0 hardening.

@@ -34,6 +34,18 @@
       "destination": "/api/site?route=legacy&slug=:slug"
     },
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/site?route=sitemap"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/site?route=robots"
+    },
+    {
+      "source": "/:outlet/sitemap.xml",
+      "destination": "/api/site?route=outletsitemap&outlet=:outlet"
+    },
+    {
       "source": "/pricing",
       "destination": "/api/site?route=pricing"
     },

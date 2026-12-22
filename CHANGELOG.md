@@ -1,4 +1,11 @@
 # Changelog
+## 1.20.0 — Pre-launch polish
+- **Landing page** at `/` (it was only a sign-in button): what Mediary is, Manage / Create / Publish, how it works, pricing teaser, Founding Media Partners link, FAQ. It describes only features that exist today. Written to be read on a phone.
+- **Search and sharing**: page titles, descriptions, canonical addresses and share-preview (Open Graph / Twitter) tags on every public Mediary page, a 1200×630 share image, `sitemap.xml` and a `robots.txt` that points to it. Each outlet also gets `/<outlet>/sitemap.xml` (home, sections and up to 1,000 newest published stories). Canonical and image addresses use `PUBLIC_APP_URL`; set it in Vercel.
+- **Get started card** on the owner/editor dashboard: brand, first story, first graphic, first publish tick themselves; "Invite your team" and "Open your public newsroom" tick when visited. "Hide this" removes it for that outlet on that browser.
+- **Help** in the app menu (`#help`): the checklist, how-to answers (stories, publishing and scheduling in Lagos time, graphics, Frontpage, team roles, plans and payment, your data) and the support email and WhatsApp from your settings.
+- Tests: `tests/guide_e2e.py` (11), three new sitemap/robots/landing checks in `tests/public_site.js`. No database change.
+- **Not verified**: how Google and WhatsApp actually render the previews (check after deploy with a share-preview tool); the support contact shows only if `SUPPORT_EMAIL` / `SUPPORT_WHATSAPP` are set in Vercel.
 ## 1.19.0 — Server-side paging for the Owner Console
 - **Outlets, People, Accounts, Payments and Activity** now ask the database for one page at a time (10 / 25 / 50 / 100 rows). Search, filters and sorting are done by the database too, so these lists stay fast with thousands of rows. "Showing 26–50 of 1,204" is the true total.
 - **Payments** gained a search box (email, reference, receipt or bank reference). **Activity** gained a search box and is no longer limited to the latest 300 entries. The bank-transfer account search asks the server as you type.

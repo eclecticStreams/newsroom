@@ -98,7 +98,7 @@ try:
     A.goto(URL+'#team'); A.wait_for_selector('text=Invite someone'); A.locator('input[placeholder="colleague@example.com"]').fill('dina@pp.test'); ok(A.locator('div.card select').last.locator('option').count()==3,'owner can invite 3 roles'); A.get_by_role('button',name='Invite').click(); time.sleep(.8)
     cd,D=newpage(b,'D'); D.goto(URL); D.wait_for_selector('#gate'); signup(D,'dina@pp.test','Dina Writer'); D.wait_for_selector('text=Invitations'); D.get_by_role('button',name='Join').click(); D.wait_for_function(READY); wait_sync(D)
     ok(D.evaluate("Org.current.role")=='contributor','D joined as contributor')
-    navs=D.evaluate("[...document.querySelectorAll('.nav a')].map(a=>a.dataset.nav)"); ok(navs==['dashboard','news','assignments','schedule','library','notifications','profile'],'contributor menu is limited: '+str(navs))
+    navs=D.evaluate("[...document.querySelectorAll('.nav a')].map(a=>a.dataset.nav)"); ok(navs==['dashboard','news','assignments','schedule','library','notifications','profile','help'],'contributor menu is limited: '+str(navs))
     D.goto(URL+'#brand'); time.sleep(.5); ok('Brand Settings' not in D.locator('#main h1').inner_text(),'contributor cannot open Brand Settings')
     ok(D.evaluate("Stories.list.length")==1,'D sees the outlet\'s published story')
     D.goto(URL+'#news/edit/new'); D.wait_for_selector('text=New story'); D.locator('label.f:has-text("Headline") input').first.fill('Dina draft story'); D.locator('label.f:has-text("Short summary") textarea').fill('Summary by Dina.')
