@@ -1,9 +1,9 @@
-/* PulsePoint Newsroom — rendering engine.
+/* Mediary — rendering engine.
    Templates are pure draw functions:  TEMPLATES[kind][styleId](d)
    `d` carries the 2D context, size, effective brand, loaded images and helpers,
    so every template reads logos, colours, contacts and labels from Brand Settings. */
 
-/* Both the Morning Pulse bulletin and the news graphics have 10 styles (ids 0-9). Each kind has its own set of layouts. */
+/* Both the classic Frontpage and the news graphics have 10 styles (ids 0-9). Each kind has its own set of layouts. */
 const PULSE_STYLES = [
   { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
   { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
@@ -270,11 +270,10 @@ function bottomBar(d, h) {
 }
 
 /* ---------- logo ---------- */
-function defaultLabel(d) { return d.b.outletName === undefined ? 'PULSEPOINT UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
+function defaultLabel(d) { return d.b.outletName === undefined ? 'MEDIARY UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
 /* Default wordmark for outlets that have not uploaded a logo: pulse line + the outlet's name. */
 function drawDefaultLogo(d, x, y, h, dark) {
-  if (d.b.outletName === undefined) return drawLegacyPulsePointLogo(d, x, y, h, dark); // graphics saved before v1.2
-  const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName || 'Your outlet').trim();
+  const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName === undefined ? 'Mediary' : d.b.outletName || 'Your outlet').trim(); // undefined: graphics saved before v1.2
   ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.04); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
   const mid = y + h * 0.45; ctx.moveTo(x, mid); ctx.lineTo(x + h * 0.14, mid); ctx.lineTo(x + h * 0.22, mid + h * 0.1); ctx.lineTo(x + h * 0.3, mid - h * 0.4); ctx.lineTo(x + h * 0.38, mid + h * 0.4); ctx.lineTo(x + h * 0.46, mid - h * 0.04); ctx.lineTo(x + h * 0.54, mid); ctx.stroke();
@@ -283,20 +282,6 @@ function drawDefaultLogo(d, x, y, h, dark) {
   ctx.fillStyle = ink; const base = y + h * 0.62; ctx.fillText(name, tx, base); const tw = Math.min(ctx.measureText(name).width, avail);
   ctx.fillStyle = c.primary; ctx.fillRect(tx, base + h * 0.1, Math.min(tw, h * 1.2), Math.max(3, h * 0.06)); ctx.restore();
   return { w: tx + tw - x, h };
-}
-function drawLegacyPulsePointLogo(d, x, y, h, dark) { // procedural PulsePoint wordmark (pre-1.2 graphics); (x,y)=top-left, h=total height
-  const { ctx, c } = d; const fs = h * 0.7; ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  const base = y + h * 0.66; const ink = dark ? c.secondary : c.accent;
-  // pulse line
-  ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.03); ctx.lineJoin = 'round'; ctx.beginPath();
-  const px = x, mid = y + h * 0.4; ctx.moveTo(px, mid); ctx.lineTo(px + h * 0.18, mid); ctx.lineTo(px + h * 0.26, mid + h * 0.1); ctx.lineTo(px + h * 0.34, mid - h * 0.4); ctx.lineTo(px + h * 0.42, mid + h * 0.4); ctx.lineTo(px + h * 0.5, mid - h * 0.04); ctx.lineTo(px + h * 0.6, mid); ctx.stroke();
-  let cx = x + h * 0.62; ctx.font = d.font('head', fs, 800, false); ctx.fillStyle = ink; ctx.fillText('Pulse', cx, base); cx += ctx.measureText('Pulse').width + h * 0.03;
-  ctx.fillStyle = c.primary; const th = fs * 0.62; ctx.beginPath(); ctx.moveTo(cx, base - th); ctx.lineTo(cx + th * 0.78, base - th / 2); ctx.lineTo(cx, base); ctx.closePath(); ctx.fill(); cx += th * 0.78 + h * 0.03;
-  ctx.fillText('Point', cx, base); const endX = cx + ctx.measureText('Point').width;
-  ctx.font = d.font('body', h * 0.2, 700, false); ctx.fillStyle = ink; const m = 'M E D I A'; const mw = ctx.measureText(m).width, mx = x + h * 0.62 + (endX - x - h * 0.62 - mw) / 2 + h * 0.02;
-  ctx.fillText(m, mx, y + h * 0.95); ctx.strokeStyle = hexA(dark ? c.secondary : '#ffffff', 0.45); ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(x + h * 0.7, y + h * 0.9); ctx.lineTo(mx - 10, y + h * 0.9); ctx.moveTo(mx + mw + 10, y + h * 0.9); ctx.lineTo(endX, y + h * 0.9); ctx.stroke(); ctx.restore();
-  return { w: endX - x, h };
 }
 /* Draws the uploaded logo (alternative if selected) or the default wordmark inside maxW×maxH, scaled by Brand "logo size". */
 function drawLogo(d, x, y, maxW, maxH, align, opts) {

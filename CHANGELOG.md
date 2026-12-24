@@ -1,4 +1,16 @@
 # Changelog
+## 1.32.1
+- Fixed: Vercel refused to deploy (`vercel.json` had header rules nested inside two other rules).
+- PulsePoint is now Mediary and Morning Pulse is now Frontpage, in the app, sample text and documents. Saved brand settings that still hold the old default masthead show "THE FRONTPAGE".
+- Two internal storage names keep the old word on purpose, so data saved on a device and old backup files are not lost. They are never shown.
+- `supabase/rename-old-outlet.sql` (optional) renames an outlet created by early versions.
+
+## 1.32.0 — Video memes
+- **Meme Studio → Video:** five original layouts, timed meme text (top, middle, bottom) or a white caption bar, trim, volume, replacement sound, small logo or own words, MP4 up to 1080p.
+- Layouts follow the meme categories in Owner Console → Meme library (hide a category to hide its layout).
+- Uses the Video Studio engine, so plan video length, monthly exports and the render setup apply. Either switch (Meme Studio or Video Studio) turns it off.
+- Database: `supabase/migrate-1.31-to-1.32.sql`.
+- Not included: video templates in the Mediary library, stickers or moving text by hand on video.
 ## 1.31.0 — Branded Video Studio
 - New **Video Studio**: upload a video, choose 9:16, 1:1, 4:5 or 16:9 and 1080p or 720p, add a frame, logo, handle, title, QR code, timed captions and lower thirds; trim, set volume or replace the sound.
 - Live preview using the same drawing as the finished video. Save frames for the team; drafts stay on the device.
@@ -207,7 +219,7 @@
 
 ## 1.8.5 — Frontpage PDF and 1+3 shortcut
 - The Frontpage: "⬇ PDF" downloads the front page as a one-page PDF in the chosen size (portrait, story, square or landscape proportions).
-- "Layout shortcut: 1 lead + 3 stories" sets the original Morning Pulse structure in one click (keeps the lead and picks up to 3 supporting stories, topping up from eligible stories).
+- "Layout shortcut: 1 lead + 3 stories" sets the original Frontpage structure in one click (keeps the lead and picks up to 3 supporting stories, topping up from eligible stories).
 - `exportPdf` now sizes the page to the artwork; A4 documents are unchanged. No database change.
 
 ## 1.8.4 — Per-template sizes, A4 documents
@@ -255,12 +267,12 @@
 - The owner can open the console even without belonging to an outlet. Last-seen is recorded per person.
 - **Database: run supabase/migrate-1.6-to-1.7.sql**, then verify-database.sql.
 ## 1.6.0 — 2026-12-13
-**The Frontpage** replaces Morning Pulse.
+**The Frontpage** replaces the earlier bulletin.
 - One front page = 1 lead + 2 to 9 supporting stories, drawn in **15 styles**, 4 tones (Dark, Light, Brand, Ink) and all 4 Studio sizes (Portrait, Story, Square, Landscape). Layouts adapt to the number of stories chosen.
-- Styles 0-9 are the ten Morning Pulse looks (same ids and names) rebuilt to adapt to story count and size: Classic, Breaking Redline, Editorial Prime, Global Desk, DataPoint, Frontline, Spotlight, Newsflash, Statement, Polaroid. They are re-creations, not pixel copies of the old 1149x1369 designs. New styles 10-14: Mosaic, Rundown, Magazine Cover, Split Page, Text Wire.
+- Styles 0-9 are the ten Frontpage looks (same ids and names) rebuilt to adapt to story count and size: Classic, Breaking Redline, Editorial Prime, Global Desk, DataPoint, Frontline, Spotlight, Newsflash, Statement, Polaroid. They are re-creations, not pixel copies of the old 1149x1369 designs. New styles 10-14: Mosaic, Rundown, Magazine Cover, Split Page, Text Wire.
 - Editor: style gallery with live thumbnails, tone and size buttons, headline override and photo adjust per story, move up/down, download this size or all 4 sizes, save to the Library.
 - The nav item is now "The Frontpage"; the toggle on each story reads "Include in The Frontpage" (same stored setting). Existing drafts carry over.
-- Saved Morning Pulse graphics are kept and still download with the original engine. "Edit / regenerate" on one opens it in The Frontpage with the same style, stories and date.
+- Saved Frontpage graphics are kept and still download with the original engine. "Edit / regenerate" on one opens it in The Frontpage with the same style, stories and date.
 - New graphics kind `frontpage`. **Database: run supabase/migrate-1.5-to-1.6.sql** (widens the graphics kind check), then verify-database.sql.
 ## 1.5.3 — 2026-12-13
 Graphic Studio: Announcements & promo family (80 templates). Studio now has **228 templates** (57 layouts x 4 tones) in four families, each at four sizes.
@@ -290,27 +302,27 @@ Graphic Studio and Brand Kit v2 (stage 1: the engine and the News core family).
 - Database: `graphics.kind` now accepts `studio` (migrate-1.4-to-1.5.sql, schema.sql, verify-database.sql updated).
 - Tests: tests/studio_render.py (40 templates x 4 sizes x 3 content cases), tests/studio_app.py (gallery, editor, save, library).
 ## 1.0.0 — 2026-12-09
-Initial MVP: dashboard, News Manager, graphic editor, Morning Pulse generator, Graphics Library, Brand Settings, 6 styles x 2 formats, offline QR, IndexedDB storage with JSON backup.
+Initial MVP: dashboard, News Manager, graphic editor, Frontpage generator, Graphics Library, Brand Settings, 6 styles x 2 formats, offline QR, IndexedDB storage with JSON backup.
 
 ## 1.1.0 — 2026-12-10
 Cloud accounts and sync (Supabase).
 - Sign up / sign in / forgot and reset password; roles: reader, staff, admin (first account is admin). Readers cannot enter the newsroom.
 - Admin Team page to change roles.
-- Two-way cloud sync of stories, graphics, Brand Settings and the Morning Pulse draft; photos and logos in cloud storage; offline queue; deletes propagate.
+- Two-way cloud sync of stories, graphics, Brand Settings and the Frontpage draft; photos and logos in cloud storage; offline queue; deletes propagate.
 - One-time upload of existing local data on first sign-in.
 - Per-story "Read More opens: our site article page / external link"; stable article slug; Brand Settings > Public site address.
 - Database schema with row-level security (supabase/schema.sql), tested for admin/staff/reader/anonymous access.
 
 ## 1.2.0 — 2026-12-10
-Mediary: the platform becomes multi-outlet. PulsePoint Media is now one outlet among many.
+Mediary: the platform becomes multi-outlet. The first outlet is now one among many.
 - Product renamed **Mediary** (title, sign-in, sidebar). Logo slot ready: drop the file at `src/assets/mediary-logo.png|svg|webp|jpg` and rebuild (text wordmark until then).
-- Any media outlet can create an account and its own **outlet**: separate newsroom, team, brand settings, stories, graphics and Morning Pulse draft. Outlets cannot see each other's drafts or data.
+- Any media outlet can create an account and its own **outlet**: separate newsroom, team, brand settings, stories, graphics and Frontpage draft. Outlets cannot see each other's drafts or data.
 - Outlet roles: **admin** (manages team) and **editor**. Invite people by email (they sign up or sign in with that email, then Join). Role changes, remove, leave; an outlet always keeps one admin.
 - Outlet switcher in the sidebar; last-used outlet reopens automatically; each outlet has its own offline store in the browser.
 - Cloud data, photo folders and sync are scoped per outlet (`org_id`). The first account is the platform admin.
-- Default branding is generic: logo wordmark and "… UPDATE" label come from the outlet name; no PulsePoint contacts/links baked in. Graphics saved before 1.2 keep their original look.
+- Default branding is generic: logo wordmark and "… UPDATE" label come from the outlet name; no Mediary contacts/links baked in. Graphics saved before 1.2 keep their original look.
 - Existing local data can be copied into a new outlet when you create it.
-- Schema v1.2 plus `migrate-1.1-to-1.2.sql` (moves v1.1 data into an outlet called "PulsePoint Media"; staff become editors, admins stay admins).
+- Schema v1.2 plus `migrate-1.1-to-1.2.sql` (moves v1.1 data into an outlet called "Mediary"; staff become editors, admins stay admins).
 - Removed: the reader "Staff access only" screen (reader accounts return with the public site).
 
 ## 1.3.0 — 2026-12-10
@@ -345,7 +357,7 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 - Pages (server-rendered, no JavaScript, mobile-first, in each outlet's own colours, fonts and logo): outlet homepage `/<outlet>` (lead story + grid, "Older stories" paging), category page `/<outlet>/category/<section>`, story page `/<outlet>/story/<slug>` (photo, byline, date, source, tags, related stories, share links, SEO title/description, share-card and NewsArticle data).
 - "Read More" / QR codes now open `<site address>/<outlet>/story/<slug>`; stories set to an external link still send the Read More button to that link, and their public page shows a "Continue on …" button. Old graphics with `/article/<slug>` links keep working (redirected when the slug is unambiguous).
 - Vercel: `vercel.json` (clean URLs, app moved to `/app`), one function `api/site.js`, edge caching (2 min, then serves stale while refreshing), security headers and a CSP that blocks all scripts. `/` is a small Mediary page.
-- Only published stories are public. Visitors use the publishable key and the database now lets them read only named columns: no author account ids, no internal fields, never `story_private`, never the Morning Pulse draft.
+- Only published stories are public. Visitors use the publishable key and the database now lets them read only named columns: no author account ids, no internal fields, never `story_private`, never the Frontpage draft.
 - Outlet addresses are now web addresses, so names like `app`, `api`, `admin`, `www` are reserved (existing outlets using one are reported by the migration, not changed).
 - Story photos are resized to 1600px and saved as JPEG (~80%) before upload; uploaded files are cached by browsers for a year (file names are content hashes).
 - App: "Your public newsroom" card on the Dashboard, "View ↗" buttons for published stories, site-address hint shows the outlet path.
@@ -368,10 +380,10 @@ Public newsroom: anyone can read an outlet's published stories without signing i
 
 ## 1.4.5 — 2026-12-12
 - News graphics now have 10 styles instead of 6. New: 6 Spotlight (big photo + bold colour headline card), 7 Newsflash (full-bleed photo, headline on the image, ticker strip), 8 Statement (slim diagonal photo banner, huge text-first headline, good when the photo is weak), 9 Polaroid (tilted photo print with tape, centred headline). All use the outlet's own logo or wordmark, colours, fonts, QR, footer and contacts, and adapt text to long or short headlines.
-- Morning Pulse keeps its 6 styles (The Frontpage in 1.6.0 will bring its own set). Saved graphics are untouched.
+- Frontpage keeps its 6 styles (The Frontpage in 1.6.0 will bring its own set). Saved graphics are untouched.
 - Test: tests/templates_render.py renders all 10 styles with short, long and no-photo content on two brands.
 
 ## 1.4.6 — 2026-12-12
-- Morning Pulse bulletin now has 10 styles instead of 6. New: 6 Spotlight (wide lead photo, colour headline card, supporting stories as photo rows), 7 Newsflash (full-bleed lead, ticker strip, numbered updates), 8 Statement (huge text-first headline beside a slanted photo), 9 Polaroid (tilted photo prints with tape). They adapt to the lead plus 1, 2 or 3 supporting stories, and to missing photos or a missing lead.
+- Frontpage bulletin now has 10 styles instead of 6. New: 6 Spotlight (wide lead photo, colour headline card, supporting stories as photo rows), 7 Newsflash (full-bleed lead, ticker strip, numbered updates), 8 Statement (huge text-first headline beside a slanted photo), 9 Polaroid (tilted photo prints with tape). They adapt to the lead plus 1, 2 or 3 supporting stories, and to missing photos or a missing lead.
 - Saved bulletins are untouched. The Frontpage in 1.6.0 will be a separate feature.
 - Test: tests/templates_render.py renders all 10 Pulse styles for full, long, partial, lead-only, no-photo and no-lead cases on two brands.

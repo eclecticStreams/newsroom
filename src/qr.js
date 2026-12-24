@@ -1,4 +1,4 @@
-/* PulsePoint — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
+/* Mediary — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
    Returns a boolean matrix. Algorithm follows the QR Code Model 2 spec. */
 const QR = (function () {
   const ECC_PER_BLOCK = {

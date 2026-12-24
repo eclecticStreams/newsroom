@@ -216,6 +216,7 @@ body.off-frontpage [data-nav="pulse"],body.off-frontpage [data-tab="pulse"],body
 body.off-meme [data-nav="meme"],body.off-meme [data-tab="meme"],body.off-meme #main a[href^="#meme"]{display:none!important}
 body.off-social [data-nav="social"],body.off-social [data-tab="social"],body.off-social #main a[href^="#social"]{display:none!important}
 body.off-video [data-nav="video"],body.off-video [data-tab="video"],body.off-video #main a[href^="#video"]{display:none!important}
+body.off-video #main a[href^="#meme/video"]{display:none!important}
 body.off-assignments [data-nav="assignments"],body.off-assignments [data-tab="assignments"],body.off-assignments #main a[href^="#assignments"]{display:none!important}
 body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],body.off-schedule #main a[href^="#schedule"]{display:none!important}
 </style></head>
@@ -228,7 +229,7 @@ const CLOUD = window.PP_CLOUD_TEST || {
   key: 'sb_publishable_CTuwZ22iDgyTqAOdHpMM9w_CDBL4BhL'
 };
 
-/* PulsePoint — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
+/* Mediary — offline QR code encoder (byte mode, ECC L/M, versions 1-40).
    Returns a boolean matrix. Algorithm follows the QR Code Model 2 spec. */
 const QR = (function () {
   const ECC_PER_BLOCK = {
@@ -366,10 +367,10 @@ const QR = (function () {
    Data is kept in four logically separate places:
      stories  : the news records (never touched by graphics)
      graphics : generated-graphic records (own config + brand snapshot + thumbnail)
-     kv       : brand settings, Morning Pulse working draft, misc
+     kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.31.0" };
+const PP = { VERSION: "1.32.1" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -442,7 +443,7 @@ const DEFAULT_BRAND = {
   handle: '', cornerStyle: 'soft', studioScale: 1,
   fontHead: 'Barlow Condensed', fontBody: 'Barlow', headWeight: 700, bodyWeight: 500,
   tagline: '',
-  labelIndividual: '', mastheadText: 'THE MORNING PULSE', pulseLeadLabel: 'PULSE UPDATE', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
+  labelIndividual: '', mastheadText: 'THE FRONTPAGE', pulseLeadLabel: 'TOP STORY', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
   whatsapp: '', email: '',
   socials: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   subMessage: 'Get real-time updates on the stories that matter to you.',
@@ -476,6 +477,8 @@ const Brand = {
       if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && out[k] && typeof out[k] === 'object') out[k] = Object.assign({}, out[k], over[k]);
       else if (over[k] !== undefined) out[k] = over[k];
     });
+    if (/^the morning pulse$/i.test(out.mastheadText || '')) out.mastheadText = 'THE FRONTPAGE';
+    if (out.pulseLeadLabel === 'PULSE UPDATE') out.pulseLeadLabel = 'TOP STORY';
     return out;
   },
   async save() { await DB.put('kv', { key: 'brand', value: this.current, updatedAt: Date.now() }); if (typeof Sync !== 'undefined') Sync.schedule(); },
@@ -934,7 +937,7 @@ const Sync = {
     return changed;
   },
 
-  /* settings: brand + Morning Pulse draft */
+  /* settings: brand + Frontpage draft */
   async syncSettings() {
     const remote = await Rest.get('settings', 'select=*&org_id=eq.' + Org.current.id), rmap = new Map(remote.map(r => [r.key, r])); let changed = 0;
     for (const key of (Perm.canEdit() ? ['brand', 'pulseDraft'] : ['brand'])) {
@@ -959,7 +962,7 @@ const Sync = {
 /* ---------- outlets (organisations) ---------- */
 const Org = {
   current: null, list: [], invites: [],
-  localOutlet: { id: 'local', name: 'PulsePoint Media', slug: 'local', role: 'owner' },
+  localOutlet: { id: 'local', name: 'Mediary', slug: 'local', role: 'owner' },
   dbName() { return !this.current || this.current.id === 'local' ? 'pulsepoint-newsroom' : 'mediary-' + this.current.id; },
   cacheKey() { return 'mt_orgs_' + (Auth.session ? Auth.session.user.id : ''); },
   async load() {
@@ -992,7 +995,7 @@ const Perm = {
   isPlatformAdmin() { return !!(Auth.session && Auth.session.profile && Auth.session.profile.is_platform_admin); },
   role() { return Org.current ? Org.current.role : 'owner'; },
   isOwner() { return this.role() === 'owner'; },
-  canEdit() { return this.role() === 'owner' || this.role() === 'editor'; },   // review, publish, brand, Morning Pulse
+  canEdit() { return this.role() === 'owner' || this.role() === 'editor'; },   // review, publish, brand, Frontpage
   isContributor() { return this.role() === 'contributor'; },
   myId() { return Auth.session ? Auth.session.user.id : 'local'; },
   myName() { const s = Auth.session; return s ? ((s.profile && s.profile.display_name) || s.user.name || s.user.email) : 'You'; },
@@ -1142,12 +1145,12 @@ async function legacyUpload(dataUrl, blob, folder) {
   await Media.putSupabase(path, blob); return Cloud.pub() + 'photos/' + path;
 }
 
-/* PulsePoint Newsroom — rendering engine.
+/* Mediary — rendering engine.
    Templates are pure draw functions:  TEMPLATES[kind][styleId](d)
    `d` carries the 2D context, size, effective brand, loaded images and helpers,
    so every template reads logos, colours, contacts and labels from Brand Settings. */
 
-/* Both the Morning Pulse bulletin and the news graphics have 10 styles (ids 0-9). Each kind has its own set of layouts. */
+/* Both the classic Frontpage and the news graphics have 10 styles (ids 0-9). Each kind has its own set of layouts. */
 const PULSE_STYLES = [
   { id: 0, name: 'Classic', blurb: 'The original layout (default).' },
   { id: 1, name: 'Breaking Redline', blurb: 'Full-bleed photo, red alert bands, urgent tone.' },
@@ -1414,11 +1417,10 @@ function bottomBar(d, h) {
 }
 
 /* ---------- logo ---------- */
-function defaultLabel(d) { return d.b.outletName === undefined ? 'PULSEPOINT UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
+function defaultLabel(d) { return d.b.outletName === undefined ? 'MEDIARY UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
 /* Default wordmark for outlets that have not uploaded a logo: pulse line + the outlet's name. */
 function drawDefaultLogo(d, x, y, h, dark) {
-  if (d.b.outletName === undefined) return drawLegacyPulsePointLogo(d, x, y, h, dark); // graphics saved before v1.2
-  const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName || 'Your outlet').trim();
+  const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName === undefined ? 'Mediary' : d.b.outletName || 'Your outlet').trim(); // undefined: graphics saved before v1.2
   ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.04); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
   const mid = y + h * 0.45; ctx.moveTo(x, mid); ctx.lineTo(x + h * 0.14, mid); ctx.lineTo(x + h * 0.22, mid + h * 0.1); ctx.lineTo(x + h * 0.3, mid - h * 0.4); ctx.lineTo(x + h * 0.38, mid + h * 0.4); ctx.lineTo(x + h * 0.46, mid - h * 0.04); ctx.lineTo(x + h * 0.54, mid); ctx.stroke();
@@ -1427,20 +1429,6 @@ function drawDefaultLogo(d, x, y, h, dark) {
   ctx.fillStyle = ink; const base = y + h * 0.62; ctx.fillText(name, tx, base); const tw = Math.min(ctx.measureText(name).width, avail);
   ctx.fillStyle = c.primary; ctx.fillRect(tx, base + h * 0.1, Math.min(tw, h * 1.2), Math.max(3, h * 0.06)); ctx.restore();
   return { w: tx + tw - x, h };
-}
-function drawLegacyPulsePointLogo(d, x, y, h, dark) { // procedural PulsePoint wordmark (pre-1.2 graphics); (x,y)=top-left, h=total height
-  const { ctx, c } = d; const fs = h * 0.7; ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  const base = y + h * 0.66; const ink = dark ? c.secondary : c.accent;
-  // pulse line
-  ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.03); ctx.lineJoin = 'round'; ctx.beginPath();
-  const px = x, mid = y + h * 0.4; ctx.moveTo(px, mid); ctx.lineTo(px + h * 0.18, mid); ctx.lineTo(px + h * 0.26, mid + h * 0.1); ctx.lineTo(px + h * 0.34, mid - h * 0.4); ctx.lineTo(px + h * 0.42, mid + h * 0.4); ctx.lineTo(px + h * 0.5, mid - h * 0.04); ctx.lineTo(px + h * 0.6, mid); ctx.stroke();
-  let cx = x + h * 0.62; ctx.font = d.font('head', fs, 800, false); ctx.fillStyle = ink; ctx.fillText('Pulse', cx, base); cx += ctx.measureText('Pulse').width + h * 0.03;
-  ctx.fillStyle = c.primary; const th = fs * 0.62; ctx.beginPath(); ctx.moveTo(cx, base - th); ctx.lineTo(cx + th * 0.78, base - th / 2); ctx.lineTo(cx, base); ctx.closePath(); ctx.fill(); cx += th * 0.78 + h * 0.03;
-  ctx.fillText('Point', cx, base); const endX = cx + ctx.measureText('Point').width;
-  ctx.font = d.font('body', h * 0.2, 700, false); ctx.fillStyle = ink; const m = 'M E D I A'; const mw = ctx.measureText(m).width, mx = x + h * 0.62 + (endX - x - h * 0.62 - mw) / 2 + h * 0.02;
-  ctx.fillText(m, mx, y + h * 0.95); ctx.strokeStyle = hexA(dark ? c.secondary : '#ffffff', 0.45); ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(x + h * 0.7, y + h * 0.9); ctx.lineTo(mx - 10, y + h * 0.9); ctx.moveTo(mx + mw + 10, y + h * 0.9); ctx.lineTo(endX, y + h * 0.9); ctx.stroke(); ctx.restore();
-  return { w: endX - x, h };
 }
 /* Draws the uploaded logo (alternative if selected) or the default wordmark inside maxW×maxH, scaled by Brand "logo size". */
 function drawLogo(d, x, y, maxW, maxH, align, opts) {
@@ -2115,7 +2103,7 @@ async function makeThumb(kind, cfg, brandEff) {
   };
 })();
 
-/* Morning Pulse bulletin templates — 1149 × 1369. Slot 0 = lead story, slots 1-3 = supporting. */
+/* Classic Frontpage templates — 1149 × 1369. Slot 0 = lead story, slots 1-3 = supporting. */
 (function () {
   const T = TEMPLATES.pulse;
   const slot = (d, i) => d.cfg.slots[i] ? { s: d.cfg.slots[i], img: d.imgs[i], xf: (d.cfg.slots[i].photo || {}) } : null;
@@ -2132,7 +2120,7 @@ async function makeThumb(kind, cfg, brandEff) {
     ctx.font = d.font('body', (o.size || 20) + 4, 700); ctx.fillText(Dt.weekday(iso), x + (o.icon || 28) + 12, y + 48); ctx.restore();
   }
   function masthead(d, x, y, w, size, o) {
-    o = o || {}; const { ctx, c, b } = d; const words = String(b.mastheadText || 'THE MORNING PULSE').toUpperCase().split(/\s+/).filter(Boolean);
+    o = o || {}; const { ctx, c, b } = d; const words = String(b.mastheadText || 'THE FRONTPAGE').toUpperCase().split(/\s+/).filter(Boolean);
     const top = words.length > 2 ? words.slice(0, -1).join(' ') : words[0], bot = words.length > 1 ? (words.length > 2 ? words[words.length - 1] : words[1]) : '';
     const h = size * 1.15; ctx.save(); ctx.font = d.font('body', size, 800, true);
     let t = top; while (ctx.measureText(t).width > w - 60 && size > 30) { size -= 2; ctx.font = d.font('body', size, 800, true); }
@@ -2189,7 +2177,7 @@ async function makeThumb(kind, cfg, brandEff) {
     const { ctx, W, H, c, b } = d; checkPhotos(d); ctx.fillStyle = '#04060f'; ctx.fillRect(0, 0, W, H);
     drawLogo(d, 38, 24, 300, 84, 'left'); tagline(d, W - 40, 62, 'right', 22);
     ctx.fillStyle = c.primary; ctx.fillRect(0, 124, W, 126); ctx.fillStyle = 'rgba(0,0,0,.2)'; for (let i = 0; i < 8; i++) { para(ctx, 640 + i * 60, 124, 26, 126, 26); ctx.fill(); }
-    ctx.fillStyle = '#fff'; ctx.font = d.font('head', 100, 800, true); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), 620, 'head', 800, 100, 40, true), 40, 190);
+    ctx.fillStyle = '#fff'; ctx.font = d.font('head', 100, 800, true); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), 620, 'head', 800, 100, 40, true), 40, 190);
     ctx.fillStyle = '#04060f'; rr(ctx, 840, 148, 270, 80, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = d.font('body', 21, 700); ctx.textAlign = 'center'; ctx.fillText(Dt.long(d.cfg.dateISO), 975, 175); ctx.fillStyle = c.primary; ctx.font = d.font('head', 34, 800, true); ctx.fillText(Dt.weekday(d.cfg.dateISO).toUpperCase(), 975, 206);
     const L = slot(d, 0);
     if (!L) noLead(d, 40, 280, W - 80, 470); else {
@@ -2213,7 +2201,7 @@ async function makeThumb(kind, cfg, brandEff) {
     drawLogo(d, 40, 24, 270, 76, 'left'); tagline(d, W - 40, 60, 'right', 20, 'rgba(255,255,255,.85)');
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(40, 118, W - 80, 3); ctx.fillRect(40, 126, W - 80, 1);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = d.font('serif', 96, 800, true);
-    ctx.fillText(fitOne(d, String(b.mastheadText || 'The Morning Pulse').toLowerCase().replace(/\b\w/g, m => m.toUpperCase()), W - 120, 'serif', 800, 96, 40, true), W / 2, 196);
+    ctx.fillText(fitOne(d, String(b.mastheadText || 'The Frontpage').toLowerCase().replace(/\b\w/g, m => m.toUpperCase()), W - 120, 'serif', 800, 96, 40, true), W / 2, 196);
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(40, 260, W - 80, 1); ctx.fillRect(40, 268, W - 80, 3);
     ctx.fillStyle = c.primary; ctx.font = d.font('body', 22, 800); ctx.fillText(`${Dt.weekday(d.cfg.dateISO).toUpperCase()}  ·  ${Dt.long(d.cfg.dateISO).toUpperCase()}`, W / 2, 298);
     const L = slot(d, 0), y0 = 332;
@@ -2239,7 +2227,7 @@ async function makeThumb(kind, cfg, brandEff) {
     const { ctx, W, H, c, b } = d; checkPhotos(d); navyBg(d, true); worldDots(ctx, 20, 20, 1109, '#5b86ff', 0.25, 13); radar(ctx, W / 2, 300, 280, 640, 7, '#5b86ff');
     drawLogo(d, 38, 24, 280, 80, 'left'); tagline(d, W - 40, 60, 'right', 21, 'rgba(255,255,255,.85)');
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 100, 800);
-    ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), W - 100, 'head', 800, 100, 40), W / 2, 176);
+    ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), W - 100, 'head', 800, 100, 40), W / 2, 176);
     ctx.fillStyle = c.primary; ctx.fillRect(W / 2 - 70, 232, 140, 5);
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = d.font('body', 24, 700); ctx.fillText(`${Dt.weekday(d.cfg.dateISO)}  |  ${Dt.long(d.cfg.dateISO)}`, W / 2, 268);
     const L = slot(d, 0), px = 50, py = 304, pw = W - 100, ph = 340;
@@ -2265,7 +2253,7 @@ async function makeThumb(kind, cfg, brandEff) {
     const { ctx, W, H, c, b } = d; checkPhotos(d); navyBg(d, false);
     ctx.fillStyle = hexA('#5b86ff', .07); for (let x = 0; x < W; x += 64) ctx.fillRect(x, 0, 1, H); for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 1);
     drawLogo(d, 38, 24, 280, 80, 'left'); tagline(d, W - 40, 60, 'right', 21);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 92, 800); ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), 760, 'head', 800, 92, 40), 40, 170);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 92, 800); ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), 760, 'head', 800, 92, 40), 40, 170);
     const n = d.cfg.slots.filter(Boolean).length;
     ctx.fillStyle = c.primary; rr(ctx, 830, 130, 280, 82, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = d.font('head', 40, 800); ctx.fillText(`${n} ${n === 1 ? 'STORY' : 'STORIES'}`, 970, 160); ctx.font = d.font('body', 18, 700); ctx.fillText(`${Dt.weekday(d.cfg.dateISO).toUpperCase()}  ${Dt.short(d.cfg.dateISO).toUpperCase()}`, 970, 192);
     const L = slot(d, 0), y0 = 246, lh = 440;
@@ -2924,10 +2912,10 @@ async function memeAssets(scene, brand) {
 async function memeThumb(scene, brand) { const c = document.createElement('canvas'); memeDraw(c, scene, brand, await memeAssets(scene, brand), 360 / Math.max(scene.w, scene.h), false); return c.toDataURL('image/jpeg', 0.8); }
 
 /* ---------- Meme Studio pages and editor (1.26.0) ----------
-   #meme (layouts) · #meme/saved · #meme/drafts · #meme/new · #meme/start/<layout> · #meme/lib/<id> · #meme/use|template|draft/<id> */
+   #meme (layouts) · #meme/saved · #meme/drafts · #meme/new · #meme/start/<layout> · #meme/lib/<id> · #meme/use|template|draft/<id> · #meme/video[/draft/<id>] */
 function memeTabs(on) {
   const n = Creative.of('project', false, 'meme').length;
-  return el('nav', { class: 'subtabs', 'aria-label': 'Meme Studio sections' }, [['', 'Layouts'], ['saved', 'Our templates'], ['drafts', 'Drafts' + (n ? ' (' + n + ')' : '')]].map(([id, label]) => el('a', { href: '#meme' + (id ? '/' + id : ''), class: on === id ? 'on' : '' }, label)));
+  return el('nav', { class: 'subtabs', 'aria-label': 'Meme Studio sections' }, [['', 'Layouts'], ['saved', 'Our templates'], ['drafts', 'Drafts' + (n ? ' (' + n + ')' : '')], ['video', 'Video']].map(([id, label]) => el('a', { href: '#meme' + (id ? '/' + id : ''), class: on === id ? 'on' : '' }, label)));
 }
 const MemeUI = { category: '', thumbs: new Map(), lib: null };
 /* The platform library needs the cloud and the 1.26.0 database update; without them the built-in layouts still work. */
@@ -2940,6 +2928,10 @@ const memeCategories = () => (MemeUI.lib && MemeUI.lib.categories) || MEME_CATEG
 
 function viewMeme(m, args) {
   const mode = args[0] || '', id = args[1], tok = App.tok;
+  if (mode === 'video') {
+    if (Ent.off('video')) { m.append(pageHead('Meme Studio', '', []), memeTabs('video'), el('div', { class: 'card empty', 'data-closed': 'video' }, el('h3', {}, 'Not available at the moment'), el('p', { class: 'muted' }, 'Video is switched off. Your saved work is kept.'))); return; }
+    return viewVideo(m, args.slice(1), true);
+  }
   if (mode === 'saved') return viewCreative(m, 'template', 'meme');
   if (mode === 'drafts') return viewCreative(m, 'project', 'meme');
   if (mode === 'new') return memeEditor(m, { scene: memeBlank('square') });
@@ -3639,10 +3631,21 @@ const VIDEO_MAX_CAPTIONS = 15;
 const videoSize = s => VIDEO_PIXELS[s.ratio].map(n => s.res === '720' ? Math.round(n * 2 / 3 / 2) * 2 : n);
 const videoSettings = () => ({ ratio: '9:16', res: '1080', fit: 'cover', frame: 'band', colour: 'brand', title: '', showLogo: true, logoPos: 'tl', logoSize: 0.22, showHandle: true, qr: false, qrPos: 'br', link: '', volume: 1, captions: [] });
 const videoLook = s => { const c = clone(s); c.captions = []; c.title = ''; c.link = ''; return c; };
+/* Video memes (1.32.0): original starting points, each filed under a Meme Studio category the platform owner controls. */
+const videoMemeText = (text, pos, from, to) => ({ type: 'meme', pos, text: text || '', sub: '', from: from || 0, to: to || 0 });
+const videoMeme = (title, frame, captions) => Object.assign(videoSettings(), { meme: true, frame, ratio: '4:5', brandMode: 'logo', custom: '', showLogo: false, showHandle: false, title, captions: captions || [] });
+const VIDEO_MEMES = [
+  ['bar', 'Caption above the video', 'Reactions', 'A white bar with your line, over the clip.', () => videoMeme('Me when the lecturer says the test is today', 'meme')],
+  ['top-bottom', 'Top and bottom words', 'Sarcasm', 'Big outlined words over the whole clip.', () => videoMeme('', 'none', [videoMemeText('When you see it', 'top'), videoMemeText('And you cannot unsee it', 'bottom')])],
+  ['punchline', 'Setup, then punchline', 'Everyday Situations', 'The second line arrives after two seconds.', () => videoMeme('', 'none', [videoMemeText('Me: just five more minutes', 'top'), videoMemeText('Three hours later', 'bottom', 2)])],
+  ['newsroom', 'Newsroom mood', 'Journalism and Newsroom', 'A newsroom line above the clip.', () => videoMeme('The newsroom when the embargo lifts', 'meme')],
+  ['campus', 'Campus moment', 'Campus Life', 'Words that change half way.', () => videoMeme('', 'none', [videoMemeText('Before registration', 'top', 0, 2), videoMemeText('After registration', 'top', 2)])]
+].map(([id, title, category, hint, make]) => ({ id, title, category, hint, make }));
 const videoCaption = type => ({ type, text: '', sub: '', from: 0, to: 0 });
 /* Where the video sits inside the frame, as fractions of the picture. */
 function videoBox(s) {
   const tall = s.ratio !== '16:9';
+  if (s.frame === 'meme') return { x: 0, y: tall ? 0.2 : 0.24, w: 1, h: tall ? 0.8 : 0.76 };
   if (s.frame === 'band') return { x: 0, y: tall ? 0.12 : 0.14, w: 1, h: tall ? 0.76 : 0.72 };
   if (s.frame === 'border') return s.ratio === '16:9' ? { x: 0.025, y: 0.044, w: 0.95, h: 0.816 } : { x: 0.045, y: 0.03, w: 0.91, h: 0.85 };
   return { x: 0, y: 0, w: 1, h: 1 };
@@ -3651,8 +3654,24 @@ const videoBoxPx = (s, W, H) => { const b = videoBox(s), even = n => Math.max(2,
 const videoColour = (s, brand) => s.colour === 'light' ? '#f1f2f6' : s.colour === 'dark' ? '#0f1220' : brand.colors.primary;
 const videoCorner = (pos, W, H, w, h, m, box) => ({ x: pos[1] === 'l' ? box.x + m : box.x + box.w - m - w, y: pos[0] === 't' ? box.y + m : box.y + box.h - m - h });
 
+/* A meme's white bar and its small branding. */
+function videoDrawMeme(ctx, s, brand, imgs, W, H) {
+  const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), head = `"${brand.fontHead}", ${HEAD_FALLBACK}`; let drew = false;
+  if (s.frame === 'meme') {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); ctx.clearRect(box.x, box.y, box.w, box.h); drew = true;
+    memeText(ctx, { text: s.title, font: 'Barlow', size: 66 * u, color: '#111111', strokeW: 0, align: 'center', x: 40 * u, y: 14 * u, w: W - 80 * u, h: box.y - 28 * u });
+  }
+  const logo = s.brandMode === 'logo' ? imgs.get(logoSource(brand)) : null, words = s.brandMode === 'custom' ? (s.custom || '').trim() : s.brandMode === 'logo' && !logo ? brand.outletName : '';
+  const right = box.x + box.w - 24 * u, bottom = box.y + box.h - 24 * u;
+  ctx.save(); ctx.globalAlpha = 0.85;
+  if (logo) { const k = Math.min(200 * u / logo.naturalWidth, 70 * u / logo.naturalHeight); ctx.drawImage(logo, right - logo.naturalWidth * k, bottom - logo.naturalHeight * k, logo.naturalWidth * k, logo.naturalHeight * k); drew = true; }
+  else if (words) { ctx.font = `700 ${30 * u}px ${head}`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6 * u; ctx.fillStyle = '#ffffff'; ctx.fillText(words, right, bottom, W * 0.5); drew = true; }
+  ctx.restore();
+  return { drew, problem: '' };
+}
 /* Frame, title, logo, handle and QR: the parts that stay for the whole video. Returns false when there is nothing to draw. */
 function videoDrawStatic(ctx, s, brand, imgs, W, H) {
+  if (s.meme) return videoDrawMeme(ctx, s, brand, imgs, W, H);
   const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), framed = s.frame !== 'none';
   const head = `"${brand.fontHead}", ${HEAD_FALLBACK}`, body = `"${brand.fontBody}", ${BODY_FALLBACK}`;
   const bg = videoColour(s, brand), ink = framed ? (contrastRatio(bg, '#ffffff') >= 3 ? '#ffffff' : '#111318') : '#ffffff';
@@ -3704,6 +3723,11 @@ function videoDrawStatic(ctx, s, brand, imgs, W, H) {
 /* One timed caption or lower third, drawn over the video area. */
 function videoDrawCaption(ctx, s, c, brand, W, H) {
   const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), body = `"${brand.fontBody}", ${BODY_FALLBACK}`, head = `"${brand.fontHead}", ${HEAD_FALLBACK}`;
+  if (c.type === 'meme') {
+    const h = box.h * 0.24, y = c.pos === 'top' ? box.y + 20 * u : c.pos === 'middle' ? box.y + (box.h - h) / 2 : box.y + box.h - h - (s.brandMode === 'none' ? 20 * u : 100 * u);
+    memeText(ctx, { text: c.text, upper: true, font: 'Anton', size: 96 * u, color: '#ffffff', stroke: '#000000', strokeW: 8 * u, align: 'center', x: box.x + 40 * u, y, w: box.w - 80 * u, h });
+    return;
+  }
   const base = box.y + box.h - (s.frame === 'none' ? 230 * u : 40 * u);
   if (c.type === 'lower') {
     ctx.font = `700 ${48 * u}px ${head}`; const a = ctx.measureText(c.text).width; ctx.font = `500 ${30 * u}px ${body}`;
@@ -3767,25 +3791,39 @@ const VIDEO_STATUS = { queued: 'Waiting', working: 'Being made', done: 'Ready', 
 function pickFile(accept, on) { const i = el('input', { type: 'file', accept, onchange: e => { const f = e.target.files[0]; if (f) on(f); } }); i.click(); }
 const videoOnline = () => Cloud.enabled() && !!Auth.session && !!Org.current && !Org.current.platform && Org.current.id !== 'local';
 
-function viewVideo(m, args) {
+/* meme = the same pages inside Meme Studio (1.32.0) */
+function viewVideo(m, args, meme) {
   if (args[0] === 'draft') return videoEditor(m, args[1]);
+  const base = meme ? 'meme/video' : 'video';
   const tok = App.tok, none = Ent.lim('max_video_seconds') === 0;
-  const frames = Creative.of('template', false, 'video');
-  const frameSel = el('select', { 'aria-label': 'Frame', style: 'width:auto;max-width:100%' }, el('option', { value: '' }, 'Standard frame'), frames.map(f => el('option', { value: f.id }, f.name)));
-  const start = () => pickFile('video/mp4,video/quicktime,video/webm,.mov', async file => {
+  const myFrames = () => Creative.of('template', false, 'video').filter(f => !!f.record.video.meme === !!meme), frames = myFrames();
+  const frameSel = el('select', { 'aria-label': meme ? 'Our style' : 'Frame', style: 'width:auto;max-width:100%' }, el('option', { value: '' }, meme ? 'Layout’s own look' : 'Standard frame'), frames.map(f => el('option', { value: f.id }, f.name)));
+  const start = preset => pickFile('video/mp4,video/quicktime,video/webm,.mov', async file => {
     if (file.size > 200 * 1048576) { toast('Videos can be up to 200 MB.', 'w'); return; }
     if (!VideoApi.mime(file).startsWith('video/')) { toast('Choose an MP4, MOV or WebM video.', 'w'); return; }
-    const f = Creative.get(frameSel.value), d = { id: uid('vid'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Video', settings: Object.assign(videoSettings(), f ? clone(f.record.video) : {}, { captions: [] }),
+    const f = Creative.get(frameSel.value), from = preset ? preset.make() : videoSettings(), look = f ? clone(f.record.video) : {};
+    delete look.title; delete look.captions; if (preset) delete look.frame;
+    const d = { id: uid('vid'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Video', settings: Object.assign(from, look),
       file, fileName: file.name, mime: VideoApi.mime(file), duration: 0, start: 0, end: 0, audio: null, audioName: '', uploaded: null, updatedAt: Date.now() };
-    try { await VideoStore.put(d); App.go('video/draft/' + d.id); } catch (e) { toast('This video could not be kept on this device: ' + e.message, 'e'); }
+    try { await VideoStore.put(d); App.go(base + '/draft/' + d.id); } catch (e) { toast('This video could not be kept on this device: ' + e.message, 'e'); }
   });
   const jobs = el('div', { 'data-jobs': '1' }), saved = el('div'), drafts = el('div'), setup = el('div');
   const limit = Ent.lim('max_video_seconds');
-  m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup,
+  const styles = el('div', { class: 'citems', 'data-videomemes': '1' });
+  const paintStyles = () => {
+    const known = new Set(memeCategories().map(c => c.id)), list = VIDEO_MEMES.filter(v => known.has(slug(v.category)));
+    styles.replaceChildren(...(list.length ? list.map(v => el('article', { class: 'citem', 'data-videomeme': v.id }, el('b', { class: 'citem-name' }, v.title), el('div', { class: 'muted small' }, v.category), el('p', { class: 'muted small' }, v.hint),
+      el('button', { type: 'button', class: 'btn sm pri', onclick: () => start(v) }, 'Choose a video'))) : [el('p', { class: 'muted' }, 'No video meme layouts are open at the moment.')]));
+  };
+  if (meme) { paintStyles(); memeLibrary().then(l => { if (l && tok === App.tok) paintStyles(); }); }
+  if (meme) m.append(pageHead('Meme Studio', 'Put your words on a short clip and download it as an MP4.', []), memeTabs('video'), setup);
+  else m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup);
+  m.append(
     none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), el('p', { class: 'muted' }, 'Upgrade to make videos.'), el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
+      : meme ? el('div', { style: 'margin-bottom:18px' }, el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only clips and audio you made or have permission to use.'), frames.length ? el('div', { style: 'margin-bottom:10px' }, frameSel) : null, styles)
       : el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'New video'),
         el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only video you have the right to publish.'),
-        el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, frames.length ? frameSel : null, el('button', { class: 'btn pri', onclick: start }, 'Choose a video'))),
+        el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, frames.length ? frameSel : null, el('button', { class: 'btn pri', onclick: () => start() }, 'Choose a video'))),
     jobs, saved, drafts);
 
   if (videoOnline()) VideoApi.ready().then(ok => { if (tok === App.tok && !ok) setup.replaceChildren(el('div', { class: 'warnbox', style: 'margin:0 0 14px' }, 'Video making is not switched on for this site yet. You can prepare a video and make it later.')); });
@@ -3796,6 +3834,7 @@ function viewVideo(m, args) {
     if (!videoOnline()) return;
     let list; try { list = await Rest.rpc('render_list', { org: Org.current.id }); } catch (e) { if (tok === App.tok && e.status !== 404) jobs.replaceChildren(el('p', { class: 'muted small' }, 'Your videos could not be listed: ' + e.message)); return; }
     if (tok !== App.tok) return;
+    list = list.filter(j => !!j.meme === !!meme);
     const act = (label, fn, cls) => el('button', { type: 'button', class: 'btn sm ' + (cls || 'ghost'), onclick: async e => { e.target.disabled = true; try { await fn(); } catch (er) { toast(er.message, 'e'); e.target.disabled = false; } } }, label);
     jobs.replaceChildren(...(list.length ? [el('h3', {}, 'Your videos'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(j => el('div', { class: 'video-job', 'data-job': j.id, 'data-status': j.status },
       el('div', {}, el('b', {}, j.name || 'Video'), el('div', { class: 'muted small' }, VIDEO_STATUS[j.status] + (j.status === 'working' ? ' · ' + j.progress + '%' : '') + (j.status === 'done' && j.output_id ? ' · kept until ' + new Date(j.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : j.status === 'done' ? ' · the finished copy has expired' : '')),
@@ -3808,15 +3847,15 @@ function viewVideo(m, args) {
     if (list.some(j => j.status === 'queued' || j.status === 'working')) timer = setTimeout(paintJobs, 5000);
   }
   function paintFrames() {
-    const list = Creative.of('template', false, 'video');
-    saved.replaceChildren(...(list.length ? [el('h3', {}, 'Our frames'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;margin-bottom:6px', 'data-frame': f.name }, el('span', {}, f.name),
+    const list = myFrames();
+    saved.replaceChildren(...(list.length ? [el('h3', {}, meme ? 'Our styles' : 'Our frames'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;margin-bottom:6px', 'data-frame': f.name }, el('span', {}, f.name),
       Creative.canDelete(f) ? el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete ' + f.name + '?', 'Videos already made keep their look.', 'Delete')) { await Creative.remove(f); [...frameSel.options].forEach(o => { if (o.value === f.id) o.remove(); }); paintFrames(); } } }, 'Delete') : null)))] : []));
   }
   async function paintDrafts() {
-    const list = await VideoStore.list(); if (tok !== App.tok) return;
+    const list = (await VideoStore.list()).filter(d => !!d.settings.meme === !!meme); if (tok !== App.tok) return;
     drafts.replaceChildren(el('h3', {}, 'Drafts on this device'), list.length ? el('div', { class: 'card' }, list.map(d => el('div', { class: 'video-job', 'data-videodraft': d.id },
       el('div', {}, el('b', {}, d.name), el('div', { class: 'muted small' }, VIDEO_RATIOS[d.settings.ratio] + ' · ' + new Date(d.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))),
-      el('div', { class: 'row', style: 'gap:6px' }, el('a', { class: 'btn sm pri', href: '#video/draft/' + d.id }, 'Continue'),
+      el('div', { class: 'row', style: 'gap:6px' }, el('a', { class: 'btn sm pri', href: '#' + base + '/draft/' + d.id }, 'Continue'),
         el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete this draft?', 'It is removed from this device. Videos already made are not affected.', 'Delete')) { await VideoStore.del(d.id); paintDrafts(); } } }, 'Delete')))))
       : el('p', { class: 'muted' }, 'No drafts yet.'));
   }
@@ -3827,7 +3866,7 @@ function viewVideo(m, args) {
 async function videoEditor(m, id) {
   const tok = App.tok, d = await VideoStore.get(id); if (tok !== App.tok) return;
   if (!d) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Draft not found'), el('p', { class: 'muted' }, 'Video drafts stay on the device where they were made.'), el('a', { class: 'btn', href: '#video' }, 'Back'))); return; }
-  const s = d.settings, brand = () => Brand.current, outlet = Org.current && Org.current.id;
+  const s = d.settings, base = s.meme ? 'meme/video' : 'video', brand = () => Brand.current, outlet = Org.current && Org.current.id;
   const url = URL.createObjectURL(d.file), audioUrl = d.audio ? { v: URL.createObjectURL(d.audio) } : { v: '' };
   const vid = el('video', { src: url, preload: 'auto', playsinline: '', style: 'display:none', 'data-source': '1' }), music = el('audio', { loop: '', style: 'display:none' });
   if (audioUrl.v) music.src = audioUrl.v;
@@ -3863,7 +3902,7 @@ async function videoEditor(m, id) {
   vid.addEventListener('error', () => { warn.textContent = 'This video cannot be previewed in this browser. It can still be made.'; warn.style.display = ''; });
 
   async function redraw() {
-    const n = ++seq; await ensureFonts(brand());
+    const n = ++seq; await ensureFonts(brand()); if (s.meme && document.fonts) await Promise.race([Promise.allSettled([document.fonts.load('400 40px Anton'), document.fonts.load('700 40px Barlow')]), new Promise(r => setTimeout(r, 3000))]);
     const logo = logoSource(brand()), img = logo ? await loadImage(logo) : null; if (n !== seq) return;
     imgs = new Map(img ? [[logo, img]] : []);
     const got = videoLayers(s, brand(), imgs); layers = got.layers; problem = got.problem;
@@ -3872,7 +3911,7 @@ async function videoEditor(m, id) {
   async function flush() {
     clearTimeout(timer); if (!pending) return; pending = false;
     if (!Org.current || Org.current.id !== outlet) return;
-    d.updatedAt = Date.now(); d.name = (s.title.trim() || d.fileName.replace(/\.[^.]+$/, '') || 'Video').slice(0, 80);
+    d.updatedAt = Date.now(); d.name = (s.title.trim() || (s.meme && s.captions.map(c => c.text.trim()).find(Boolean)) || d.fileName.replace(/\.[^.]+$/, '') || 'Video').slice(0, 80);
     try { await VideoStore.put(d); note.textContent = 'Draft saved on this device'; } catch (e) { pending = true; note.textContent = 'Draft not saved: ' + e.message; }
   }
   function changed() { pending = true; note.textContent = ''; clearTimeout(timer); timer = setTimeout(flush, 700); redraw(); }
@@ -3883,7 +3922,18 @@ async function videoEditor(m, id) {
   const secs = (label, value, on) => field(label, el('input', { type: 'number', min: 0, step: 0.1, value: value || '', placeholder: '0', 'aria-label': label, oninput: e => { on(Math.max(0, +e.target.value || 0)); changed(); } }));
   const corners = [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
   const frameCard = el('div', { class: 'card' }), clipCard = el('div', { class: 'card' }), textCard = el('div', { class: 'card' });
+  function paintMeme() {
+    frameCard.replaceChildren(...[el('h3', {}, 'Meme look'),
+      pick('Size', s.ratio, Object.entries(VIDEO_RATIOS), v => { s.ratio = v; }), pick('Quality', s.res, [['1080', '1080p (sharpest)'], ['720', '720p (smaller file)']], v => { s.res = v; }),
+      pick('Words go', s.frame, [['meme', 'In a white bar above'], ['none', 'Over the video']], v => { s.frame = v; paintFrame(); }),
+      s.frame === 'meme' ? text('Line in the bar', s.title, v => { s.title = v; }, '', 140) : null,
+      pick('Video fits by', s.fit, [['cover', 'Filling the space (edges trimmed)'], ['contain', 'Showing all of it']], v => { s.fit = v; }),
+      pick('Branding', s.brandMode, [['logo', 'Small logo'], ['custom', 'My own words'], ['none', 'None']], v => { s.brandMode = v; paintFrame(); }),
+      s.brandMode === 'custom' ? text('Brand words', s.custom, v => { s.custom = v; }, '', 40) : null,
+      el('button', { type: 'button', class: 'btn sm', onclick: saveFrame }, 'Save this style for the team')].filter(Boolean));
+  }
   function paintFrame() {
+    if (s.meme) return paintMeme();
     frameCard.replaceChildren(...[el('h3', {}, 'Frame and brand'),
       pick('Size', s.ratio, Object.entries(VIDEO_RATIOS), v => { s.ratio = v; }), pick('Quality', s.res, [['1080', '1080p (sharpest)'], ['720', '720p (smaller file)']], v => { s.res = v; }),
       pick('Frame', s.frame, [['band', 'Bands top and bottom'], ['border', 'Border'], ['none', 'Full picture']], v => { s.frame = v; paintFrame(); }),
@@ -3911,17 +3961,17 @@ async function videoEditor(m, id) {
       d.audio ? el('p', { class: 'muted small' }, 'Sound: ' + d.audioName + '. Use only audio you have the right to use.') : null].filter(Boolean));
   }
   function paintText() {
-    textCard.replaceChildren(el('h3', {}, 'Captions and lower thirds'), el('p', { class: 'muted small' }, 'Times are seconds from the start of the finished video. Leave “to” at 0 to keep it until the end.'),
-      ...s.captions.map((c, i) => el('div', { class: 'social-post', 'data-caption': String(i) }, el('h4', {}, (c.type === 'lower' ? 'Lower third ' : 'Caption ') + (i + 1)),
-        text(c.type === 'lower' ? 'Name ' + (i + 1) : 'Words ' + (i + 1), c.text, v => { c.text = v; }, '', 200), c.type === 'lower' ? text('Title or role ' + (i + 1), c.sub, v => { c.sub = v; }, '', 100) : null,
+    textCard.replaceChildren(el('h3', {}, s.meme ? 'Words on the video' : 'Captions and lower thirds'), el('p', { class: 'muted small' }, 'Times are seconds from the start of the finished video. Leave “to” at 0 to keep it until the end.'),
+      ...s.captions.map((c, i) => el('div', { class: 'social-post', 'data-caption': String(i) }, el('h4', {}, (c.type === 'lower' ? 'Lower third ' : c.type === 'meme' ? 'Meme text ' : 'Caption ') + (i + 1)),
+        text(c.type === 'lower' ? 'Name ' + (i + 1) : 'Words ' + (i + 1), c.text, v => { c.text = v; }, '', 200), c.type === 'lower' ? text('Title or role ' + (i + 1), c.sub, v => { c.sub = v; }, '', 100) : null, c.type === 'meme' ? pick('Position ' + (i + 1), c.pos, [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], v => { c.pos = v; }) : null,
         el('div', { class: 'cols3' }, secs('From ' + (i + 1), c.from, v => { c.from = v; }), secs('To ' + (i + 1), c.to, v => { c.to = v; })),
         el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { s.captions.splice(i, 1); paintText(); changed(); } }, 'Remove'))),
-      el('div', { class: 'row', style: 'gap:6px;margin-top:10px' }, [['caption', '+ Caption'], ['lower', '+ Lower third']].map(([type, label]) => el('button', { type: 'button', class: 'btn sm', disabled: s.captions.length >= VIDEO_MAX_CAPTIONS || null,
-        onclick: () => { const c = videoCaption(type); c.from = Math.max(0, Math.round((vid.currentTime - d.start) * 10) / 10) || 0; s.captions.push(c); paintText(); changed(); } }, label))));
+      el('div', { class: 'row', style: 'gap:6px;margin-top:10px' }, (s.meme ? [['meme', '+ Meme text']] : [['caption', '+ Caption'], ['lower', '+ Lower third']]).map(([type, label]) => el('button', { type: 'button', class: 'btn sm', disabled: s.captions.length >= VIDEO_MAX_CAPTIONS || null,
+        onclick: () => { const c = type === 'meme' ? videoMemeText('', 'bottom') : videoCaption(type); c.from = Math.max(0, Math.round((vid.currentTime - d.start) * 10) / 10) || 0; s.captions.push(c); paintText(); changed(); } }, label))));
   }
   async function saveFrame() {
-    const det = await templateDetails('Save frame', { name: brand().outletName + ' video frame', shared: true }, 'video'); if (!det) return;
-    try { const t = Creative.blank('template', det.name, { kind: 'video', video: videoLook(s) }); Object.assign(t, det); await Creative.save(t); toast('Frame saved', 's'); }
+    const det = await templateDetails(s.meme ? 'Save style' : 'Save frame', { name: brand().outletName + (s.meme ? ' video meme' : ' video frame'), shared: true }, 'video'); if (!det) return;
+    try { const t = Creative.blank('template', det.name, { kind: 'video', video: videoLook(s) }); Object.assign(t, det); await Creative.save(t); toast(s.meme ? 'Style saved' : 'Frame saved', 's'); }
     catch (e) { toast('Could not save the frame: ' + e.message, 'e'); }
   }
 
@@ -3948,19 +3998,19 @@ async function videoEditor(m, id) {
       }
       let audio = '';
       if (d.audio) { say('Uploading the sound…'); audio = await VideoApi.upload(org, d.audio, d.audioName, VideoApi.mime(d.audio)); }
-      const spec = () => ({ name: d.name, ratio: s.ratio, res: s.res, fit: s.fit, start: d.start, end: d.end, volume: s.volume, box: videoBox(s), overlays, audio });
+      const spec = () => ({ name: d.name, meme: !!s.meme, ratio: s.ratio, res: s.res, fit: s.fit, start: d.start, end: d.end, volume: s.volume, box: videoBox(s), overlays, audio });
       const send = async () => { const up = await VideoApi.upload(org, d.file, d.fileName, d.mime, p => say('Uploading the video… ' + Math.round(p * 100) + '%')); d.uploaded = { org, id: up }; pending = true; await flush(); };
       const create = () => Rest.rpc('render_create', { org, input: d.uploaded.id, spec: spec() });
       /* the video is uploaded once; if that copy has since been removed it is sent again */
       if (!d.uploaded || d.uploaded.org !== org) await send();
       try { say('Adding it to the queue…'); await create(); }
       catch (e) { if (!/Upload the video first/.test(e.message)) throw e; await send(); await create(); }
-      say(''); toast('Your video is in the queue', 's'); if (tok === App.tok) App.go('video');
+      say(''); toast('Your video is in the queue', 's'); if (tok === App.tok) App.go(base);
     } catch (e) { say(''); toast(e.message, 'e'); }
     finally { busy = false; makeBtn.disabled = false; }
   }
 
-  m.append(pageHead('Video', 'What you see is what is made.', [el('a', { class: 'btn', href: '#video' }, 'Back')]), vid, music);
+  m.append(pageHead(s.meme ? 'Video meme' : 'Video', 'What you see is what is made.', [el('a', { class: 'btn', href: '#' + base }, 'Back')]), vid, music);
   paintFrame(); paintClip(); paintText();
   m.append(el('div', { class: 'editor video-editor' }, el('div', { class: 'ctl' }, frameCard, clipCard, textCard),
     el('div', { class: 'prev' }, canvas, el('div', { class: 'row', style: 'gap:8px;align-items:center;margin-bottom:10px' }, playBtn, scrub, clock), makeBtn, progress, warn, note)));
@@ -4647,7 +4697,7 @@ async function videoEditor(m, id) {
   });
 
   /* 13 — Vacancy List */
-  defineLayout(F, 'vacancy-list', 'Vacancy List', 'Several openings at a glance: role, location, type.', { photo: 'none', uses: ['headline', 'rows', 'cta', 'contact', 'label', 'dateISO'], defaults: { label: 'OPEN ROLES' }, sample: { label: 'OPEN ROLES', headline: 'Join our newsroom', rows: 'Senior Reporter | Lagos | Full-time\nVideo Editor | Abuja | Contract\nSocial Media Lead | Remote | Full-time\nSports Correspondent | Lagos | Full-time', cta: 'Apply at pulsepoint.ng' } }, function (d, g, P) {
+  defineLayout(F, 'vacancy-list', 'Vacancy List', 'Several openings at a glance: role, location, type.', { photo: 'none', uses: ['headline', 'rows', 'cta', 'contact', 'label', 'dateISO'], defaults: { label: 'OPEN ROLES' }, sample: { label: 'OPEN ROLES', headline: 'Join our newsroom', rows: 'Senior Reporter | Lagos | Full-time\nVideo Editor | Abuja | Contract\nSocial Media Lead | Remote | Full-time\nSports Correspondent | Lagos | Full-time', cta: 'Apply at mediary.com.ng' } }, function (d, g, P) {
     const { ctx, cfg } = d, f = frame(d, g, P), rows = studioRows(cfg, 6); let y = f.y; y = sText(d, g, P, cfg.headline, f.x, y, f.w, 170 * g.u, { kind: 'head', weight: 800, start: 84, min: 30, upper: true, lh: 1, label: 'Title', maxLines: 2 }).bottom + 24 * g.u;
     const cb = (cfg.contact || '').trim() ? 54 * g.u : 0, bh = (cfg.cta || '').trim() ? 110 * g.u : 0, rh = Math.min(120 * g.u, (f.b - cb - bh - y) / Math.max(rows.length, 1));
     rows.forEach((r, i) => { const ry = y + i * rh; ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0)' : P.panel; rr(ctx, f.x, ry + 3 * g.u, f.w, rh - 6 * g.u, Math.max(g.r * 0.4, 3)); ctx.fill(); ctx.fillStyle = P.accent; ctx.fillRect(f.x, ry + 3 * g.u, 10 * g.u, rh - 6 * g.u);
@@ -4697,7 +4747,7 @@ async function videoEditor(m, id) {
   });
 
   /* 18 — Festive Greeting */
-  defineLayout(F, 'greeting-festive', 'Festive Greeting', 'Warm greeting card with confetti dots, a big greeting and a message.', { photo: 'none', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'SEASON’S GREETINGS' }, sample: { label: 'SEASON’S GREETINGS', headline: 'Merry Christmas', summary: 'Wishing you and your family joy, peace and good health this season.', person: 'From all of us at PulsePoint Media' } }, function (d, g, P) {
+  defineLayout(F, 'greeting-festive', 'Festive Greeting', 'Warm greeting card with confetti dots, a big greeting and a message.', { photo: 'none', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'SEASON’S GREETINGS' }, sample: { label: 'SEASON’S GREETINGS', headline: 'Merry Christmas', summary: 'Wishing you and your family joy, peace and good health this season.', person: 'From all of us at Mediary' } }, function (d, g, P) {
     const { ctx, W, H, cfg } = d; d.cfg.noPhotoWarn = true; sBg(d, P); const r = rnd(7); ctx.save(); for (let i = 0; i < 46; i++) { const x = r() * W, y = r() * H, rad = (6 + r() * 26) * g.u; ctx.globalAlpha = 0.05 + r() * 0.17; ctx.fillStyle = r() > 0.35 ? P.accent : P.ink; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill(); } ctx.restore();
     sLogo(d, g, P, W / 2, g.top - g.m * 0.4, 300 * g.u, 84 * g.u, 'center', false); const x = g.left + (g.land ? 140 : 10) * g.u, w = W - 2 * x; let y = g.top + 110 * g.u;
     if (cfg.label) { sLine(d, g, P, cfg.label, x, y, w, { start: 36, align: 'center', upper: true, color: ink(P), min: 16 }); y += 70 * g.u; }
@@ -4706,7 +4756,7 @@ async function videoEditor(m, id) {
   });
 
   /* 19 — Photo Greeting */
-  defineLayout(F, 'greeting-photo', 'Photo Greeting', 'A full-bleed photo with a centred greeting and message.', { photo: 'required', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'HAPPY HOLIDAYS' }, sample: { label: 'HAPPY HOLIDAYS', headline: 'Happy Independence Day', summary: 'Celebrating the spirit of a great nation.', person: 'PulsePoint Media' } }, function (d, g, P) {
+  defineLayout(F, 'greeting-photo', 'Photo Greeting', 'A full-bleed photo with a centred greeting and message.', { photo: 'required', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'HAPPY HOLIDAYS' }, sample: { label: 'HAPPY HOLIDAYS', headline: 'Happy Independence Day', summary: 'Celebrating the spirit of a great nation.', person: 'Mediary' } }, function (d, g, P) {
     const { ctx, W, H, cfg } = d; sBg(d, P); sPhoto(d, 0, 0, W, H); ctx.fillStyle = hexA(P.tone === 'light' ? '#ffffff' : P.bg, P.tone === 'light' ? 0.55 : 0.58); ctx.fillRect(0, 0, W, H); sFade(d, 0, H * 0.45, W, H * 0.55, P.bg, 0, 0.7, 'down');
     sLogo(d, g, P, W / 2, g.top - g.m * 0.4, 300 * g.u, 84 * g.u, 'center', false); const x = g.left + (g.land ? 160 : 10) * g.u, w = W - 2 * x, bot = g.bottom - 20 * g.u - ((cfg.person || '').trim() ? 100 * g.u : 0), y = g.top + 110 * g.u;
     sStack(d, g, P, { x, y, w, h: bot - y }, { label: cfg.label ? { text: cfg.label, style: 'pill', size: 30 } : null, head: { text: cfg.headline, serif: true, start: 150, min: 46, weight: 700 }, body: { text: cfg.summary, start: 42, maxH: 260 }, align: 'center', gap: 34 }, 'middle');
@@ -4790,7 +4840,7 @@ async function videoEditor(m, id) {
   const def = (key, name, blurb, photo, uses, label, sample, draw) => defineLayout(F, key, name, blurb, { photo, uses, defaults: { label }, sample }, draw);
 
   /* ================= INDEPENDENCE ================= */
-  def('indep-flag', 'Independence · Flag Bands', 'Green-white-green bands with a white centre panel and a faint seal.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Proud of our past, working for a brighter future. Wishing every citizen a peaceful and joyful celebration.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-flag', 'Independence · Flag Bands', 'Green-white-green bands with a white centre panel and a faint seal.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Proud of our past, working for a brighter future. Wishing every citizen a peaceful and joyful celebration.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S, tone = P.tone, sw = g.land ? W * 0.2 : W * 0.13;
     ctx.fillStyle = tone === 'light' ? '#bfe3cf' : tone === 'brand' ? P.bg : tone === 'ink' ? '#0b2417' : '#008751'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(sw, 0, W - 2 * sw, H);
     for (let y = g.top + 30 * u; y < H - 80 * u; y += 170 * u) { star(ctx, sw / 2, y, 20 * u, 'rgba(255,255,255,.7)'); star(ctx, W - sw / 2, y + 85 * u, 20 * u, 'rgba(255,255,255,.7)'); }
@@ -4801,7 +4851,7 @@ async function videoEditor(m, id) {
     words(d, g, S3, { x: sw + 40 * u, y: g.top + 200 * u, w: W - 2 * sw - 80 * u, h: S.fy - 24 * u - g.top - 200 * u, align: 'center' }, { serif: true, start: 150, min: 44, hc: '#0a2e1b', label: 'pill', sc: '#008751' });
     sFooter(d, g, P3, sw + 30 * u, S.fy, W - 2 * sw - 60 * u, { color: P3.sub, handleColor: ink });
   });
-  def('indep-burst', 'Independence · Sunburst', 'Radiating green rays, a star row and a tri-colour base stripe.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'One nation, one purpose. Celebrating the spirit of a great people.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-burst', 'Independence · Sunburst', 'Radiating green rays, a star row and a tri-colour base stripe.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'One nation, one purpose. Celebrating the spirit of a great people.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S; const cx = wide ? W * 0.27 : W / 2, cy = wide ? H * 0.5 : H * 0.34;
     rays(d, cx, cy, 28, Q.a1, 0.16, Math.max(W, H)); const hal = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.min(W, H) * 0.5); hal.addColorStop(0, hexA(Q.a1, 0.55)); hal.addColorStop(1, hexA(Q.a1, 0)); ctx.fillStyle = hal; ctx.fillRect(0, 0, W, H);
@@ -4812,7 +4862,7 @@ async function videoEditor(m, id) {
     logo(d, g, S, wide ? 'right' : 'left'); words(d, g, S, b, { start: 128, min: 40, label: 'bar' });
     ctx.fillStyle = '#008751'; ctx.fillRect(0, H - 24 * u, W / 3, 24 * u); ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 3, H - 24 * u, W / 3, 24 * u); ctx.fillStyle = '#008751'; ctx.fillRect(2 * W / 3, H - 24 * u, W / 3, 24 * u); foot(d, g, S);
   });
-  def('indep-photo', 'Independence · Photo Arch', 'Your photo in a tall arch with a green ring, greeting on a white curve.', 'optional', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Celebrating the spirit and resilience of our nation.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-photo', 'Independence · Photo Arch', 'Your photo in a tall arch with a green ring, greeting on a white curve.', 'optional', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Celebrating the spirit and resilience of our nation.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S;
     ctx.fillStyle = Q.light ? '#e6f2ea' : hexA('#000000', 0.18); ctx.fillRect(0, 0, W, H);
@@ -4874,7 +4924,7 @@ async function videoEditor(m, id) {
 
   /* ================= NEW YEAR ================= */
   const NYB = ['headline', 'summary', 'person', 'label', 'dateISO'];
-  def('ny-fireworks', 'New Year · Fireworks', 'Night sky with gold and violet fireworks bursts and a serif greeting.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'May the year ahead bring good health, fresh opportunities and plenty to celebrate.', 'From all of us at PulsePoint Media'), function (d, g, P) {
+  def('ny-fireworks', 'New Year · Fireworks', 'Night sky with gold and violet fireworks bursts and a serif greeting.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'May the year ahead bring good health, fresh opportunities and plenty to celebrate.', 'From all of us at Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S, r = rnd(5);
     const burst = (cx, cy, R, col) => { ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineCap = 'round'; ctx.lineWidth = 5 * u; for (let i = 0; i < 26; i++) { const a = i * 2 * Math.PI / 26, r0 = R * 0.28, r1 = R * (0.75 + (i % 3) * 0.12); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r1 + 24 * u), cy + Math.sin(a) * (r1 + 24 * u), 5.5 * u, 0, 7); ctx.fill(); } ctx.restore(); };
     const m = Math.min(W, H); burst(W * (g.land ? 0.14 : 0.2), H * (g.land ? 0.4 : 0.17), m * 0.2, Q.a1); burst(W * (g.land ? 0.93 : 0.84), H * (g.land ? 0.62 : 0.24), m * (g.land ? 0.14 : 0.17), Q.a3); if (g.land) burst(W * 0.06, H * 0.88, m * 0.09, Q.a2);
@@ -4882,7 +4932,7 @@ async function videoEditor(m, id) {
     logo(d, g, S, g.land ? 'right' : 'center', g.land ? g.right : W / 2); const b = g.land ? box(d, g, S, { lx: W * 0.3, lw: W * 0.58, lalign: 'center' }) : box(d, g, S, { y: H * 0.3, px: 50 });
     words(d, g, S, b, { serif: true, hc: Q.a1, start: 160, min: 46, label: 'plain', weight: 700, valign: 'middle' }); foot(d, g, S);
   });
-  def('ny-numerals', 'New Year · Gold Numerals', 'A giant gold year figure with a greeting above and a message below.', 'none', ['headline', 'summary', 'figure', 'person', 'label', 'dateISO'], 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Thank you for being part of our story. Here is to a bright year ahead.', 'PulsePoint Media', { figure: NEXT_YEAR }), function (d, g, P) {
+  def('ny-numerals', 'New Year · Gold Numerals', 'A giant gold year figure with a greeting above and a message below.', 'none', ['headline', 'summary', 'figure', 'person', 'label', 'dateISO'], 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Thank you for being part of our story. Here is to a bright year ahead.', 'Mediary', { figure: NEXT_YEAR }), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S; confetti(d, g, 3, 70, [Q.a1, Q.a2, Q.a3], null, 0.55); logo(d, g, S, g.land ? 'right' : 'left');
     const fig = (d.cfg.figure || '').trim(), top = g.top + 110 * u, avail = S.fy - 24 * u - top; let fb, tb;
     if (g.land) { fb = { x: g.left, y: top, w: W * 0.52, h: avail }; tb = { x: W * 0.56, y: g.top + 20 * u, w: W - g.m - W * 0.56, h: S.fy - 24 * u - g.top - 20 * u, align: 'left' }; } else { fb = { x: g.left, y: top + avail * 0.26, w: W - 2 * g.left, h: avail * 0.36 }; tb = null; }
@@ -4894,7 +4944,7 @@ async function videoEditor(m, id) {
       if ((d.cfg.person || '').trim()) sText(d, g, S.P2, d.cfg.person, lb.x, lb.y + lb.h - 70 * u, lb.w, 60 * u, { kind: 'head', weight: 800, start: 34, min: 16, upper: true, align: 'center', color: Q.a1, label: 'Sign-off', maxLines: 1 }); }
     foot(d, g, S);
   });
-  def('ny-frame', 'New Year · Golden Frame', 'Art-deco double frame with corner ornaments and a champagne sparkle.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Wishing you peace, prosperity and joy in the year ahead.', 'PulsePoint Media'), function (d, g, P) {
+  def('ny-frame', 'New Year · Golden Frame', 'Art-deco double frame with corner ornaments and a champagne sparkle.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Wishing you peace, prosperity and joy in the year ahead.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S, r = rnd(9);
     for (let i = 0; i < 55; i++) { ctx.fillStyle = hexA(/^#/.test(Q.a1) ? Q.a1 : '#ffffff', 0.08 + r() * 0.25); ctx.beginPath(); ctx.arc(r() * W, H * 0.45 + r() * H * 0.55, (3 + r() * 14) * u, 0, 7); ctx.fill(); }
     const m1 = 40 * u, m2 = 62 * u; ctx.strokeStyle = Q.a1; ctx.lineWidth = 4 * u; ctx.strokeRect(m1, m1, W - 2 * m1, H - 2 * m1); ctx.lineWidth = 1.6 * u; ctx.strokeRect(m2, m2, W - 2 * m2, H - 2 * m2);
@@ -4907,7 +4957,7 @@ async function videoEditor(m, id) {
   });
 
   /* ================= CHRISTMAS ================= */
-  def('xmas-garland', 'Christmas · Garland', 'A string of festive lights across the top, snowfall and a serif greeting.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Wishing you and your family joy, peace and good health this festive season.', 'From all of us at PulsePoint Media'), function (d, g, P) {
+  def('xmas-garland', 'Christmas · Garland', 'A string of festive lights across the top, snowfall and a serif greeting.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Wishing you and your family joy, peace and good health this festive season.', 'From all of us at Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, r = rnd(21);
     for (let i = 0; i < 90; i++) { ctx.fillStyle = hexA(Q.light ? '#9fb7a8' : '#ffffff', 0.25 + r() * 0.5); ctx.beginPath(); ctx.arc(r() * W, r() * H, (2 + r() * 7) * u, 0, 7); ctx.fill(); }
     const dip = 120 * u, y0 = g.top + 30 * u; ctx.strokeStyle = Q.light ? '#2f6b4c' : '#1f7a4d'; ctx.lineWidth = 10 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-20, y0 - 20 * u); ctx.quadraticCurveTo(W / 2, y0 + dip * 2, W + 20, y0 - 20 * u); ctx.stroke();
@@ -4916,7 +4966,7 @@ async function videoEditor(m, id) {
     const b = { x: g.left + (g.land ? 160 : 20) * u, y: lg.y, w: W - 2 * g.left - (g.land ? 320 : 40) * u, h: S.fy - 24 * u - lg.y, align: 'center' };
     words(d, g, S, b, { serif: true, start: 170, min: 46, label: 'pill', weight: 700, italic: false }); foot(d, g, S);
   });
-  def('xmas-bauble', 'Christmas · Bauble', 'A big hanging bauble with the greeting inside and the message beneath.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'May your home be filled with love, laughter and peace.', 'PulsePoint Media'), function (d, g, P) {
+  def('xmas-bauble', 'Christmas · Bauble', 'A big hanging bauble with the greeting inside and the message beneath.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'May your home be filled with love, laughter and peace.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, r = rnd(4);
     for (let i = 0; i < 24; i++) star(ctx, r() * W, r() * H, (6 + r() * 12) * u, hexA(Q.light ? '#b8871f' : '#f2c14e', 0.3 + r() * 0.4));
@@ -4934,7 +4984,7 @@ async function videoEditor(m, id) {
     d.cfg = cfg2; if ((cfg2.person || '').trim()) sText(d, g, S.P2, cfg2.person, b.x, b.y + b.h - 80 * u, b.w, 70 * u, { kind: 'head', weight: 800, start: 34, min: 16, upper: true, align: b.align, color: Q.a2, label: 'Sign-off', maxLines: 1 });
     foot(d, g, S);
   });
-  def('xmas-card', 'Christmas · Candy Card', 'Cream card with candy-stripe edges and holly in the corners.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Warmest wishes for a peaceful Christmas and a happy, healthy New Year.', 'PulsePoint Media'), function (d, g, P) {
+  def('xmas-card', 'Christmas · Candy Card', 'Cream card with candy-stripe edges and holly in the corners.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Warmest wishes for a peaceful Christmas and a happy, healthy New Year.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, sb = 46 * u;
     const stripes = (y) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, sb); ctx.clip(); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, y, W, sb); ctx.fillStyle = Q.a1; for (let x = -sb; x < W + sb; x += sb * 1.4) { ctx.beginPath(); ctx.moveTo(x, y + sb); ctx.lineTo(x + sb * 0.7, y + sb); ctx.lineTo(x + sb * 1.7, y); ctx.lineTo(x + sb, y); ctx.closePath(); ctx.fill(); } ctx.restore(); };
     stripes(0); stripes(H - sb);
@@ -5217,7 +5267,7 @@ async function videoEditor(m, id) {
    A Frontpage is ONE bulletin of 1 lead + 2 to 9 supporting stories, drawn by one of 15 styles in any of the four Studio sizes and any of the four tones.
    cfg = { styleId 0-14, tone, sizeId, dateISO, slots: [ {storyId, headline, category, photo:{src,zoom,x,y}, url}, ... ] }  (slots[0] is the lead)
    Each style draws with draw(d, g, P): d = render context (d.imgs[i] is the photo of slots[i]), g = Studio geometry, P = Studio palette.
-   Styles 0-9 are the ten Morning Pulse looks (same ids, same names) rebuilt so they adapt to the number of stories and to every size; 10-14 are new. */
+   Styles 0-9 are the ten original Frontpage looks (same ids, same names) rebuilt so they adapt to the number of stories and to every size; 10-14 are new. */
 
 const FRONTPAGE_MIN = 3, FRONTPAGE_MAX = 10;   // total stories on one page: lead + 2..9
 const FRONTPAGE_STYLES = [];
@@ -5335,7 +5385,7 @@ function fpTile(d, g, P, i, x, y, w, h, o) {
 }
 function fpLeadHead(d, g, P, x, y, w, h, o) { return sHead(d, g, P, d.cfg.slots[0].headline, x, y, w, h, Object.assign({ start: 120, min: 28, lh: 0.97 }, o || {})); }
 
-/* ======================= the ten Morning Pulse looks (0-9), rebuilt to adapt ======================= */
+/* ======================= the ten original Frontpage looks (0-9), rebuilt to adapt ======================= */
 
 /* 0 Classic */
 defineFrontpageStyle(0, 'Classic', 'The original bulletin: lead photo on top, supporting story cards below.', 'pulse', (d, g, P) => {
@@ -5798,8 +5848,8 @@ function studioEditor(m, o) {
   refresh();
 }
 
-/* Mediary — The Frontpage editor (1.6.0). Replaces the Morning Pulse editor: 1 lead + 2 to 9 supporting stories, 15 styles, 4 tones, 4 sizes.
-   The draft is still stored under the kv key 'pulseDraft', so drafts made in Morning Pulse (styles 0-9) carry over unchanged. */
+/* Mediary — The Frontpage editor (1.6.0). Replaces the earlier bulletin editor: 1 lead + 2 to 9 supporting stories, 15 styles, 4 tones, 4 sizes.
+   The draft is still stored under the kv key 'pulseDraft', so drafts made in the earlier editor (styles 0-9) carry over unchanged. */
 const FP_MAX_SUP = 9, FP_MIN_SUP = 2;
 const Pulse = {
   draft: null,
@@ -5807,7 +5857,7 @@ const Pulse = {
   async load() { const r = await DB.get('kv', 'pulseDraft'); this.draft = Object.assign(this.blank(), r ? r.value : {}); this.sanitize(true); },
   save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft, updatedAt: Date.now() }).then(() => { if (typeof Sync !== 'undefined') Sync.schedule(); }).catch(() => { }); }, 250),
   eligible() { return Stories.list.filter(s => s.includeInPulse); },
-  fromRecord(g) { // open a saved Morning Pulse or Frontpage graphic in the editor
+  fromRecord(g) { // open a saved classic or current Frontpage graphic in the editor
     const c = clone(g.compose || {}), d = Object.assign(this.blank(), c); if (!(d.styleId >= 0 && d.styleId < FRONTPAGE_STYLES.length)) d.styleId = 0;
     if (!STUDIO_SIZES[d.sizeId]) d.sizeId = 'portrait'; if (!STUDIO_TONES.some(t => t.id === d.tone)) d.tone = 'dark'; delete d.partial; this.draft = d; this.sanitize(true); this.save();
   },
@@ -5886,7 +5936,7 @@ function viewPulse(m) {
   let stTimer;
   function paintStyles() { // 15 style cards, thumbnails drawn with sample content in the chosen size and tone
     const n = Math.max(3, Math.min(FRONTPAGE_MAX, (D.lead ? 1 : 0) + D.supports.length || 6)); const z = STUDIO_SIZES[D.sizeId];
-    const cards = Ent.stylesVisible().map(s => { const cv = el('canvas'); const lk = !Ent.planStyleOk('frontpage', s.id); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : '') + (lk ? ' locked' : ''), title: lk ? 'Not included in your plan' : s.blurb, onclick: () => { if (lk) return Ent.upsellTemplate('Frontpage style “' + s.name + '”'); D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, lk ? el('span', { class: 'lockchip' }, '🔒 Plan') : null, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
+    const cards = Ent.stylesVisible().map(s => { const cv = el('canvas'); const lk = !Ent.planStyleOk('frontpage', s.id); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : '') + (lk ? ' locked' : ''), title: lk ? 'Not included in your plan' : s.blurb, onclick: () => { if (lk) return Ent.upsellTemplate('Frontpage style “' + s.name + '”'); D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, lk ? el('span', { class: 'lockchip' }, '🔒 Plan') : null, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'Classic')); c._cv = cv; c.dataset.sid = s.id; return c; });
     styleHost.replaceChildren(el('div', { class: 'stg', style: 'grid-template-columns:repeat(auto-fill,minmax(130px,1fr))' }, cards));
     clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.dataset.sid, D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
   }
@@ -5901,7 +5951,7 @@ function viewPulse(m) {
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
         el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
-        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Morning Pulse structure', onclick: onePlusThree }, '1 lead + 3 stories')),
+        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Frontpage structure', onclick: onePlusThree }, '1 lead + 3 stories')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());
@@ -5941,7 +5991,7 @@ function viewPulse(m) {
     const rec = await saveRecord(); if (!rec) return;
     try { const out = await exportPdf('frontpage', rec.cfg, Brand.merge(rec.brand, { studioScale: Brand.current.studioScale, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `frontpage-${rec.dateISO}-style${rec.styleId}-${rec.cfg.tone}-${rec.cfg.sizeId}-v${rec.version}.pdf`); toast('Downloaded PDF', 's'); } catch (e) { toast(e.message, 'e'); }
   }
-  function onePlusThree() { // the Morning Pulse structure: 1 lead + 3 supporting
+  function onePlusThree() { // the original Frontpage structure: 1 lead + 3 supporting
     const pool = Pulse.eligible().map(s => s.id).filter(id => id !== D.lead);
     if (!D.lead) D.lead = pool.shift() || null;
     const keep = D.supports.filter(id => id !== D.lead).slice(0, 3); for (const id of pool) { if (keep.length >= 3) break; if (!keep.includes(id)) keep.push(id); }
@@ -6002,7 +6052,7 @@ async function conOverview(host, _a, fail) {
       if (x.status === 'active' && (!x.last_activity_ms || Date.now() - x.last_activity_ms > 30 * 86400000) && Date.now() - Date.parse(x.created_at) > 7 * 86400000) idle.push(x); });
     const susp = ov.suspended; idle.length = 0; idle.push(...ov.idle);
     const top = ov.top;
-    const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Morning Pulse (old)' };
+    const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Frontpage (classic)' };
     host.replaceChildren(
       el('div', { class: 'grid4', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px' },
         conStat(o.outlets, 'Outlets', `${o.suspended_outlets} suspended · ${o.new_outlets_30d} new in 30 days`), conStat(o.users, 'People', `${o.active_users_7d} active this week · ${o.new_users_30d} new in 30 days`),
@@ -7175,7 +7225,7 @@ const HELP_TOPICS = [
   ['Write a story and send it for review', 'Open News Manager and choose + Create news. Fill in the headline, category, photo and text, then Save. A contributor sends the story for review; an editor or owner approves it. Stories move through Draft, Pending review, Approved and Published.'],
   ['Publish now, or schedule a story', 'Editors and owners can publish an approved story straight away. To schedule it instead, open the approved story, go to "Publish automatically", pick the date and time in Lagos time and press Schedule. It goes live by itself. You can change the time or unschedule it until then.'],
   ['Make a graphic from a story', 'Open the story, then Graphic Studio, and pick a template. Your logo, colours and fonts from Brand Settings are used automatically. Save it to the Graphics Library, or download it to share.'],
-  ['Build The Frontpage or Morning Pulse', 'Tick "Include in Frontpage" on the stories you want, then open The Frontpage. Choose a lead and supporting stories, pick a style and download the graphic.'],
+  ['Build The Frontpage', 'Tick "Include in Frontpage" on the stories you want, then open The Frontpage. Choose a lead and supporting stories, pick a style and download the graphic.'],
   ['Invite a teammate and choose their role', 'Owners open Team and invite by email. An owner manages everything, an editor writes, approves and publishes, a contributor writes stories and sends them for review. How many people you can add depends on your plan.'],
   ['See or share your public newsroom', 'Published stories appear on your public newsroom page. The Dashboard shows its link with Copy and Open buttons. Only published stories are ever shown to readers.'],
   ['Upgrade, renew or pay by bank transfer', 'Open Plan & usage. Pick a plan and pay with Paystack by card or bank transfer. If a payment does not show, give it a minute and refresh, then contact us with your receipt number or payment reference.'],
@@ -7351,7 +7401,7 @@ function viewDashboard(m) {
     el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news'), Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Build The Frontpage') : null, el('a', { class: 'btn', href: '#news' }, 'Open News Manager'), Perm.canEdit() ? el('a', { class: 'btn', href: '#brand' }, 'Brand Settings') : null)));
 }
 function gTitle(g) {
-  return g.kind === 'pulse' ? 'Morning Pulse — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : g.kind === 'frontpage' ? 'The Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
+  return g.kind === 'pulse' ? 'Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : g.kind === 'frontpage' ? 'The Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
 }
 
 /* ---------- news manager ---------- */
@@ -7511,7 +7561,7 @@ function viewStoryForm(m, id, asgId) {
     s.headline = s.headline.trim();
     try { const saved = clone(s); await Stories.save(saved); Object.assign(s, saved); } catch (e) { toast('Could not save: ' + e.message, 'e'); return; }
     if (asg || (!isNew && Sync.ready())) await Work.followStory(s, asg);
-    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
+    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for The Frontpage' : ''), 's');
     if (gen) App.go('editor/story/' + s.id); else if (isNew) App.go('news/edit/' + s.id); else { orig = clone(s); draw(); }
   }
   draw();
@@ -7614,7 +7664,7 @@ function viewLibrary(m) {
   const f = { q: '', type: '', style: '' };
   const q = el('input', { placeholder: 'Search by story or date…', oninput: e => { f.q = e.target.value.toLowerCase(); paint(); } });
   const sel = (opts, key) => el('select', { onchange: e => { f[key] = e.target.value; paint(); } }, opts.map(([v, l]) => el('option', { value: v }, l)));
-  m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['pulse', 'Morning Pulse (old)']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
+  m.append(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, q), sel([['', 'All types'], ['individual', 'News graphics'], ['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['pulse', 'Frontpage (classic)']], 'type'), sel([['', 'All styles'], ...STYLES.map(s => [String(s.id), s.name])], 'style')));
   const box = el('div'); m.append(box); const pg = Pager.make('library', 24);
   function paint() {
     const L = pg.apply(Graphics.list.filter(g => (!f.type || g.kind === f.type) && (f.style === '' || (g.kind !== 'studio' && g.kind !== 'frontpage' && String(g.styleId) === f.style)) && (!f.q || (gTitle(g) + ' ' + Dt.long(g.dateISO)).toLowerCase().includes(f.q))), paint, JSON.stringify(f));
@@ -7623,10 +7673,10 @@ function viewLibrary(m) {
       const st = g.kind !== 'pulse' && g.kind !== 'frontpage' ? Stories.get(g.storyId) : null;
       return el('div', { class: 'card gcard' }, el('img', { src: g.thumb, alt: gTitle(g) }), el('div', { class: 'b' },
         el('div', { class: 't' }, gTitle(g)),
-        el('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, el('span', { class: 'chip' }, g.kind === 'pulse' ? 'Morning Pulse' : g.kind === 'frontpage' ? 'The Frontpage' : g.kind === 'studio' ? 'Graphic Studio' : 'News graphic'), el('span', { class: 'chip' }, g.kind === 'studio' || g.kind === 'frontpage' ? studioSizeLabel(g.cfg.sizeId || 'portrait') : styleName(g.styleId)), g.version > 1 ? el('span', { class: 'chip' }, 'v' + g.version) : null),
+        el('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, el('span', { class: 'chip' }, g.kind === 'pulse' ? 'Frontpage' : g.kind === 'frontpage' ? 'The Frontpage' : g.kind === 'studio' ? 'Graphic Studio' : 'News graphic'), el('span', { class: 'chip' }, g.kind === 'studio' || g.kind === 'frontpage' ? studioSizeLabel(g.cfg.sizeId || 'portrait') : styleName(g.styleId)), g.version > 1 ? el('span', { class: 'chip' }, 'v' + g.version) : null),
         el('div', { class: 'muted small', style: 'margin-bottom:10px' }, g.kind === 'pulse' || g.kind === 'frontpage' ? `Front page date: ${Dt.weekday(g.dateISO)}, ${Dt.long(g.dateISO)}` : (st ? 'Story: ' + st.headline.slice(0, 50) + (st.headline.length > 50 ? '…' : '') : 'Story deleted (graphic kept)'), el('br'), 'Created ' + Dt.stamp(g.createdAt)),
         el('div', { class: 'row', style: 'gap:6px' },
-          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { studioScale: Brand.current.studioScale, exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'morning-pulse-' + g.dateISO : g.kind === 'frontpage' ? 'frontpage-' + g.dateISO : slug((g.brand && g.brand.outletName) || 'news') + '-' + slug(g.cfg.headline)}-${g.kind === 'studio' ? studioTemplate(g.cfg.templateId).id + '-' + g.cfg.sizeId : g.kind === 'frontpage' ? 'style' + g.styleId + '-' + g.cfg.tone + '-' + g.cfg.sizeId : 'style' + g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
+          el('button', { class: 'btn sm pri', onclick: async () => { try { const out = await exportBlob(g.kind, g.cfg, Brand.merge(g.brand, { studioScale: Brand.current.studioScale, exportWidthIndividual: Brand.current.exportWidthIndividual, exportWidthPulse: Brand.current.exportWidthPulse, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `${g.kind === 'pulse' ? 'frontpage-' + g.dateISO : g.kind === 'frontpage' ? 'frontpage-' + g.dateISO : slug((g.brand && g.brand.outletName) || 'news') + '-' + slug(g.cfg.headline)}-${g.kind === 'studio' ? studioTemplate(g.cfg.templateId).id + '-' + g.cfg.sizeId : g.kind === 'frontpage' ? 'style' + g.styleId + '-' + g.cfg.tone + '-' + g.cfg.sizeId : 'style' + g.styleId}-v${g.version || 1}.${out.ext}`); toast(`Downloaded ${out.w} × ${out.h} ${out.ext.toUpperCase()}`, 's'); } catch (e) { toast(e.message, 'e'); } } }, '⬇ Download'),
           el('button', { class: 'btn sm', onclick: () => { if (g.kind === 'pulse' || g.kind === 'frontpage') { Pulse.fromRecord(g); App.go('pulse'); } else App.go((g.kind === 'studio' ? 'studio/graphic/' : 'editor/graphic/') + g.id); } }, 'Edit / regenerate'),
           el('button', { class: 'btn sm danger', title: 'Delete this version', onclick: async () => { if (await confirmDialog('Delete this graphic?', 'Only this saved version is removed. The story and other versions are not affected.', 'Delete graphic')) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); if (g.rev) await Sync.queueDelete('graphics', g.id); toast('Graphic deleted', 's'); paint(); } } }, '🗑'))));
     })));
@@ -7736,7 +7786,7 @@ function viewBrand(m) {
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand Kit v2 · Graphic Studio'),
       el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'These feed every Studio template. Light and dark surfaces are used by the Light and Ink/Dark tones.'),
       el('div', { class: 'cols2' }, colorIn('ink', 'Dark ink (text on light)'), colorIn('light', 'Light surface')),
-      el('div', { class: 'cols2' }, txt('handle', 'Social handle', 'e.g. @pulsepointmedia, shown on Studio graphics'), selIn('cornerStyle', 'Corner style', [['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round']])),
+      el('div', { class: 'cols2' }, txt('handle', 'Social handle', 'e.g. @yourpaper, shown on Studio graphics'), selIn('cornerStyle', 'Corner style', [['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round']])),
       selIn('studioScale', 'Studio export quality', [[1, 'Standard — 1080 px (social ready)'], [1.5, 'High — 1.5×'], [2, 'Ultra — 2×']], true), kitHost),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Contact & subscription'), el('div', { class: 'cols2' }, txt('whatsapp', 'WhatsApp number or link'), txt('email', 'Email address')),
       txt('footerHeadline', 'Footer headline'), txt('subMessage', 'Default subscription message'),
@@ -7748,7 +7798,7 @@ function viewBrand(m) {
       el('div', { class: 'cols2' }, txt('qrDefault', 'Default QR code destination', 'for stories with no link'), sub('qrStyle', 'color', 'QR code colour', 'color', 'keep it dark')),
       txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),
-      el('div', { class: 'cols3' }, txt('exportWidthIndividual', 'News graphic width (px)', 'height keeps 2:3', 'number'), txt('exportWidthPulse', 'Old Morning Pulse width (px)', 'only for saved Morning Pulse graphics', 'number'),
+      el('div', { class: 'cols3' }, txt('exportWidthIndividual', 'News graphic width (px)', 'height keeps 2:3', 'number'), txt('exportWidthPulse', 'Classic Frontpage width (px)', 'only for saved classic graphics', 'number'),
         selIn('exportQuality', 'Export quality', [[1, 'Standard (1×)'], [1.5, 'High (1.5×)'], [2, 'Ultra (2×)']], true)),
       selIn('exportFormat', 'Export format', [['png', 'PNG (lossless, recommended)'], ['jpg', 'JPEG (smaller file)']])),
     storageCard()),

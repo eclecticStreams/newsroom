@@ -136,7 +136,7 @@ function viewDashboard(m) {
     el('a', { class: 'btn pri', href: '#news/edit/new' }, '+ Create news'), Perm.canEdit() ? el('a', { class: 'btn', href: '#pulse' }, 'Build The Frontpage') : null, el('a', { class: 'btn', href: '#news' }, 'Open News Manager'), Perm.canEdit() ? el('a', { class: 'btn', href: '#brand' }, 'Brand Settings') : null)));
 }
 function gTitle(g) {
-  return g.kind === 'pulse' ? 'Morning Pulse — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : g.kind === 'frontpage' ? 'The Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
+  return g.kind === 'pulse' ? 'Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : g.kind === 'frontpage' ? 'The Frontpage — ' + Dt.weekday(g.dateISO) + ' ' + Dt.long(g.dateISO) : (g.title || 'News graphic');
 }
 
 /* ---------- news manager ---------- */
@@ -296,7 +296,7 @@ function viewStoryForm(m, id, asgId) {
     s.headline = s.headline.trim();
     try { const saved = clone(s); await Stories.save(saved); Object.assign(s, saved); } catch (e) { toast('Could not save: ' + e.message, 'e'); return; }
     if (asg || (!isNew && Sync.ready())) await Work.followStory(s, asg);
-    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for Morning Pulse' : ''), 's');
+    if (!(scheduled && !s.publishAt)) toast(scheduled && s.publishAt ? 'Scheduled for ' + fmtLagos(s.publishAt) + ' (Lagos time)' : scheduled ? '' : s.status === 'pending' ? 'Submitted for review' : s.status === 'published' ? 'Story published' : 'Story saved' + (s.includeInPulse ? ' · eligible for The Frontpage' : ''), 's');
     if (gen) App.go('editor/story/' + s.id); else if (isNew) App.go('news/edit/' + s.id); else { orig = clone(s); draw(); }
   }
   draw();

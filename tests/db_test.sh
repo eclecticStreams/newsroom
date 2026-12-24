@@ -29,10 +29,10 @@ $P -d m >/dev/null <<SQL
 insert into auth.users(id,email) values ('$U1','owner@pp.test'),('$U2','writer@pp.test');
 select public.is_platform_admin();
 set request.jwt.claim.sub = '$U1'; set role authenticated;
-select public.create_organization('PulsePoint Media','pulsepoint');
+select public.create_organization('Demo Gazette','demogazette');
 reset role;
 SQL
-O1=$($P -d m -c "select id from organizations where slug='pulsepoint'")
+O1=$($P -d m -c "select id from organizations where slug='demogazette'")
 $P -d m >/dev/null <<SQL
 insert into memberships(org_id,user_id,role) values ('$O1','$U2','contributor');
 insert into stories(org_id,id,headline,category,status,slug,created_ms,updated_ms,author_id,body,published_ms) values
@@ -41,7 +41,7 @@ insert into stories(org_id,id,headline,category,status,slug,created_ms,updated_m
  ('$O1','a1','Approved','Politics','approved','approved',1,1,'$U1','x',null),
  ('$O1','r1','Pending','Politics','pending','pending',1,1,'$U2','x',null);
 insert into story_private(org_id,story_id,verification_notes) values ('$O1','p1','TOP SECRET NOTE');
-insert into settings(org_id,key,value,updated_ms) values ('$O1','brand','{"outletName":"PulsePoint"}',1),('$O1','pulseDraft','{"x":1}',1);
+insert into settings(org_id,key,value,updated_ms) values ('$O1','brand','{"outletName":"Demo Gazette"}',1),('$O1','pulseDraft','{"x":1}',1);
 SQL
 echo "--- upgrade 1.3.2 -> 1.4.0"
 $P -d m -f $HERE/supabase/migrate-1.3-to-1.4.sql >/dev/null 2>$D/err; ok "migration runs on a v1.3.2 database" $([ $? = 0 ] && echo t || echo "$(cat $D/err)")
@@ -72,7 +72,7 @@ ok "visitor cannot read story_private" "$(as anon - 'select * from story_private
 ok "visitor cannot read profiles" "$(as anon - 'select email from profiles' | grep -c 'permission denied')" 1
 ok "visitor cannot read memberships" "$(as anon - 'select * from memberships' | grep -c 'permission denied')" 1
 ok "visitor cannot read graphics" "$(as anon - 'select id from graphics' | grep -c 'permission denied')" 1
-ok "visitor reads outlet name+slug" "$(as anon - "select name||'/'||slug from organizations")" "PulsePoint Media/pulsepoint"
+ok "visitor reads outlet name+slug" "$(as anon - "select name||'/'||slug from organizations")" "Demo Gazette/demogazette"
 ok "visitor cannot read organizations.created_by" "$(as anon - 'select created_by from organizations' | grep -c 'permission denied')" 1
 ok "visitor reads only the brand setting" "$(as anon - "select string_agg(key, ',') from settings")" "brand"
 ok "visitor cannot read settings.updated_by" "$(as anon - 'select updated_by from settings' | grep -c 'permission denied')" 1
@@ -93,7 +93,7 @@ echo "--- reserved outlet addresses"
 for r in app api article assets www admin mediary; do ok "address '$r' refused" "$(as authenticated $U2 "select create_organization('Try','$r')" | grep -c 'reserved')" 1; done
 ok "address 'App' (capital) refused too" "$(as authenticated $U2 "select create_organization('Try','App')" | grep -c 'reserved')" 1
 ok "normal address accepted" "$(as authenticated $U2 "select (create_organization('Beta News','beta-news')).slug")" "beta-news"
-ok "taken address still reports taken" "$(as authenticated $U1 "select create_organization('Dup','pulsepoint')" | grep -c 'already taken')" 1
+ok "taken address still reports taken" "$(as authenticated $U1 "select create_organization('Dup','demogazette')" | grep -c 'already taken')" 1
 ok "a Free account is refused a second outlet" "$(as authenticated $U2 "select create_organization('Second','second-news')" | grep -ci 'plan')" 1
 echo "--- 1.7.0 Owner Console"
 $P -d m -f $HERE/supabase/migrate-1.6-to-1.7.sql >/dev/null 2>$D/err; ok "migrate-1.6-to-1.7 runs" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
@@ -106,7 +106,7 @@ ok "a normal person cannot read the owner notes table" "$(as authenticated $U1 '
 ok "a normal person cannot read the audit table" "$(as authenticated $U2 'select * from platform_audit' | grep -c 'permission denied')" 1
 ok "a normal person cannot suspend an outlet" "$(as authenticated $U2 "select platform_set_outlet('$O1','suspended','x','{}','{}','')" | grep -c 'Platform owner access only')" 1
 ok "an outlet owner cannot edit limits through the table" "$(as authenticated $U1 "update organizations set limits='{\"max_stories\":1}' where id='$O1'" | grep -c 'permission denied')" 1
-ok "outlet list shows counts" "$(as authenticated $U1 "select (select (x->>'stories')::int from jsonb_array_elements(platform_outlets()) x where x->>'slug'='pulsepoint')")" 4
+ok "outlet list shows counts" "$(as authenticated $U1 "select (select (x->>'stories')::int from jsonb_array_elements(platform_outlets()) x where x->>'slug'='demogazette')")" 4
 as authenticated $U1 "select platform_set_outlet('$O1','suspended','Unpaid invoice','{}','{}','called owner')" >/dev/null
 ok "suspended outlet: visitor sees no published stories" "$(as anon - "select count(*) from stories")" 0
 ok "suspended outlet: owner sees no stories" "$(as authenticated $U1 'select count(*) from stories')" 0

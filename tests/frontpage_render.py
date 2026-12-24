@@ -21,7 +21,7 @@ with sync_playwright() as p:
             for tone in (TONES if (case=='short' and n==6) else ['dark']):
               r=pg.evaluate("""async([st,tone,sz,n,heads,cats,photo])=>{const cv=document.createElement('canvas');
                 const cfg={styleId:st,tone,sizeId:sz,dateISO:'2026-12-12',slots:Array.from({length:n},(_,i)=>({storyId:'s'+i,headline:heads[i%heads.length],category:cats[i%cats.length],photo:{src:i==4?null:photo,x:0,y:0,zoom:1},url:''}))};
-                const brand=Brand.merge(DEFAULT_BRAND,{outletName:'PulsePoint Media',handle:'@pulsepoint',mastheadText:'THE FRONTPAGE'});const w=await renderTo(cv,'frontpage',cfg,brand,0.4);
+                const brand=Brand.merge(DEFAULT_BRAND,{outletName:'Demo Gazette',handle:'@demogazette',mastheadText:'THE FRONTPAGE'});const w=await renderTo(cv,'frontpage',cfg,brand,0.4);
                 const x=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;let s=new Set();for(let i=0;i<x.length;i+=4*37)s.add((x[i]>>4)+','+(x[i+1]>>4)+','+(x[i+2]>>4));return {w,colors:s.size,png:cv.toDataURL('image/png')}}""",[st,tone,sz,n,heads,CATS,photo])
               seen+=1; open(f'{OUT}/{case}-{n}-{sz}-{st:02d}-{tone}.png','wb').write(base64.b64decode(r['png'].split(',')[1]))
               if r['colors']<6: blank.append(f'{case}/{n}/{sz}/{st}/{tone}')

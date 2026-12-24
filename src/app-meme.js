@@ -1,8 +1,8 @@
 /* ---------- Meme Studio pages and editor (1.26.0) ----------
-   #meme (layouts) · #meme/saved · #meme/drafts · #meme/new · #meme/start/<layout> · #meme/lib/<id> · #meme/use|template|draft/<id> */
+   #meme (layouts) · #meme/saved · #meme/drafts · #meme/new · #meme/start/<layout> · #meme/lib/<id> · #meme/use|template|draft/<id> · #meme/video[/draft/<id>] */
 function memeTabs(on) {
   const n = Creative.of('project', false, 'meme').length;
-  return el('nav', { class: 'subtabs', 'aria-label': 'Meme Studio sections' }, [['', 'Layouts'], ['saved', 'Our templates'], ['drafts', 'Drafts' + (n ? ' (' + n + ')' : '')]].map(([id, label]) => el('a', { href: '#meme' + (id ? '/' + id : ''), class: on === id ? 'on' : '' }, label)));
+  return el('nav', { class: 'subtabs', 'aria-label': 'Meme Studio sections' }, [['', 'Layouts'], ['saved', 'Our templates'], ['drafts', 'Drafts' + (n ? ' (' + n + ')' : '')], ['video', 'Video']].map(([id, label]) => el('a', { href: '#meme' + (id ? '/' + id : ''), class: on === id ? 'on' : '' }, label)));
 }
 const MemeUI = { category: '', thumbs: new Map(), lib: null };
 /* The platform library needs the cloud and the 1.26.0 database update; without them the built-in layouts still work. */
@@ -15,6 +15,10 @@ const memeCategories = () => (MemeUI.lib && MemeUI.lib.categories) || MEME_CATEG
 
 function viewMeme(m, args) {
   const mode = args[0] || '', id = args[1], tok = App.tok;
+  if (mode === 'video') {
+    if (Ent.off('video')) { m.append(pageHead('Meme Studio', '', []), memeTabs('video'), el('div', { class: 'card empty', 'data-closed': 'video' }, el('h3', {}, 'Not available at the moment'), el('p', { class: 'muted' }, 'Video is switched off. Your saved work is kept.'))); return; }
+    return viewVideo(m, args.slice(1), true);
+  }
   if (mode === 'saved') return viewCreative(m, 'template', 'meme');
   if (mode === 'drafts') return viewCreative(m, 'project', 'meme');
   if (mode === 'new') return memeEditor(m, { scene: memeBlank('square') });

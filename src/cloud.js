@@ -268,7 +268,7 @@ const Sync = {
     return changed;
   },
 
-  /* settings: brand + Morning Pulse draft */
+  /* settings: brand + Frontpage draft */
   async syncSettings() {
     const remote = await Rest.get('settings', 'select=*&org_id=eq.' + Org.current.id), rmap = new Map(remote.map(r => [r.key, r])); let changed = 0;
     for (const key of (Perm.canEdit() ? ['brand', 'pulseDraft'] : ['brand'])) {
@@ -293,7 +293,7 @@ const Sync = {
 /* ---------- outlets (organisations) ---------- */
 const Org = {
   current: null, list: [], invites: [],
-  localOutlet: { id: 'local', name: 'PulsePoint Media', slug: 'local', role: 'owner' },
+  localOutlet: { id: 'local', name: 'Mediary', slug: 'local', role: 'owner' },
   dbName() { return !this.current || this.current.id === 'local' ? 'pulsepoint-newsroom' : 'mediary-' + this.current.id; },
   cacheKey() { return 'mt_orgs_' + (Auth.session ? Auth.session.user.id : ''); },
   async load() {
@@ -326,7 +326,7 @@ const Perm = {
   isPlatformAdmin() { return !!(Auth.session && Auth.session.profile && Auth.session.profile.is_platform_admin); },
   role() { return Org.current ? Org.current.role : 'owner'; },
   isOwner() { return this.role() === 'owner'; },
-  canEdit() { return this.role() === 'owner' || this.role() === 'editor'; },   // review, publish, brand, Morning Pulse
+  canEdit() { return this.role() === 'owner' || this.role() === 'editor'; },   // review, publish, brand, Frontpage
   isContributor() { return this.role() === 'contributor'; },
   myId() { return Auth.session ? Auth.session.user.id : 'local'; },
   myName() { const s = Auth.session; return s ? ((s.profile && s.profile.display_name) || s.user.name || s.user.email) : 'You'; },

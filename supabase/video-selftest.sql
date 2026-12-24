@@ -86,6 +86,17 @@ begin
   begin perform public.video_upload_request(o, 'c.mp4', 'video/mp4', 10); ok := false; exception when others then ok := sqlerrm like '%switched off%'; end;
   raise notice '% switching Video Studio off stops uploads', case when ok then 'PASS' else 'FAIL' end;
 end $t$;
+-- 1.32.0
+reset role;
+update public.platform_config set value = '["meme"]' where key = 'features_off';
+do $t$
+declare o uuid := (select v from ids where k = 'org'); f uuid; ok boolean;
+begin
+  perform pg_temp.as_((select v from ids where k = 'owner'));
+  f := (public.video_upload_request(o, 'm.mp4', 'video/mp4', 10)->>'id')::uuid; perform public.video_confirm(f, 10);
+  begin perform public.render_create(o, f, '{"ratio":"1:1","res":"720","meme":true}'); ok := false; exception when others then ok := sqlerrm like '%Meme Studio is switched off%'; end;
+  raise notice '% switching Meme Studio off stops video memes', case when ok then 'PASS' else 'FAIL' end;
+end $t$;
 select case when (select count(*) from public.export_log where org_id = (select v from ids where k = 'org') and kind = 'video') = 2
   then 'PASS' else 'FAIL' end || ' only finished videos count towards the month' as result;
 rollback;

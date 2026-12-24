@@ -36,7 +36,7 @@ def iso(n):
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
-    ca,A=newpage(b,'A'); A.goto(URL); A.wait_for_selector('#gate'); signup(A,'ed@pp.test','Edna Editor'); A.wait_for_selector('text=Set up your media outlet'); create_outlet(A,'PulsePoint Media','pulsepoint'); wait_sync(A)
+    ca,A=newpage(b,'A'); A.goto(URL); A.wait_for_selector('#gate'); signup(A,'ed@pp.test','Edna Editor'); A.wait_for_selector('text=Set up your media outlet'); create_outlet(A,'Demo Gazette','demogazette'); wait_sync(A)
     OID=state()['organizations'][0]['id']
     navs=A.evaluate("[...document.querySelectorAll('.nav a')].map(a=>a.dataset.nav)"); ok('assignments' in navs and 'schedule' in navs and 'profile' in navs,'editor menu has Assignments, Schedule, My Profile: '+str(navs))
     # ---- invite and join a contributor

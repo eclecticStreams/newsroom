@@ -7,10 +7,21 @@ const VIDEO_MAX_CAPTIONS = 15;
 const videoSize = s => VIDEO_PIXELS[s.ratio].map(n => s.res === '720' ? Math.round(n * 2 / 3 / 2) * 2 : n);
 const videoSettings = () => ({ ratio: '9:16', res: '1080', fit: 'cover', frame: 'band', colour: 'brand', title: '', showLogo: true, logoPos: 'tl', logoSize: 0.22, showHandle: true, qr: false, qrPos: 'br', link: '', volume: 1, captions: [] });
 const videoLook = s => { const c = clone(s); c.captions = []; c.title = ''; c.link = ''; return c; };
+/* Video memes (1.32.0): original starting points, each filed under a Meme Studio category the platform owner controls. */
+const videoMemeText = (text, pos, from, to) => ({ type: 'meme', pos, text: text || '', sub: '', from: from || 0, to: to || 0 });
+const videoMeme = (title, frame, captions) => Object.assign(videoSettings(), { meme: true, frame, ratio: '4:5', brandMode: 'logo', custom: '', showLogo: false, showHandle: false, title, captions: captions || [] });
+const VIDEO_MEMES = [
+  ['bar', 'Caption above the video', 'Reactions', 'A white bar with your line, over the clip.', () => videoMeme('Me when the lecturer says the test is today', 'meme')],
+  ['top-bottom', 'Top and bottom words', 'Sarcasm', 'Big outlined words over the whole clip.', () => videoMeme('', 'none', [videoMemeText('When you see it', 'top'), videoMemeText('And you cannot unsee it', 'bottom')])],
+  ['punchline', 'Setup, then punchline', 'Everyday Situations', 'The second line arrives after two seconds.', () => videoMeme('', 'none', [videoMemeText('Me: just five more minutes', 'top'), videoMemeText('Three hours later', 'bottom', 2)])],
+  ['newsroom', 'Newsroom mood', 'Journalism and Newsroom', 'A newsroom line above the clip.', () => videoMeme('The newsroom when the embargo lifts', 'meme')],
+  ['campus', 'Campus moment', 'Campus Life', 'Words that change half way.', () => videoMeme('', 'none', [videoMemeText('Before registration', 'top', 0, 2), videoMemeText('After registration', 'top', 2)])]
+].map(([id, title, category, hint, make]) => ({ id, title, category, hint, make }));
 const videoCaption = type => ({ type, text: '', sub: '', from: 0, to: 0 });
 /* Where the video sits inside the frame, as fractions of the picture. */
 function videoBox(s) {
   const tall = s.ratio !== '16:9';
+  if (s.frame === 'meme') return { x: 0, y: tall ? 0.2 : 0.24, w: 1, h: tall ? 0.8 : 0.76 };
   if (s.frame === 'band') return { x: 0, y: tall ? 0.12 : 0.14, w: 1, h: tall ? 0.76 : 0.72 };
   if (s.frame === 'border') return s.ratio === '16:9' ? { x: 0.025, y: 0.044, w: 0.95, h: 0.816 } : { x: 0.045, y: 0.03, w: 0.91, h: 0.85 };
   return { x: 0, y: 0, w: 1, h: 1 };
@@ -19,8 +30,24 @@ const videoBoxPx = (s, W, H) => { const b = videoBox(s), even = n => Math.max(2,
 const videoColour = (s, brand) => s.colour === 'light' ? '#f1f2f6' : s.colour === 'dark' ? '#0f1220' : brand.colors.primary;
 const videoCorner = (pos, W, H, w, h, m, box) => ({ x: pos[1] === 'l' ? box.x + m : box.x + box.w - m - w, y: pos[0] === 't' ? box.y + m : box.y + box.h - m - h });
 
+/* A meme's white bar and its small branding. */
+function videoDrawMeme(ctx, s, brand, imgs, W, H) {
+  const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), head = `"${brand.fontHead}", ${HEAD_FALLBACK}`; let drew = false;
+  if (s.frame === 'meme') {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); ctx.clearRect(box.x, box.y, box.w, box.h); drew = true;
+    memeText(ctx, { text: s.title, font: 'Barlow', size: 66 * u, color: '#111111', strokeW: 0, align: 'center', x: 40 * u, y: 14 * u, w: W - 80 * u, h: box.y - 28 * u });
+  }
+  const logo = s.brandMode === 'logo' ? imgs.get(logoSource(brand)) : null, words = s.brandMode === 'custom' ? (s.custom || '').trim() : s.brandMode === 'logo' && !logo ? brand.outletName : '';
+  const right = box.x + box.w - 24 * u, bottom = box.y + box.h - 24 * u;
+  ctx.save(); ctx.globalAlpha = 0.85;
+  if (logo) { const k = Math.min(200 * u / logo.naturalWidth, 70 * u / logo.naturalHeight); ctx.drawImage(logo, right - logo.naturalWidth * k, bottom - logo.naturalHeight * k, logo.naturalWidth * k, logo.naturalHeight * k); drew = true; }
+  else if (words) { ctx.font = `700 ${30 * u}px ${head}`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6 * u; ctx.fillStyle = '#ffffff'; ctx.fillText(words, right, bottom, W * 0.5); drew = true; }
+  ctx.restore();
+  return { drew, problem: '' };
+}
 /* Frame, title, logo, handle and QR: the parts that stay for the whole video. Returns false when there is nothing to draw. */
 function videoDrawStatic(ctx, s, brand, imgs, W, H) {
+  if (s.meme) return videoDrawMeme(ctx, s, brand, imgs, W, H);
   const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), framed = s.frame !== 'none';
   const head = `"${brand.fontHead}", ${HEAD_FALLBACK}`, body = `"${brand.fontBody}", ${BODY_FALLBACK}`;
   const bg = videoColour(s, brand), ink = framed ? (contrastRatio(bg, '#ffffff') >= 3 ? '#ffffff' : '#111318') : '#ffffff';
@@ -72,6 +99,11 @@ function videoDrawStatic(ctx, s, brand, imgs, W, H) {
 /* One timed caption or lower third, drawn over the video area. */
 function videoDrawCaption(ctx, s, c, brand, W, H) {
   const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), body = `"${brand.fontBody}", ${BODY_FALLBACK}`, head = `"${brand.fontHead}", ${HEAD_FALLBACK}`;
+  if (c.type === 'meme') {
+    const h = box.h * 0.24, y = c.pos === 'top' ? box.y + 20 * u : c.pos === 'middle' ? box.y + (box.h - h) / 2 : box.y + box.h - h - (s.brandMode === 'none' ? 20 * u : 100 * u);
+    memeText(ctx, { text: c.text, upper: true, font: 'Anton', size: 96 * u, color: '#ffffff', stroke: '#000000', strokeW: 8 * u, align: 'center', x: box.x + 40 * u, y, w: box.w - 80 * u, h });
+    return;
+  }
   const base = box.y + box.h - (s.frame === 'none' ? 230 * u : 40 * u);
   if (c.type === 'lower') {
     ctx.font = `700 ${48 * u}px ${head}`; const a = ctx.measureText(c.text).width; ctx.font = `500 ${30 * u}px ${body}`;

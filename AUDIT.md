@@ -19,7 +19,7 @@ Status key: COMPLETE (built and tested) · PARTIAL · MISSING · DEFERRED (spec 
 | 8 Public newsroom (org page, story page, category page) | COMPLETE in code (v1.4.0) | `api/site.js`, `lib/`, `vercel.json`. Tested against a mock; **not yet on live Vercel/Supabase**. No sitemap/RSS yet |
 | 9 Brand Kit | PARTIAL | Existing brand settings (logos, colours, fonts, tagline, contacts) work per outlet. Missing: light/dark/secondary logos, accent/background/text colours, design preferences |
 | 10 Graphic Studio | PARTIAL | Existing generator: 6 styles × 2 formats, versions, library, PNG export. Missing: the template library (about 230 templates), 4 export sizes, categories, saved-design editing |
-| 11 The Frontpage | MISSING | Morning Pulse is the nearest existing feature and is preserved |
+| 11 The Frontpage | MISSING | The earlier bulletin is the nearest existing feature and is preserved |
 | 12 Assignments, contributor dashboard pages | MISSING | v1.7 (contributor menu today: Overview, My Stories, Graphics Library) |
 | 13 Analytics (operational) | PARTIAL | Dashboard counts: total, published, drafts, pending, Pulse picks |
 | 14 Plans & entitlements | MISSING | v1.8 |

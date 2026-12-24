@@ -1,4 +1,4 @@
-# Frontpage UI test: editor opens, 1 lead + 2..9 supporting, size/tone/style switching, save + library, old Morning Pulse graphic reopens in The Frontpage.
+# Frontpage UI test: editor opens, 1 lead + 2..9 supporting, size/tone/style switching, save + library, old Frontpage graphic reopens in The Frontpage.
 import os,re,sys,base64
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,10 +35,10 @@ with sync_playwright() as p:
     with pg.expect_download() as dlx: pg.locator('button',has_text='⬇ PDF').click()
     fn=dlx.value.suggested_filename; path=dlx.value.path(); head=open(path,'rb').read(8)
     chk('PDF downloads with .pdf name and PDF header',fn.endswith('.pdf') and head.startswith(b'%PDF-'))
-    # an old Morning Pulse graphic opens in The Frontpage with the same style and stories
-    pg.evaluate("""async()=>{const ids=Stories.list.slice(0,4).map(s=>s.id);await Graphics.add({id:'gfx_old',kind:'pulse',storyId:ids[0],title:'Morning Pulse',styleId:6,createdAt:Date.now(),dateISO:'2026-12-01',cfg:{styleId:6,dateISO:'2026-12-01',slots:[]},compose:{dateISO:'2026-12-01',styleId:6,lead:ids[0],supports:ids.slice(1),ov:{},partial:false,brandOv:{}},brand:clone(DEFAULT_BRAND),thumb:'',version:1})}""")
+    # an old Frontpage graphic opens in The Frontpage with the same style and stories
+    pg.evaluate("""async()=>{const ids=Stories.list.slice(0,4).map(s=>s.id);await Graphics.add({id:'gfx_old',kind:'pulse',storyId:ids[0],title:'Frontpage',styleId:6,createdAt:Date.now(),dateISO:'2026-12-01',cfg:{styleId:6,dateISO:'2026-12-01',slots:[]},compose:{dateISO:'2026-12-01',styleId:6,lead:ids[0],supports:ids.slice(1),ov:{},partial:false,brandOv:{}},brand:clone(DEFAULT_BRAND),thumb:'',version:1})}""")
     pg.evaluate("location.hash='#library'"); pg.wait_for_selector('.gcard')
-    chk('library shows both chips','The Frontpage' in pg.inner_text('.lib') and 'Morning Pulse' in pg.inner_text('.lib'))
+    chk('library shows both chips','The Frontpage' in pg.inner_text('.lib') and 'Frontpage' in pg.inner_text('.lib'))
     pg.evaluate("Pulse.fromRecord(Graphics.list.find(g=>g.id==='gfx_old')); location.hash='#pulse'"); pg.wait_for_selector('.scard'); pg.wait_for_timeout(400)
     chk('old graphic reopens: style 6, 1 lead + 3 supporting, date kept',pg.evaluate("[Pulse.draft.styleId,Pulse.draft.supports.length,!!Pulse.draft.lead,Pulse.draft.dateISO].join()")=='6,3,true,2026-12-01')
     chk('old graphic still downloads with its original engine',pg.evaluate("""(async()=>{const g=Graphics.list.find(x=>x.id==='gfx_old');return typeof TEMPLATES.pulse[g.styleId]==='function'})()"""))

@@ -166,7 +166,7 @@
   });
 
   /* 13 — Vacancy List */
-  defineLayout(F, 'vacancy-list', 'Vacancy List', 'Several openings at a glance: role, location, type.', { photo: 'none', uses: ['headline', 'rows', 'cta', 'contact', 'label', 'dateISO'], defaults: { label: 'OPEN ROLES' }, sample: { label: 'OPEN ROLES', headline: 'Join our newsroom', rows: 'Senior Reporter | Lagos | Full-time\nVideo Editor | Abuja | Contract\nSocial Media Lead | Remote | Full-time\nSports Correspondent | Lagos | Full-time', cta: 'Apply at pulsepoint.ng' } }, function (d, g, P) {
+  defineLayout(F, 'vacancy-list', 'Vacancy List', 'Several openings at a glance: role, location, type.', { photo: 'none', uses: ['headline', 'rows', 'cta', 'contact', 'label', 'dateISO'], defaults: { label: 'OPEN ROLES' }, sample: { label: 'OPEN ROLES', headline: 'Join our newsroom', rows: 'Senior Reporter | Lagos | Full-time\nVideo Editor | Abuja | Contract\nSocial Media Lead | Remote | Full-time\nSports Correspondent | Lagos | Full-time', cta: 'Apply at mediary.com.ng' } }, function (d, g, P) {
     const { ctx, cfg } = d, f = frame(d, g, P), rows = studioRows(cfg, 6); let y = f.y; y = sText(d, g, P, cfg.headline, f.x, y, f.w, 170 * g.u, { kind: 'head', weight: 800, start: 84, min: 30, upper: true, lh: 1, label: 'Title', maxLines: 2 }).bottom + 24 * g.u;
     const cb = (cfg.contact || '').trim() ? 54 * g.u : 0, bh = (cfg.cta || '').trim() ? 110 * g.u : 0, rh = Math.min(120 * g.u, (f.b - cb - bh - y) / Math.max(rows.length, 1));
     rows.forEach((r, i) => { const ry = y + i * rh; ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0)' : P.panel; rr(ctx, f.x, ry + 3 * g.u, f.w, rh - 6 * g.u, Math.max(g.r * 0.4, 3)); ctx.fill(); ctx.fillStyle = P.accent; ctx.fillRect(f.x, ry + 3 * g.u, 10 * g.u, rh - 6 * g.u);
@@ -216,7 +216,7 @@
   });
 
   /* 18 — Festive Greeting */
-  defineLayout(F, 'greeting-festive', 'Festive Greeting', 'Warm greeting card with confetti dots, a big greeting and a message.', { photo: 'none', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'SEASON’S GREETINGS' }, sample: { label: 'SEASON’S GREETINGS', headline: 'Merry Christmas', summary: 'Wishing you and your family joy, peace and good health this season.', person: 'From all of us at PulsePoint Media' } }, function (d, g, P) {
+  defineLayout(F, 'greeting-festive', 'Festive Greeting', 'Warm greeting card with confetti dots, a big greeting and a message.', { photo: 'none', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'SEASON’S GREETINGS' }, sample: { label: 'SEASON’S GREETINGS', headline: 'Merry Christmas', summary: 'Wishing you and your family joy, peace and good health this season.', person: 'From all of us at Mediary' } }, function (d, g, P) {
     const { ctx, W, H, cfg } = d; d.cfg.noPhotoWarn = true; sBg(d, P); const r = rnd(7); ctx.save(); for (let i = 0; i < 46; i++) { const x = r() * W, y = r() * H, rad = (6 + r() * 26) * g.u; ctx.globalAlpha = 0.05 + r() * 0.17; ctx.fillStyle = r() > 0.35 ? P.accent : P.ink; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill(); } ctx.restore();
     sLogo(d, g, P, W / 2, g.top - g.m * 0.4, 300 * g.u, 84 * g.u, 'center', false); const x = g.left + (g.land ? 140 : 10) * g.u, w = W - 2 * x; let y = g.top + 110 * g.u;
     if (cfg.label) { sLine(d, g, P, cfg.label, x, y, w, { start: 36, align: 'center', upper: true, color: ink(P), min: 16 }); y += 70 * g.u; }
@@ -225,7 +225,7 @@
   });
 
   /* 19 — Photo Greeting */
-  defineLayout(F, 'greeting-photo', 'Photo Greeting', 'A full-bleed photo with a centred greeting and message.', { photo: 'required', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'HAPPY HOLIDAYS' }, sample: { label: 'HAPPY HOLIDAYS', headline: 'Happy Independence Day', summary: 'Celebrating the spirit of a great nation.', person: 'PulsePoint Media' } }, function (d, g, P) {
+  defineLayout(F, 'greeting-photo', 'Photo Greeting', 'A full-bleed photo with a centred greeting and message.', { photo: 'required', uses: ['headline', 'summary', 'person', 'label', 'dateISO'], defaults: { label: 'HAPPY HOLIDAYS' }, sample: { label: 'HAPPY HOLIDAYS', headline: 'Happy Independence Day', summary: 'Celebrating the spirit of a great nation.', person: 'Mediary' } }, function (d, g, P) {
     const { ctx, W, H, cfg } = d; sBg(d, P); sPhoto(d, 0, 0, W, H); ctx.fillStyle = hexA(P.tone === 'light' ? '#ffffff' : P.bg, P.tone === 'light' ? 0.55 : 0.58); ctx.fillRect(0, 0, W, H); sFade(d, 0, H * 0.45, W, H * 0.55, P.bg, 0, 0.7, 'down');
     sLogo(d, g, P, W / 2, g.top - g.m * 0.4, 300 * g.u, 84 * g.u, 'center', false); const x = g.left + (g.land ? 160 : 10) * g.u, w = W - 2 * x, bot = g.bottom - 20 * g.u - ((cfg.person || '').trim() ? 100 * g.u : 0), y = g.top + 110 * g.u;
     sStack(d, g, P, { x, y, w, h: bot - y }, { label: cfg.label ? { text: cfg.label, style: 'pill', size: 30 } : null, head: { text: cfg.headline, serif: true, start: 150, min: 46, weight: 700 }, body: { text: cfg.summary, start: 42, maxH: 260 }, align: 'center', gap: 34 }, 'middle');

@@ -9,25 +9,39 @@ const VIDEO_STATUS = { queued: 'Waiting', working: 'Being made', done: 'Ready', 
 function pickFile(accept, on) { const i = el('input', { type: 'file', accept, onchange: e => { const f = e.target.files[0]; if (f) on(f); } }); i.click(); }
 const videoOnline = () => Cloud.enabled() && !!Auth.session && !!Org.current && !Org.current.platform && Org.current.id !== 'local';
 
-function viewVideo(m, args) {
+/* meme = the same pages inside Meme Studio (1.32.0) */
+function viewVideo(m, args, meme) {
   if (args[0] === 'draft') return videoEditor(m, args[1]);
+  const base = meme ? 'meme/video' : 'video';
   const tok = App.tok, none = Ent.lim('max_video_seconds') === 0;
-  const frames = Creative.of('template', false, 'video');
-  const frameSel = el('select', { 'aria-label': 'Frame', style: 'width:auto;max-width:100%' }, el('option', { value: '' }, 'Standard frame'), frames.map(f => el('option', { value: f.id }, f.name)));
-  const start = () => pickFile('video/mp4,video/quicktime,video/webm,.mov', async file => {
+  const myFrames = () => Creative.of('template', false, 'video').filter(f => !!f.record.video.meme === !!meme), frames = myFrames();
+  const frameSel = el('select', { 'aria-label': meme ? 'Our style' : 'Frame', style: 'width:auto;max-width:100%' }, el('option', { value: '' }, meme ? 'Layout’s own look' : 'Standard frame'), frames.map(f => el('option', { value: f.id }, f.name)));
+  const start = preset => pickFile('video/mp4,video/quicktime,video/webm,.mov', async file => {
     if (file.size > 200 * 1048576) { toast('Videos can be up to 200 MB.', 'w'); return; }
     if (!VideoApi.mime(file).startsWith('video/')) { toast('Choose an MP4, MOV or WebM video.', 'w'); return; }
-    const f = Creative.get(frameSel.value), d = { id: uid('vid'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Video', settings: Object.assign(videoSettings(), f ? clone(f.record.video) : {}, { captions: [] }),
+    const f = Creative.get(frameSel.value), from = preset ? preset.make() : videoSettings(), look = f ? clone(f.record.video) : {};
+    delete look.title; delete look.captions; if (preset) delete look.frame;
+    const d = { id: uid('vid'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Video', settings: Object.assign(from, look),
       file, fileName: file.name, mime: VideoApi.mime(file), duration: 0, start: 0, end: 0, audio: null, audioName: '', uploaded: null, updatedAt: Date.now() };
-    try { await VideoStore.put(d); App.go('video/draft/' + d.id); } catch (e) { toast('This video could not be kept on this device: ' + e.message, 'e'); }
+    try { await VideoStore.put(d); App.go(base + '/draft/' + d.id); } catch (e) { toast('This video could not be kept on this device: ' + e.message, 'e'); }
   });
   const jobs = el('div', { 'data-jobs': '1' }), saved = el('div'), drafts = el('div'), setup = el('div');
   const limit = Ent.lim('max_video_seconds');
-  m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup,
+  const styles = el('div', { class: 'citems', 'data-videomemes': '1' });
+  const paintStyles = () => {
+    const known = new Set(memeCategories().map(c => c.id)), list = VIDEO_MEMES.filter(v => known.has(slug(v.category)));
+    styles.replaceChildren(...(list.length ? list.map(v => el('article', { class: 'citem', 'data-videomeme': v.id }, el('b', { class: 'citem-name' }, v.title), el('div', { class: 'muted small' }, v.category), el('p', { class: 'muted small' }, v.hint),
+      el('button', { type: 'button', class: 'btn sm pri', onclick: () => start(v) }, 'Choose a video'))) : [el('p', { class: 'muted' }, 'No video meme layouts are open at the moment.')]));
+  };
+  if (meme) { paintStyles(); memeLibrary().then(l => { if (l && tok === App.tok) paintStyles(); }); }
+  if (meme) m.append(pageHead('Meme Studio', 'Put your words on a short clip and download it as an MP4.', []), memeTabs('video'), setup);
+  else m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup);
+  m.append(
     none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), el('p', { class: 'muted' }, 'Upgrade to make videos.'), el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
+      : meme ? el('div', { style: 'margin-bottom:18px' }, el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only clips and audio you made or have permission to use.'), frames.length ? el('div', { style: 'margin-bottom:10px' }, frameSel) : null, styles)
       : el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'New video'),
         el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only video you have the right to publish.'),
-        el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, frames.length ? frameSel : null, el('button', { class: 'btn pri', onclick: start }, 'Choose a video'))),
+        el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, frames.length ? frameSel : null, el('button', { class: 'btn pri', onclick: () => start() }, 'Choose a video'))),
     jobs, saved, drafts);
 
   if (videoOnline()) VideoApi.ready().then(ok => { if (tok === App.tok && !ok) setup.replaceChildren(el('div', { class: 'warnbox', style: 'margin:0 0 14px' }, 'Video making is not switched on for this site yet. You can prepare a video and make it later.')); });
@@ -38,6 +52,7 @@ function viewVideo(m, args) {
     if (!videoOnline()) return;
     let list; try { list = await Rest.rpc('render_list', { org: Org.current.id }); } catch (e) { if (tok === App.tok && e.status !== 404) jobs.replaceChildren(el('p', { class: 'muted small' }, 'Your videos could not be listed: ' + e.message)); return; }
     if (tok !== App.tok) return;
+    list = list.filter(j => !!j.meme === !!meme);
     const act = (label, fn, cls) => el('button', { type: 'button', class: 'btn sm ' + (cls || 'ghost'), onclick: async e => { e.target.disabled = true; try { await fn(); } catch (er) { toast(er.message, 'e'); e.target.disabled = false; } } }, label);
     jobs.replaceChildren(...(list.length ? [el('h3', {}, 'Your videos'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(j => el('div', { class: 'video-job', 'data-job': j.id, 'data-status': j.status },
       el('div', {}, el('b', {}, j.name || 'Video'), el('div', { class: 'muted small' }, VIDEO_STATUS[j.status] + (j.status === 'working' ? ' · ' + j.progress + '%' : '') + (j.status === 'done' && j.output_id ? ' · kept until ' + new Date(j.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : j.status === 'done' ? ' · the finished copy has expired' : '')),
@@ -50,15 +65,15 @@ function viewVideo(m, args) {
     if (list.some(j => j.status === 'queued' || j.status === 'working')) timer = setTimeout(paintJobs, 5000);
   }
   function paintFrames() {
-    const list = Creative.of('template', false, 'video');
-    saved.replaceChildren(...(list.length ? [el('h3', {}, 'Our frames'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;margin-bottom:6px', 'data-frame': f.name }, el('span', {}, f.name),
+    const list = myFrames();
+    saved.replaceChildren(...(list.length ? [el('h3', {}, meme ? 'Our styles' : 'Our frames'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;margin-bottom:6px', 'data-frame': f.name }, el('span', {}, f.name),
       Creative.canDelete(f) ? el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete ' + f.name + '?', 'Videos already made keep their look.', 'Delete')) { await Creative.remove(f); [...frameSel.options].forEach(o => { if (o.value === f.id) o.remove(); }); paintFrames(); } } }, 'Delete') : null)))] : []));
   }
   async function paintDrafts() {
-    const list = await VideoStore.list(); if (tok !== App.tok) return;
+    const list = (await VideoStore.list()).filter(d => !!d.settings.meme === !!meme); if (tok !== App.tok) return;
     drafts.replaceChildren(el('h3', {}, 'Drafts on this device'), list.length ? el('div', { class: 'card' }, list.map(d => el('div', { class: 'video-job', 'data-videodraft': d.id },
       el('div', {}, el('b', {}, d.name), el('div', { class: 'muted small' }, VIDEO_RATIOS[d.settings.ratio] + ' · ' + new Date(d.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))),
-      el('div', { class: 'row', style: 'gap:6px' }, el('a', { class: 'btn sm pri', href: '#video/draft/' + d.id }, 'Continue'),
+      el('div', { class: 'row', style: 'gap:6px' }, el('a', { class: 'btn sm pri', href: '#' + base + '/draft/' + d.id }, 'Continue'),
         el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete this draft?', 'It is removed from this device. Videos already made are not affected.', 'Delete')) { await VideoStore.del(d.id); paintDrafts(); } } }, 'Delete')))))
       : el('p', { class: 'muted' }, 'No drafts yet.'));
   }
@@ -69,7 +84,7 @@ function viewVideo(m, args) {
 async function videoEditor(m, id) {
   const tok = App.tok, d = await VideoStore.get(id); if (tok !== App.tok) return;
   if (!d) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Draft not found'), el('p', { class: 'muted' }, 'Video drafts stay on the device where they were made.'), el('a', { class: 'btn', href: '#video' }, 'Back'))); return; }
-  const s = d.settings, brand = () => Brand.current, outlet = Org.current && Org.current.id;
+  const s = d.settings, base = s.meme ? 'meme/video' : 'video', brand = () => Brand.current, outlet = Org.current && Org.current.id;
   const url = URL.createObjectURL(d.file), audioUrl = d.audio ? { v: URL.createObjectURL(d.audio) } : { v: '' };
   const vid = el('video', { src: url, preload: 'auto', playsinline: '', style: 'display:none', 'data-source': '1' }), music = el('audio', { loop: '', style: 'display:none' });
   if (audioUrl.v) music.src = audioUrl.v;
@@ -105,7 +120,7 @@ async function videoEditor(m, id) {
   vid.addEventListener('error', () => { warn.textContent = 'This video cannot be previewed in this browser. It can still be made.'; warn.style.display = ''; });
 
   async function redraw() {
-    const n = ++seq; await ensureFonts(brand());
+    const n = ++seq; await ensureFonts(brand()); if (s.meme && document.fonts) await Promise.race([Promise.allSettled([document.fonts.load('400 40px Anton'), document.fonts.load('700 40px Barlow')]), new Promise(r => setTimeout(r, 3000))]);
     const logo = logoSource(brand()), img = logo ? await loadImage(logo) : null; if (n !== seq) return;
     imgs = new Map(img ? [[logo, img]] : []);
     const got = videoLayers(s, brand(), imgs); layers = got.layers; problem = got.problem;
@@ -114,7 +129,7 @@ async function videoEditor(m, id) {
   async function flush() {
     clearTimeout(timer); if (!pending) return; pending = false;
     if (!Org.current || Org.current.id !== outlet) return;
-    d.updatedAt = Date.now(); d.name = (s.title.trim() || d.fileName.replace(/\.[^.]+$/, '') || 'Video').slice(0, 80);
+    d.updatedAt = Date.now(); d.name = (s.title.trim() || (s.meme && s.captions.map(c => c.text.trim()).find(Boolean)) || d.fileName.replace(/\.[^.]+$/, '') || 'Video').slice(0, 80);
     try { await VideoStore.put(d); note.textContent = 'Draft saved on this device'; } catch (e) { pending = true; note.textContent = 'Draft not saved: ' + e.message; }
   }
   function changed() { pending = true; note.textContent = ''; clearTimeout(timer); timer = setTimeout(flush, 700); redraw(); }
@@ -125,7 +140,18 @@ async function videoEditor(m, id) {
   const secs = (label, value, on) => field(label, el('input', { type: 'number', min: 0, step: 0.1, value: value || '', placeholder: '0', 'aria-label': label, oninput: e => { on(Math.max(0, +e.target.value || 0)); changed(); } }));
   const corners = [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
   const frameCard = el('div', { class: 'card' }), clipCard = el('div', { class: 'card' }), textCard = el('div', { class: 'card' });
+  function paintMeme() {
+    frameCard.replaceChildren(...[el('h3', {}, 'Meme look'),
+      pick('Size', s.ratio, Object.entries(VIDEO_RATIOS), v => { s.ratio = v; }), pick('Quality', s.res, [['1080', '1080p (sharpest)'], ['720', '720p (smaller file)']], v => { s.res = v; }),
+      pick('Words go', s.frame, [['meme', 'In a white bar above'], ['none', 'Over the video']], v => { s.frame = v; paintFrame(); }),
+      s.frame === 'meme' ? text('Line in the bar', s.title, v => { s.title = v; }, '', 140) : null,
+      pick('Video fits by', s.fit, [['cover', 'Filling the space (edges trimmed)'], ['contain', 'Showing all of it']], v => { s.fit = v; }),
+      pick('Branding', s.brandMode, [['logo', 'Small logo'], ['custom', 'My own words'], ['none', 'None']], v => { s.brandMode = v; paintFrame(); }),
+      s.brandMode === 'custom' ? text('Brand words', s.custom, v => { s.custom = v; }, '', 40) : null,
+      el('button', { type: 'button', class: 'btn sm', onclick: saveFrame }, 'Save this style for the team')].filter(Boolean));
+  }
   function paintFrame() {
+    if (s.meme) return paintMeme();
     frameCard.replaceChildren(...[el('h3', {}, 'Frame and brand'),
       pick('Size', s.ratio, Object.entries(VIDEO_RATIOS), v => { s.ratio = v; }), pick('Quality', s.res, [['1080', '1080p (sharpest)'], ['720', '720p (smaller file)']], v => { s.res = v; }),
       pick('Frame', s.frame, [['band', 'Bands top and bottom'], ['border', 'Border'], ['none', 'Full picture']], v => { s.frame = v; paintFrame(); }),
@@ -153,17 +179,17 @@ async function videoEditor(m, id) {
       d.audio ? el('p', { class: 'muted small' }, 'Sound: ' + d.audioName + '. Use only audio you have the right to use.') : null].filter(Boolean));
   }
   function paintText() {
-    textCard.replaceChildren(el('h3', {}, 'Captions and lower thirds'), el('p', { class: 'muted small' }, 'Times are seconds from the start of the finished video. Leave “to” at 0 to keep it until the end.'),
-      ...s.captions.map((c, i) => el('div', { class: 'social-post', 'data-caption': String(i) }, el('h4', {}, (c.type === 'lower' ? 'Lower third ' : 'Caption ') + (i + 1)),
-        text(c.type === 'lower' ? 'Name ' + (i + 1) : 'Words ' + (i + 1), c.text, v => { c.text = v; }, '', 200), c.type === 'lower' ? text('Title or role ' + (i + 1), c.sub, v => { c.sub = v; }, '', 100) : null,
+    textCard.replaceChildren(el('h3', {}, s.meme ? 'Words on the video' : 'Captions and lower thirds'), el('p', { class: 'muted small' }, 'Times are seconds from the start of the finished video. Leave “to” at 0 to keep it until the end.'),
+      ...s.captions.map((c, i) => el('div', { class: 'social-post', 'data-caption': String(i) }, el('h4', {}, (c.type === 'lower' ? 'Lower third ' : c.type === 'meme' ? 'Meme text ' : 'Caption ') + (i + 1)),
+        text(c.type === 'lower' ? 'Name ' + (i + 1) : 'Words ' + (i + 1), c.text, v => { c.text = v; }, '', 200), c.type === 'lower' ? text('Title or role ' + (i + 1), c.sub, v => { c.sub = v; }, '', 100) : null, c.type === 'meme' ? pick('Position ' + (i + 1), c.pos, [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], v => { c.pos = v; }) : null,
         el('div', { class: 'cols3' }, secs('From ' + (i + 1), c.from, v => { c.from = v; }), secs('To ' + (i + 1), c.to, v => { c.to = v; })),
         el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { s.captions.splice(i, 1); paintText(); changed(); } }, 'Remove'))),
-      el('div', { class: 'row', style: 'gap:6px;margin-top:10px' }, [['caption', '+ Caption'], ['lower', '+ Lower third']].map(([type, label]) => el('button', { type: 'button', class: 'btn sm', disabled: s.captions.length >= VIDEO_MAX_CAPTIONS || null,
-        onclick: () => { const c = videoCaption(type); c.from = Math.max(0, Math.round((vid.currentTime - d.start) * 10) / 10) || 0; s.captions.push(c); paintText(); changed(); } }, label))));
+      el('div', { class: 'row', style: 'gap:6px;margin-top:10px' }, (s.meme ? [['meme', '+ Meme text']] : [['caption', '+ Caption'], ['lower', '+ Lower third']]).map(([type, label]) => el('button', { type: 'button', class: 'btn sm', disabled: s.captions.length >= VIDEO_MAX_CAPTIONS || null,
+        onclick: () => { const c = type === 'meme' ? videoMemeText('', 'bottom') : videoCaption(type); c.from = Math.max(0, Math.round((vid.currentTime - d.start) * 10) / 10) || 0; s.captions.push(c); paintText(); changed(); } }, label))));
   }
   async function saveFrame() {
-    const det = await templateDetails('Save frame', { name: brand().outletName + ' video frame', shared: true }, 'video'); if (!det) return;
-    try { const t = Creative.blank('template', det.name, { kind: 'video', video: videoLook(s) }); Object.assign(t, det); await Creative.save(t); toast('Frame saved', 's'); }
+    const det = await templateDetails(s.meme ? 'Save style' : 'Save frame', { name: brand().outletName + (s.meme ? ' video meme' : ' video frame'), shared: true }, 'video'); if (!det) return;
+    try { const t = Creative.blank('template', det.name, { kind: 'video', video: videoLook(s) }); Object.assign(t, det); await Creative.save(t); toast(s.meme ? 'Style saved' : 'Frame saved', 's'); }
     catch (e) { toast('Could not save the frame: ' + e.message, 'e'); }
   }
 
@@ -190,19 +216,19 @@ async function videoEditor(m, id) {
       }
       let audio = '';
       if (d.audio) { say('Uploading the sound…'); audio = await VideoApi.upload(org, d.audio, d.audioName, VideoApi.mime(d.audio)); }
-      const spec = () => ({ name: d.name, ratio: s.ratio, res: s.res, fit: s.fit, start: d.start, end: d.end, volume: s.volume, box: videoBox(s), overlays, audio });
+      const spec = () => ({ name: d.name, meme: !!s.meme, ratio: s.ratio, res: s.res, fit: s.fit, start: d.start, end: d.end, volume: s.volume, box: videoBox(s), overlays, audio });
       const send = async () => { const up = await VideoApi.upload(org, d.file, d.fileName, d.mime, p => say('Uploading the video… ' + Math.round(p * 100) + '%')); d.uploaded = { org, id: up }; pending = true; await flush(); };
       const create = () => Rest.rpc('render_create', { org, input: d.uploaded.id, spec: spec() });
       /* the video is uploaded once; if that copy has since been removed it is sent again */
       if (!d.uploaded || d.uploaded.org !== org) await send();
       try { say('Adding it to the queue…'); await create(); }
       catch (e) { if (!/Upload the video first/.test(e.message)) throw e; await send(); await create(); }
-      say(''); toast('Your video is in the queue', 's'); if (tok === App.tok) App.go('video');
+      say(''); toast('Your video is in the queue', 's'); if (tok === App.tok) App.go(base);
     } catch (e) { say(''); toast(e.message, 'e'); }
     finally { busy = false; makeBtn.disabled = false; }
   }
 
-  m.append(pageHead('Video', 'What you see is what is made.', [el('a', { class: 'btn', href: '#video' }, 'Back')]), vid, music);
+  m.append(pageHead(s.meme ? 'Video meme' : 'Video', 'What you see is what is made.', [el('a', { class: 'btn', href: '#' + base }, 'Back')]), vid, music);
   paintFrame(); paintClip(); paintText();
   m.append(el('div', { class: 'editor video-editor' }, el('div', { class: 'ctl' }, frameCard, clipCard, textCard),
     el('div', { class: 'prev' }, canvas, el('div', { class: 'row', style: 'gap:8px;align-items:center;margin-bottom:10px' }, playBtn, scrub, clock), makeBtn, progress, warn, note)));

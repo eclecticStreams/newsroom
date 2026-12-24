@@ -34,16 +34,16 @@ def orgid(slug): return [o['id'] for o in state()['organizations'] if o['slug']=
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
-    # ---- A: first account, creates PulsePoint outlet
+    # ---- A: first account, creates Demo Gazette outlet
     ca,A=newpage(b,'A'); A.goto(URL); A.wait_for_selector('#gate'); ok('Mediary' in A.title(),'title is Mediary'); ok('Mediary' in A.locator('#gate').inner_text() or A.locator('#gate .brandmark').count()==1,'gate shows Mediary brand')
     signup(A,'admin@pp.test','Ada Admin'); A.wait_for_selector('text=Set up your media outlet'); ok(True,'new account lands on outlet setup')
-    create_outlet(A,'PulsePoint Media','pulsepoint'); wait_sync(A)
+    create_outlet(A,'Demo Gazette','demogazette'); wait_sync(A)
     st=state(); ok(st['profiles'][0]['is_platform_admin'] is True,'first account is platform admin')
     ok(len(st['organizations'])==1 and st['memberships'][0]['role']=='owner','outlet created, creator is owner')
-    ok(A.locator('#outletbox').inner_text().count('PulsePoint Media')==1,'sidebar shows outlet name'); ok(A.locator('[data-nav=team]').count()==1,'Team nav present')
-    PP=orgid('pulsepoint')
-    A.goto(URL+'#brand'); A.wait_for_selector('text=Logos'); ok(A.locator('label.f:has-text("Outlet name") input').input_value()=='PulsePoint Media','brand outlet name defaults to outlet name')
-    A.locator('label.f:has-text("Public site address") input').fill('https://pulsepoint.test'); time.sleep(.8)
+    ok(A.locator('#outletbox').inner_text().count('Demo Gazette')==1,'sidebar shows outlet name'); ok(A.locator('[data-nav=team]').count()==1,'Team nav present')
+    PP=orgid('demogazette')
+    A.goto(URL+'#brand'); A.wait_for_selector('text=Logos'); ok(A.locator('label.f:has-text("Outlet name") input').input_value()=='Demo Gazette','brand outlet name defaults to outlet name')
+    A.locator('label.f:has-text("Public site address") input').fill('https://demogazette.test'); time.sleep(.8)
     A.goto(URL+'#news/edit/new'); A.wait_for_selector('text=New story')
     A.locator('label.f:has-text("Headline") input').first.fill('Cloud sync story one'); A.locator('label.f:has-text("Short summary") textarea').fill('Summary text for the cloud story.')
     up(A,'Upload photo','p1.jpg'); A.locator('label.f:has-text("Status") select').select_option('published'); A.locator('.tog').first.click()
@@ -57,16 +57,16 @@ try:
     ok(len(st['graphics'])==1 and g['org_id']==PP and 'data:image' not in json.dumps(g['record']),'graphic synced under outlet, no base64')
     ok(any(x['key']=='brand' and x['org_id']==PP for x in st['settings']),'brand settings synced under outlet')
     # default logo uses outlet name
-    ok(A.evaluate("Brand.current.outletName")=='PulsePoint Media','outletName in brand')
+    ok(A.evaluate("Brand.current.outletName")=='Demo Gazette','outletName in brand')
     # ---- B: new account, own outlet (isolation)
     cb,B=newpage(b,'B'); B.goto(URL); B.wait_for_selector('#gate'); signup(B,'rita@bn.test','Rita Beta'); create_outlet(B,'Beta News','beta')
-    ok(B.evaluate("Stories.list.length")==0,'B newsroom starts empty (no leak from PulsePoint)')
+    ok(B.evaluate("Stories.list.length")==0,'B newsroom starts empty (no leak from Demo Gazette)')
     B.goto(URL+'#news/edit/new'); B.wait_for_selector('text=New story'); B.locator('label.f:has-text("Headline") input').first.fill('Beta only story'); B.get_by_role('button',name='Save story').click(); B.wait_for_selector('text=Edit story'); time.sleep(3.3); wait_sync(B)
     BN=orgid('beta'); ok([x['org_id'] for x in state()['stories'] if x['headline']=='Beta only story']==[BN],'Beta story stored under Beta')
     sync_now(A); ok(A.evaluate("Stories.list.length")==1,'A does not see Beta story')
     # duplicate address rejected
-    B.get_by_role('button',name='⇄').click(); B.wait_for_selector('text=Choose your outlet'); B.locator('input[placeholder="e.g. The Daily Courier"]').fill('Other'); B.locator('input[placeholder="daily-courier"]').fill('pulsepoint'); B.get_by_role('button',name='Create outlet').click(); B.wait_for_selector('.warnbox'); ok('already taken' in B.locator('.warnbox').inner_text(),'taken outlet address refused')
-    # ---- invite B to PulsePoint
+    B.get_by_role('button',name='⇄').click(); B.wait_for_selector('text=Choose your outlet'); B.locator('input[placeholder="e.g. The Daily Courier"]').fill('Other'); B.locator('input[placeholder="daily-courier"]').fill('demogazette'); B.get_by_role('button',name='Create outlet').click(); B.wait_for_selector('.warnbox'); ok('already taken' in B.locator('.warnbox').inner_text(),'taken outlet address refused')
+    # ---- invite B to Demo Gazette
     A.goto(URL+'#team'); A.wait_for_selector('text=Invite someone'); ok(A.locator('tbody tr').count()==1,'team lists 1 member')
     A.locator('input[placeholder="colleague@example.com"]').fill('Rita@BN.test'); A.locator('div.card select').last.select_option('editor'); A.get_by_role('button',name='Invite').click(); time.sleep(.8); ok(len(state()['invites'])==1 and state()['invites'][0]['email']=='rita@bn.test','invite stored lowercase')
     B.get_by_role('button',name='Sign out').click() if False else None
@@ -74,10 +74,10 @@ try:
     try: B.wait_for_function(READY,timeout=8000)
     except Exception as e: print('DEBUG gate:',B.locator('#gate').inner_text()[:150] if B.locator('#gate').count() else 'none','| sess',B.evaluate("localStorage.getItem('pp_session')") is not None,'| bootErr',B.evaluate('window.__bootErr'),'| keys',B.evaluate('Object.keys(localStorage)'),'| org',B.evaluate("typeof Org!=='undefined' && Org.current && Org.current.name")); raise
     B.get_by_role('button',name='⇄').click(); B.wait_for_selector('text=Invitations'); B.get_by_role('button',name='Join').click(); B.wait_for_function(READY); wait_sync(B)
-    ok(any(m['user_id'] and m['org_id']==PP and m['role']=='editor' for m in state()['memberships']),'B joined PulsePoint as editor')
-    ok(B.evaluate("Org.current.name")=='PulsePoint Media','B now inside PulsePoint')
-    ok(B.evaluate("Stories.list.length")==1 and B.evaluate("Stories.list[0].photo.startsWith('data:')"),'B pulled PulsePoint story with photo')
-    ok(B.evaluate("Graphics.list.length")==1,'B pulled graphic'); ok(B.evaluate("Brand.current.siteUrl")=='https://pulsepoint.test','B pulled brand')
+    ok(any(m['user_id'] and m['org_id']==PP and m['role']=='editor' for m in state()['memberships']),'B joined Demo Gazette as editor')
+    ok(B.evaluate("Org.current.name")=='Demo Gazette','B now inside Demo Gazette')
+    ok(B.evaluate("Stories.list.length")==1 and B.evaluate("Stories.list[0].photo.startsWith('data:')"),'B pulled Demo Gazette story with photo')
+    ok(B.evaluate("Graphics.list.length")==1,'B pulled graphic'); ok(B.evaluate("Brand.current.siteUrl")=='https://demogazette.test','B pulled brand')
     B.goto(URL+'#team'); B.wait_for_selector('tbody tr'); ok(B.locator('tbody select').count()==0,'editor cannot change roles'); ok(B.locator('div.card select option').count()==1,'editor can only invite contributors')
     # editor edits
     B.goto(URL+'#news'); B.wait_for_selector('table'); B.locator('tbody tr').first.get_by_role('button',name='Edit').click(); B.wait_for_selector('text=Edit story')
@@ -117,7 +117,7 @@ try:
     ds=[x for x in state()['stories'] if x['headline']=='Dina draft story'][0]; ok(ds['status']=='published' and ds['published_ms'],'editor approved and published')
     sync_now(D); D.goto(URL+'#news'); D.wait_for_selector('table'); D.locator('tbody tr:has-text("Dina draft story")').first.click(); D.wait_for_selector('text=with the editors'); ok(D.locator('label.f:has-text("Headline") input').first.is_disabled(),'published story is read-only for contributor')
     hist=D.evaluate("Stories.list.find(s=>s.headline==='Dina draft story').history.map(h=>h.to)"); ok(hist==['pending','draft','pending','approved','published'] or hist[-2:]==['approved','published'],'status history recorded: '+str(hist))
-    # promote B to admin in PulsePoint, A cannot demote last admin etc.
+    # promote B to admin in Demo Gazette, A cannot demote last admin etc.
     A.goto(URL+'#team'); A.wait_for_selector('tbody tr >> nth=1'); A.locator('tbody tr:has-text("rita@bn.test") select').select_option('owner'); time.sleep(.8)
     ok(any(m['org_id']==PP and m['role']=='owner' for m in state()['memberships'] if m['user_id']!=state()['memberships'][0]['user_id']),'owner promoted editor to owner')
     A.locator('tbody tr:has-text("admin@pp.test") select').select_option('editor'); time.sleep(.8)

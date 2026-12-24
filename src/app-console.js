@@ -36,7 +36,7 @@ async function conOverview(host, _a, fail) {
       if (x.status === 'active' && (!x.last_activity_ms || Date.now() - x.last_activity_ms > 30 * 86400000) && Date.now() - Date.parse(x.created_at) > 7 * 86400000) idle.push(x); });
     const susp = ov.suspended; idle.length = 0; idle.push(...ov.idle);
     const top = ov.top;
-    const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Morning Pulse (old)' };
+    const kinds = { individual: 'News graphics', studio: 'Graphic Studio', frontpage: 'The Frontpage', pulse: 'Frontpage (classic)' };
     host.replaceChildren(
       el('div', { class: 'grid4', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px' },
         conStat(o.outlets, 'Outlets', `${o.suspended_outlets} suspended · ${o.new_outlets_30d} new in 30 days`), conStat(o.users, 'People', `${o.active_users_7d} active this week · ${o.new_users_30d} new in 30 days`),

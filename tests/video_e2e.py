@@ -40,7 +40,7 @@ def j(route, body, status=200): route.fulfill(status=status, content_type='appli
 def rpc(route):
     name = route.request.url.split('/rpc/')[1].split('?')[0]; args = json.loads(route.request.post_data or '{}'); calls.append((name, args))
     if name == 'video_upload_request': counter[0] += 1; uploads['f%d' % counter[0]] = args; return j(route, {'id': 'f%d' % counter[0]})
-    if name == 'render_create': jobs.insert(0, {'id': 'j1', 'status': 'queued', 'progress': 0, 'name': args['spec']['name'], 'error': None, 'output_id': None, 'expires_at': None}); return j(route, 'j1')
+    if name == 'render_create': jobs.insert(0, {'id': 'j1', 'status': 'queued', 'progress': 0, 'name': args['spec']['name'], 'meme': args['spec']['meme'], 'error': None, 'output_id': None, 'expires_at': None}); return j(route, 'j1')
     if name == 'render_list': return j(route, jobs)
     if name in ('render_cancel', 'render_remove'): jobs.clear(); return j(route, None)
     route.fallback()
@@ -91,6 +91,22 @@ try:
         check(dl.value.suggested_filename == 'video.mp4', 'the finished video downloads')
         a.get_by_role('button', name='Remove', exact=True).click(); a.locator('.modal').get_by_role('button', name='Remove').click(); a.wait_for_selector('[data-job]', state='detached'); check(any(c[0] == 'render_remove' for c in calls), 'a finished video can be removed')
         check(a.locator('[data-frame=Sport]').count() == 1, 'the saved frame is listed')
+
+        # video memes (1.32.0)
+        calls.clear(); jobs.clear(); uploads.clear(); counter[0] = 0
+        go(a, 'meme/video'); a.wait_for_selector('[data-videomeme]'); check(a.locator('[data-videomeme]').count() == 5, 'five video meme layouts')
+        choose(a, lambda: a.locator('[data-videomeme=bar]').get_by_role('button', name='Choose a video').click(), ['/tmp/clip.mp4'])
+        a.wait_for_selector('[aria-label="Line in the bar"]'); a.wait_for_timeout(900)
+        white = colour(a, 0.02, 0.02); check(min(white) > 240 and green(colour(a, 0.5, 0.6)), 'a white caption bar sits above the video')
+        a.fill('[aria-label="Line in the bar"]', 'When the clip lands'); a.get_by_role('button', name='+ Meme text').click(); a.fill('[aria-label="Words 1"]', 'wow'); a.select_option('[aria-label="Position 1"]', 'middle'); a.wait_for_timeout(900); shot(a, 'video-meme')
+        a.get_by_role('button', name='Make the video').click(); a.wait_for_selector('[data-status=queued]', timeout=20000)
+        spec = [c for c in calls if c[0] == 'render_create'][0][1]['spec']
+        check(spec['meme'] is True and spec['ratio'] == '4:5' and spec['box']['y'] == 0.2 and len(spec['overlays']) == 2, 'the meme is queued with its bar and words')
+        go(a, 'video'); a.wait_for_selector('[data-videodraft]'); check(a.locator('[data-videodraft]').count() == 1, 'meme drafts are not mixed into Video Studio')
+        check(a.locator('[data-job]').count() == 0, 'meme videos are listed in Meme Studio only')
+        a.evaluate("async()=>{await Rest.rpc('platform_meme_category',{cid:'sarcasm',cname:'Sarcasm',csort:2,cactive:false})}")
+        go(a, 'meme/video'); a.wait_for_selector('[data-videomeme]'); a.wait_for_selector('[data-videomeme=top-bottom]', state='detached'); check(True, 'hiding a category hides its video layout')
+        check(a.locator('[data-job]').count() == 1, 'the meme video is in the Meme Studio list'); jobs.clear()
 
         # limits and the switch
         a.evaluate("async()=>{await Rest.rpc('platform_set_video_limit',{plan:'free',seconds:2});await Ent.refresh()}")

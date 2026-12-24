@@ -74,5 +74,8 @@ const made = id => { const f = tmp + '/' + id + '.mp4'; fs.writeFileSync(f, stor
   check(!wrong.length, 'database calls match the SQL: ' + wrong.join());
   let threw = false; try { buildArgs({ ratio: "9:16'; rm", res: '720' }, {}, 'o', 1); } catch (e) { threw = true; } check(threw, 'unknown sizes never reach FFmpeg');
   fs.rmSync(tmp, { recursive: true, force: true });
+  // 1.32.1: Vercel refuses a deploy when a header entry holds anything besides key and value
+  const vj = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
+  check(vj.headers.every(e => e.source && e.headers.every(h => Object.keys(h).sort().join() === 'key,value')), 'vercel.json headers hold only key and value');
   console.log('fails=' + fails); process.exit(fails ? 1 : 0);
 })();

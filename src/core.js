@@ -2,10 +2,10 @@
    Data is kept in four logically separate places:
      stories  : the news records (never touched by graphics)
      graphics : generated-graphic records (own config + brand snapshot + thumbnail)
-     kv       : brand settings, Morning Pulse working draft, misc
+     kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.31.0" };
+const PP = { VERSION: "1.32.1" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -78,7 +78,7 @@ const DEFAULT_BRAND = {
   handle: '', cornerStyle: 'soft', studioScale: 1,
   fontHead: 'Barlow Condensed', fontBody: 'Barlow', headWeight: 700, bodyWeight: 500,
   tagline: '',
-  labelIndividual: '', mastheadText: 'THE MORNING PULSE', pulseLeadLabel: 'PULSE UPDATE', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
+  labelIndividual: '', mastheadText: 'THE FRONTPAGE', pulseLeadLabel: 'TOP STORY', pulseSubLabel: 'Update', moreUpdatesLabel: 'MORE UPDATES',
   whatsapp: '', email: '',
   socials: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   subMessage: 'Get real-time updates on the stories that matter to you.',
@@ -112,6 +112,8 @@ const Brand = {
       if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && out[k] && typeof out[k] === 'object') out[k] = Object.assign({}, out[k], over[k]);
       else if (over[k] !== undefined) out[k] = over[k];
     });
+    if (/^the morning pulse$/i.test(out.mastheadText || '')) out.mastheadText = 'THE FRONTPAGE';
+    if (out.pulseLeadLabel === 'PULSE UPDATE') out.pulseLeadLabel = 'TOP STORY';
     return out;
   },
   async save() { await DB.put('kv', { key: 'brand', value: this.current, updatedAt: Date.now() }); if (typeof Sync !== 'undefined') Sync.schedule(); },

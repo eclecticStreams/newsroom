@@ -61,7 +61,7 @@
   const def = (key, name, blurb, photo, uses, label, sample, draw) => defineLayout(F, key, name, blurb, { photo, uses, defaults: { label }, sample }, draw);
 
   /* ================= INDEPENDENCE ================= */
-  def('indep-flag', 'Independence · Flag Bands', 'Green-white-green bands with a white centre panel and a faint seal.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Proud of our past, working for a brighter future. Wishing every citizen a peaceful and joyful celebration.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-flag', 'Independence · Flag Bands', 'Green-white-green bands with a white centre panel and a faint seal.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Proud of our past, working for a brighter future. Wishing every citizen a peaceful and joyful celebration.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S, tone = P.tone, sw = g.land ? W * 0.2 : W * 0.13;
     ctx.fillStyle = tone === 'light' ? '#bfe3cf' : tone === 'brand' ? P.bg : tone === 'ink' ? '#0b2417' : '#008751'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(sw, 0, W - 2 * sw, H);
     for (let y = g.top + 30 * u; y < H - 80 * u; y += 170 * u) { star(ctx, sw / 2, y, 20 * u, 'rgba(255,255,255,.7)'); star(ctx, W - sw / 2, y + 85 * u, 20 * u, 'rgba(255,255,255,.7)'); }
@@ -72,7 +72,7 @@
     words(d, g, S3, { x: sw + 40 * u, y: g.top + 200 * u, w: W - 2 * sw - 80 * u, h: S.fy - 24 * u - g.top - 200 * u, align: 'center' }, { serif: true, start: 150, min: 44, hc: '#0a2e1b', label: 'pill', sc: '#008751' });
     sFooter(d, g, P3, sw + 30 * u, S.fy, W - 2 * sw - 60 * u, { color: P3.sub, handleColor: ink });
   });
-  def('indep-burst', 'Independence · Sunburst', 'Radiating green rays, a star row and a tri-colour base stripe.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'One nation, one purpose. Celebrating the spirit of a great people.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-burst', 'Independence · Sunburst', 'Radiating green rays, a star row and a tri-colour base stripe.', 'none', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'One nation, one purpose. Celebrating the spirit of a great people.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S; const cx = wide ? W * 0.27 : W / 2, cy = wide ? H * 0.5 : H * 0.34;
     rays(d, cx, cy, 28, Q.a1, 0.16, Math.max(W, H)); const hal = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.min(W, H) * 0.5); hal.addColorStop(0, hexA(Q.a1, 0.55)); hal.addColorStop(1, hexA(Q.a1, 0)); ctx.fillStyle = hal; ctx.fillRect(0, 0, W, H);
@@ -83,7 +83,7 @@
     logo(d, g, S, wide ? 'right' : 'left'); words(d, g, S, b, { start: 128, min: 40, label: 'bar' });
     ctx.fillStyle = '#008751'; ctx.fillRect(0, H - 24 * u, W / 3, 24 * u); ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 3, H - 24 * u, W / 3, 24 * u); ctx.fillStyle = '#008751'; ctx.fillRect(2 * W / 3, H - 24 * u, W / 3, 24 * u); foot(d, g, S);
   });
-  def('indep-photo', 'Independence · Photo Arch', 'Your photo in a tall arch with a green ring, greeting on a white curve.', 'optional', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Celebrating the spirit and resilience of our nation.', 'PulsePoint Media'), function (d, g, P) {
+  def('indep-photo', 'Independence · Photo Arch', 'Your photo in a tall arch with a green ring, greeting on a white curve.', 'optional', BASE, 'INDEPENDENCE DAY', SMP('INDEPENDENCE DAY', 'Happy Independence Day', 'Celebrating the spirit and resilience of our nation.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'indep'), { ctx, W, H, u, Q } = S;
     ctx.fillStyle = Q.light ? '#e6f2ea' : hexA('#000000', 0.18); ctx.fillRect(0, 0, W, H);
@@ -145,7 +145,7 @@
 
   /* ================= NEW YEAR ================= */
   const NYB = ['headline', 'summary', 'person', 'label', 'dateISO'];
-  def('ny-fireworks', 'New Year · Fireworks', 'Night sky with gold and violet fireworks bursts and a serif greeting.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'May the year ahead bring good health, fresh opportunities and plenty to celebrate.', 'From all of us at PulsePoint Media'), function (d, g, P) {
+  def('ny-fireworks', 'New Year · Fireworks', 'Night sky with gold and violet fireworks bursts and a serif greeting.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'May the year ahead bring good health, fresh opportunities and plenty to celebrate.', 'From all of us at Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S, r = rnd(5);
     const burst = (cx, cy, R, col) => { ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineCap = 'round'; ctx.lineWidth = 5 * u; for (let i = 0; i < 26; i++) { const a = i * 2 * Math.PI / 26, r0 = R * 0.28, r1 = R * (0.75 + (i % 3) * 0.12); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r1 + 24 * u), cy + Math.sin(a) * (r1 + 24 * u), 5.5 * u, 0, 7); ctx.fill(); } ctx.restore(); };
     const m = Math.min(W, H); burst(W * (g.land ? 0.14 : 0.2), H * (g.land ? 0.4 : 0.17), m * 0.2, Q.a1); burst(W * (g.land ? 0.93 : 0.84), H * (g.land ? 0.62 : 0.24), m * (g.land ? 0.14 : 0.17), Q.a3); if (g.land) burst(W * 0.06, H * 0.88, m * 0.09, Q.a2);
@@ -153,7 +153,7 @@
     logo(d, g, S, g.land ? 'right' : 'center', g.land ? g.right : W / 2); const b = g.land ? box(d, g, S, { lx: W * 0.3, lw: W * 0.58, lalign: 'center' }) : box(d, g, S, { y: H * 0.3, px: 50 });
     words(d, g, S, b, { serif: true, hc: Q.a1, start: 160, min: 46, label: 'plain', weight: 700, valign: 'middle' }); foot(d, g, S);
   });
-  def('ny-numerals', 'New Year · Gold Numerals', 'A giant gold year figure with a greeting above and a message below.', 'none', ['headline', 'summary', 'figure', 'person', 'label', 'dateISO'], 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Thank you for being part of our story. Here is to a bright year ahead.', 'PulsePoint Media', { figure: NEXT_YEAR }), function (d, g, P) {
+  def('ny-numerals', 'New Year · Gold Numerals', 'A giant gold year figure with a greeting above and a message below.', 'none', ['headline', 'summary', 'figure', 'person', 'label', 'dateISO'], 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Thank you for being part of our story. Here is to a bright year ahead.', 'Mediary', { figure: NEXT_YEAR }), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S; confetti(d, g, 3, 70, [Q.a1, Q.a2, Q.a3], null, 0.55); logo(d, g, S, g.land ? 'right' : 'left');
     const fig = (d.cfg.figure || '').trim(), top = g.top + 110 * u, avail = S.fy - 24 * u - top; let fb, tb;
     if (g.land) { fb = { x: g.left, y: top, w: W * 0.52, h: avail }; tb = { x: W * 0.56, y: g.top + 20 * u, w: W - g.m - W * 0.56, h: S.fy - 24 * u - g.top - 20 * u, align: 'left' }; } else { fb = { x: g.left, y: top + avail * 0.26, w: W - 2 * g.left, h: avail * 0.36 }; tb = null; }
@@ -165,7 +165,7 @@
       if ((d.cfg.person || '').trim()) sText(d, g, S.P2, d.cfg.person, lb.x, lb.y + lb.h - 70 * u, lb.w, 60 * u, { kind: 'head', weight: 800, start: 34, min: 16, upper: true, align: 'center', color: Q.a1, label: 'Sign-off', maxLines: 1 }); }
     foot(d, g, S);
   });
-  def('ny-frame', 'New Year · Golden Frame', 'Art-deco double frame with corner ornaments and a champagne sparkle.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Wishing you peace, prosperity and joy in the year ahead.', 'PulsePoint Media'), function (d, g, P) {
+  def('ny-frame', 'New Year · Golden Frame', 'Art-deco double frame with corner ornaments and a champagne sparkle.', 'none', NYB, 'NEW YEAR', SMP('NEW YEAR', 'Happy New Year', 'Wishing you peace, prosperity and joy in the year ahead.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'ny'), { ctx, W, H, u, Q } = S, r = rnd(9);
     for (let i = 0; i < 55; i++) { ctx.fillStyle = hexA(/^#/.test(Q.a1) ? Q.a1 : '#ffffff', 0.08 + r() * 0.25); ctx.beginPath(); ctx.arc(r() * W, H * 0.45 + r() * H * 0.55, (3 + r() * 14) * u, 0, 7); ctx.fill(); }
     const m1 = 40 * u, m2 = 62 * u; ctx.strokeStyle = Q.a1; ctx.lineWidth = 4 * u; ctx.strokeRect(m1, m1, W - 2 * m1, H - 2 * m1); ctx.lineWidth = 1.6 * u; ctx.strokeRect(m2, m2, W - 2 * m2, H - 2 * m2);
@@ -178,7 +178,7 @@
   });
 
   /* ================= CHRISTMAS ================= */
-  def('xmas-garland', 'Christmas · Garland', 'A string of festive lights across the top, snowfall and a serif greeting.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Wishing you and your family joy, peace and good health this festive season.', 'From all of us at PulsePoint Media'), function (d, g, P) {
+  def('xmas-garland', 'Christmas · Garland', 'A string of festive lights across the top, snowfall and a serif greeting.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Wishing you and your family joy, peace and good health this festive season.', 'From all of us at Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, r = rnd(21);
     for (let i = 0; i < 90; i++) { ctx.fillStyle = hexA(Q.light ? '#9fb7a8' : '#ffffff', 0.25 + r() * 0.5); ctx.beginPath(); ctx.arc(r() * W, r() * H, (2 + r() * 7) * u, 0, 7); ctx.fill(); }
     const dip = 120 * u, y0 = g.top + 30 * u; ctx.strokeStyle = Q.light ? '#2f6b4c' : '#1f7a4d'; ctx.lineWidth = 10 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-20, y0 - 20 * u); ctx.quadraticCurveTo(W / 2, y0 + dip * 2, W + 20, y0 - 20 * u); ctx.stroke();
@@ -187,7 +187,7 @@
     const b = { x: g.left + (g.land ? 160 : 20) * u, y: lg.y, w: W - 2 * g.left - (g.land ? 320 : 40) * u, h: S.fy - 24 * u - lg.y, align: 'center' };
     words(d, g, S, b, { serif: true, start: 170, min: 46, label: 'pill', weight: 700, italic: false }); foot(d, g, S);
   });
-  def('xmas-bauble', 'Christmas · Bauble', 'A big hanging bauble with the greeting inside and the message beneath.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'May your home be filled with love, laughter and peace.', 'PulsePoint Media'), function (d, g, P) {
+  def('xmas-bauble', 'Christmas · Bauble', 'A big hanging bauble with the greeting inside and the message beneath.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'May your home be filled with love, laughter and peace.', 'Mediary'), function (d, g, P) {
     const wide = g.land || d.H < 1200;
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, r = rnd(4);
     for (let i = 0; i < 24; i++) star(ctx, r() * W, r() * H, (6 + r() * 12) * u, hexA(Q.light ? '#b8871f' : '#f2c14e', 0.3 + r() * 0.4));
@@ -205,7 +205,7 @@
     d.cfg = cfg2; if ((cfg2.person || '').trim()) sText(d, g, S.P2, cfg2.person, b.x, b.y + b.h - 80 * u, b.w, 70 * u, { kind: 'head', weight: 800, start: 34, min: 16, upper: true, align: b.align, color: Q.a2, label: 'Sign-off', maxLines: 1 });
     foot(d, g, S);
   });
-  def('xmas-card', 'Christmas · Candy Card', 'Cream card with candy-stripe edges and holly in the corners.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Warmest wishes for a peaceful Christmas and a happy, healthy New Year.', 'PulsePoint Media'), function (d, g, P) {
+  def('xmas-card', 'Christmas · Candy Card', 'Cream card with candy-stripe edges and holly in the corners.', 'none', NYB, 'SEASON’S GREETINGS', SMP('SEASON’S GREETINGS', 'Merry Christmas', 'Warmest wishes for a peaceful Christmas and a happy, healthy New Year.', 'Mediary'), function (d, g, P) {
     const S = setup(d, g, P, 'xmas'), { ctx, W, H, u, Q } = S, sb = 46 * u;
     const stripes = (y) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, sb); ctx.clip(); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, y, W, sb); ctx.fillStyle = Q.a1; for (let x = -sb; x < W + sb; x += sb * 1.4) { ctx.beginPath(); ctx.moveTo(x, y + sb); ctx.lineTo(x + sb * 0.7, y + sb); ctx.lineTo(x + sb * 1.7, y); ctx.lineTo(x + sb, y); ctx.closePath(); ctx.fill(); } ctx.restore(); };
     stripes(0); stripes(H - sb);

@@ -25,7 +25,7 @@ $P -d m >/dev/null <<'SQL'
 insert into auth.users(id,email) values ('11111111-1111-1111-1111-111111111111','owner@pp.test');
 select public.is_platform_admin();
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111'; set role authenticated;
-select public.create_organization('PulsePoint Media','pulsepoint');
+select public.create_organization('Demo Gazette','demogazette');
 SQL
 N=0
 for f in $(ls $HERE/supabase/migrate-*.sql | sed 's/.*migrate-1\.\([0-9]*\)-.*/\1 &/' | sort -n | awk '$1>=3{print $2}'); do

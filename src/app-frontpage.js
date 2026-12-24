@@ -1,5 +1,5 @@
-/* Mediary — The Frontpage editor (1.6.0). Replaces the Morning Pulse editor: 1 lead + 2 to 9 supporting stories, 15 styles, 4 tones, 4 sizes.
-   The draft is still stored under the kv key 'pulseDraft', so drafts made in Morning Pulse (styles 0-9) carry over unchanged. */
+/* Mediary — The Frontpage editor (1.6.0). Replaces the earlier bulletin editor: 1 lead + 2 to 9 supporting stories, 15 styles, 4 tones, 4 sizes.
+   The draft is still stored under the kv key 'pulseDraft', so drafts made in the earlier editor (styles 0-9) carry over unchanged. */
 const FP_MAX_SUP = 9, FP_MIN_SUP = 2;
 const Pulse = {
   draft: null,
@@ -7,7 +7,7 @@ const Pulse = {
   async load() { const r = await DB.get('kv', 'pulseDraft'); this.draft = Object.assign(this.blank(), r ? r.value : {}); this.sanitize(true); },
   save: debounce(() => { DB.put('kv', { key: 'pulseDraft', value: Pulse.draft, updatedAt: Date.now() }).then(() => { if (typeof Sync !== 'undefined') Sync.schedule(); }).catch(() => { }); }, 250),
   eligible() { return Stories.list.filter(s => s.includeInPulse); },
-  fromRecord(g) { // open a saved Morning Pulse or Frontpage graphic in the editor
+  fromRecord(g) { // open a saved classic or current Frontpage graphic in the editor
     const c = clone(g.compose || {}), d = Object.assign(this.blank(), c); if (!(d.styleId >= 0 && d.styleId < FRONTPAGE_STYLES.length)) d.styleId = 0;
     if (!STUDIO_SIZES[d.sizeId]) d.sizeId = 'portrait'; if (!STUDIO_TONES.some(t => t.id === d.tone)) d.tone = 'dark'; delete d.partial; this.draft = d; this.sanitize(true); this.save();
   },
@@ -86,7 +86,7 @@ function viewPulse(m) {
   let stTimer;
   function paintStyles() { // 15 style cards, thumbnails drawn with sample content in the chosen size and tone
     const n = Math.max(3, Math.min(FRONTPAGE_MAX, (D.lead ? 1 : 0) + D.supports.length || 6)); const z = STUDIO_SIZES[D.sizeId];
-    const cards = Ent.stylesVisible().map(s => { const cv = el('canvas'); const lk = !Ent.planStyleOk('frontpage', s.id); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : '') + (lk ? ' locked' : ''), title: lk ? 'Not included in your plan' : s.blurb, onclick: () => { if (lk) return Ent.upsellTemplate('Frontpage style “' + s.name + '”'); D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, lk ? el('span', { class: 'lockchip' }, '🔒 Plan') : null, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'From Morning Pulse')); c._cv = cv; c.dataset.sid = s.id; return c; });
+    const cards = Ent.stylesVisible().map(s => { const cv = el('canvas'); const lk = !Ent.planStyleOk('frontpage', s.id); const c = el('button', { type: 'button', class: 'tcard' + (s.id === D.styleId ? ' on' : '') + (lk ? ' locked' : ''), title: lk ? 'Not included in your plan' : s.blurb, onclick: () => { if (lk) return Ent.upsellTemplate('Frontpage style “' + s.name + '”'); D.styleId = s.id; Pulse.save(); cards.forEach(x => x.classList.toggle('on', +x.dataset.sid === s.id)); sched(); } }, lk ? el('span', { class: 'lockchip' }, '🔒 Plan') : null, el('div', { class: 'tth', style: `aspect-ratio:${z.w}/${z.h};max-height:190px` }, cv), el('b', {}, s.id + ' · ' + s.name), el('span', { class: 'muted small' }, s.from === 'paper' ? 'Newspaper front' : s.from === 'new' ? 'New' : 'Classic')); c._cv = cv; c.dataset.sid = s.id; return c; });
     styleHost.replaceChildren(el('div', { class: 'stg', style: 'grid-template-columns:repeat(auto-fill,minmax(130px,1fr))' }, cards));
     clearTimeout(stTimer); const run = ++token; stTimer = setTimeout(async () => { const b = eff(); for (const c of cards) { if (!c.isConnected) return; try { await frontpageThumb(c._cv, +c.dataset.sid, D.tone, D.sizeId, b, n, 150); } catch (e) { } } }, 60);
   }
@@ -101,7 +101,7 @@ function viewPulse(m) {
         el('div', { class: 'f' }, el('span', {}, 'Size'), studioSegSizes(D.sizeId, v => { D.sizeId = v; Pulse.save(); sched(); paintStyles(); })),
         el('div', { class: 'f' }, el('span', {}, 'Tone'), toneBtns()),
         el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:center;margin:2px 0 12px' }, el('input', { type: 'checkbox', checked: D.numbers !== false, onchange: e => { D.numbers = e.target.checked; Pulse.save(); sched(); paintStyles(); } }), el('span', {}, 'Show story numbers (1, 2, 3…)')),
-        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Morning Pulse structure', onclick: onePlusThree }, '1 lead + 3 stories')),
+        el('div', { class: 'f' }, el('span', {}, 'Layout shortcut'), el('button', { type: 'button', class: 'btn sm', title: 'The original Frontpage structure', onclick: onePlusThree }, '1 lead + 3 stories')),
         el('div', { class: 'f' }, el('span', {}, 'Style'), styleHost)),
       D.lead ? slotCard(D.lead, 'Lead story', true) : el('div', { class: 'slot empty-slot lead' }, 'Lead story — choose from the list'),
       ...sup, ovDetails());
@@ -141,7 +141,7 @@ function viewPulse(m) {
     const rec = await saveRecord(); if (!rec) return;
     try { const out = await exportPdf('frontpage', rec.cfg, Brand.merge(rec.brand, { studioScale: Brand.current.studioScale, exportQuality: Brand.current.exportQuality, exportFormat: Brand.current.exportFormat })); download(out.blob, `frontpage-${rec.dateISO}-style${rec.styleId}-${rec.cfg.tone}-${rec.cfg.sizeId}-v${rec.version}.pdf`); toast('Downloaded PDF', 's'); } catch (e) { toast(e.message, 'e'); }
   }
-  function onePlusThree() { // the Morning Pulse structure: 1 lead + 3 supporting
+  function onePlusThree() { // the original Frontpage structure: 1 lead + 3 supporting
     const pool = Pulse.eligible().map(s => s.id).filter(id => id !== D.lead);
     if (!D.lead) D.lead = pool.shift() || null;
     const keep = D.supports.filter(id => id !== D.lead).slice(0, 3); for (const id of pool) { if (keep.length >= 3) break; if (!keep.includes(id)) keep.push(id); }

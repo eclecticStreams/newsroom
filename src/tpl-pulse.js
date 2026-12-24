@@ -1,4 +1,4 @@
-/* Morning Pulse bulletin templates — 1149 × 1369. Slot 0 = lead story, slots 1-3 = supporting. */
+/* Classic Frontpage templates — 1149 × 1369. Slot 0 = lead story, slots 1-3 = supporting. */
 (function () {
   const T = TEMPLATES.pulse;
   const slot = (d, i) => d.cfg.slots[i] ? { s: d.cfg.slots[i], img: d.imgs[i], xf: (d.cfg.slots[i].photo || {}) } : null;
@@ -15,7 +15,7 @@
     ctx.font = d.font('body', (o.size || 20) + 4, 700); ctx.fillText(Dt.weekday(iso), x + (o.icon || 28) + 12, y + 48); ctx.restore();
   }
   function masthead(d, x, y, w, size, o) {
-    o = o || {}; const { ctx, c, b } = d; const words = String(b.mastheadText || 'THE MORNING PULSE').toUpperCase().split(/\s+/).filter(Boolean);
+    o = o || {}; const { ctx, c, b } = d; const words = String(b.mastheadText || 'THE FRONTPAGE').toUpperCase().split(/\s+/).filter(Boolean);
     const top = words.length > 2 ? words.slice(0, -1).join(' ') : words[0], bot = words.length > 1 ? (words.length > 2 ? words[words.length - 1] : words[1]) : '';
     const h = size * 1.15; ctx.save(); ctx.font = d.font('body', size, 800, true);
     let t = top; while (ctx.measureText(t).width > w - 60 && size > 30) { size -= 2; ctx.font = d.font('body', size, 800, true); }
@@ -72,7 +72,7 @@
     const { ctx, W, H, c, b } = d; checkPhotos(d); ctx.fillStyle = '#04060f'; ctx.fillRect(0, 0, W, H);
     drawLogo(d, 38, 24, 300, 84, 'left'); tagline(d, W - 40, 62, 'right', 22);
     ctx.fillStyle = c.primary; ctx.fillRect(0, 124, W, 126); ctx.fillStyle = 'rgba(0,0,0,.2)'; for (let i = 0; i < 8; i++) { para(ctx, 640 + i * 60, 124, 26, 126, 26); ctx.fill(); }
-    ctx.fillStyle = '#fff'; ctx.font = d.font('head', 100, 800, true); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), 620, 'head', 800, 100, 40, true), 40, 190);
+    ctx.fillStyle = '#fff'; ctx.font = d.font('head', 100, 800, true); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), 620, 'head', 800, 100, 40, true), 40, 190);
     ctx.fillStyle = '#04060f'; rr(ctx, 840, 148, 270, 80, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = d.font('body', 21, 700); ctx.textAlign = 'center'; ctx.fillText(Dt.long(d.cfg.dateISO), 975, 175); ctx.fillStyle = c.primary; ctx.font = d.font('head', 34, 800, true); ctx.fillText(Dt.weekday(d.cfg.dateISO).toUpperCase(), 975, 206);
     const L = slot(d, 0);
     if (!L) noLead(d, 40, 280, W - 80, 470); else {
@@ -96,7 +96,7 @@
     drawLogo(d, 40, 24, 270, 76, 'left'); tagline(d, W - 40, 60, 'right', 20, 'rgba(255,255,255,.85)');
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(40, 118, W - 80, 3); ctx.fillRect(40, 126, W - 80, 1);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = d.font('serif', 96, 800, true);
-    ctx.fillText(fitOne(d, String(b.mastheadText || 'The Morning Pulse').toLowerCase().replace(/\b\w/g, m => m.toUpperCase()), W - 120, 'serif', 800, 96, 40, true), W / 2, 196);
+    ctx.fillText(fitOne(d, String(b.mastheadText || 'The Frontpage').toLowerCase().replace(/\b\w/g, m => m.toUpperCase()), W - 120, 'serif', 800, 96, 40, true), W / 2, 196);
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(40, 260, W - 80, 1); ctx.fillRect(40, 268, W - 80, 3);
     ctx.fillStyle = c.primary; ctx.font = d.font('body', 22, 800); ctx.fillText(`${Dt.weekday(d.cfg.dateISO).toUpperCase()}  ·  ${Dt.long(d.cfg.dateISO).toUpperCase()}`, W / 2, 298);
     const L = slot(d, 0), y0 = 332;
@@ -122,7 +122,7 @@
     const { ctx, W, H, c, b } = d; checkPhotos(d); navyBg(d, true); worldDots(ctx, 20, 20, 1109, '#5b86ff', 0.25, 13); radar(ctx, W / 2, 300, 280, 640, 7, '#5b86ff');
     drawLogo(d, 38, 24, 280, 80, 'left'); tagline(d, W - 40, 60, 'right', 21, 'rgba(255,255,255,.85)');
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 100, 800);
-    ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), W - 100, 'head', 800, 100, 40), W / 2, 176);
+    ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), W - 100, 'head', 800, 100, 40), W / 2, 176);
     ctx.fillStyle = c.primary; ctx.fillRect(W / 2 - 70, 232, 140, 5);
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = d.font('body', 24, 700); ctx.fillText(`${Dt.weekday(d.cfg.dateISO)}  |  ${Dt.long(d.cfg.dateISO)}`, W / 2, 268);
     const L = slot(d, 0), px = 50, py = 304, pw = W - 100, ph = 340;
@@ -148,7 +148,7 @@
     const { ctx, W, H, c, b } = d; checkPhotos(d); navyBg(d, false);
     ctx.fillStyle = hexA('#5b86ff', .07); for (let x = 0; x < W; x += 64) ctx.fillRect(x, 0, 1, H); for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 1);
     drawLogo(d, 38, 24, 280, 80, 'left'); tagline(d, W - 40, 60, 'right', 21);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 92, 800); ctx.fillText(fitOne(d, String(b.mastheadText || 'THE MORNING PULSE').toUpperCase(), 760, 'head', 800, 92, 40), 40, 170);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = d.font('head', 92, 800); ctx.fillText(fitOne(d, String(b.mastheadText || 'THE FRONTPAGE').toUpperCase(), 760, 'head', 800, 92, 40), 40, 170);
     const n = d.cfg.slots.filter(Boolean).length;
     ctx.fillStyle = c.primary; rr(ctx, 830, 130, 280, 82, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = d.font('head', 40, 800); ctx.fillText(`${n} ${n === 1 ? 'STORY' : 'STORIES'}`, 970, 160); ctx.font = d.font('body', 18, 700); ctx.fillText(`${Dt.weekday(d.cfg.dateISO).toUpperCase()}  ${Dt.short(d.cfg.dateISO).toUpperCase()}`, 970, 192);
     const L = slot(d, 0), y0 = 246, lh = 440;

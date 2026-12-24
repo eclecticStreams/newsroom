@@ -1,7 +1,7 @@
 # Mediary handoff — v1.22.0 (paste into a new chat)
 
 ## What it is
-Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. PulsePoint Media is one outlet; the user is also platform owner. Timezone Africa/Lagos.
+Mediary (MANAGE. CREATE. PUBLISH.): multi-tenant newsroom + graphics app. Single-file vanilla HTML/CSS/JS. `node build.js` concatenates `src/*.js` (order set in build.js) into `dist/Mediary.html` (also `public/app.html`). Deployed on Vercel + Supabase. Mediary is one outlet; the user is also platform owner. Timezone Africa/Lagos.
 
 ## Standing rules
 - Give a commit message with EVERY piece of work and bump the semantic version per feature. Commit messages end with:

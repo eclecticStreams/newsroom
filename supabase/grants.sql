@@ -231,3 +231,6 @@ grant execute on function public.render_claim(text), public.render_progress(text
 -- ======== 1.31.0 ========
 revoke all on function public.render_remove(uuid), public.render_tidy() from public, anon, authenticated;
 grant execute on function public.render_remove(uuid) to authenticated;
+
+-- ======== 1.32.0 ========
+revoke all on function public.render_meme_allowed() from public, anon, authenticated;

@@ -2,7 +2,7 @@
    A Frontpage is ONE bulletin of 1 lead + 2 to 9 supporting stories, drawn by one of 15 styles in any of the four Studio sizes and any of the four tones.
    cfg = { styleId 0-14, tone, sizeId, dateISO, slots: [ {storyId, headline, category, photo:{src,zoom,x,y}, url}, ... ] }  (slots[0] is the lead)
    Each style draws with draw(d, g, P): d = render context (d.imgs[i] is the photo of slots[i]), g = Studio geometry, P = Studio palette.
-   Styles 0-9 are the ten Morning Pulse looks (same ids, same names) rebuilt so they adapt to the number of stories and to every size; 10-14 are new. */
+   Styles 0-9 are the ten original Frontpage looks (same ids, same names) rebuilt so they adapt to the number of stories and to every size; 10-14 are new. */
 
 const FRONTPAGE_MIN = 3, FRONTPAGE_MAX = 10;   // total stories on one page: lead + 2..9
 const FRONTPAGE_STYLES = [];
@@ -120,7 +120,7 @@ function fpTile(d, g, P, i, x, y, w, h, o) {
 }
 function fpLeadHead(d, g, P, x, y, w, h, o) { return sHead(d, g, P, d.cfg.slots[0].headline, x, y, w, h, Object.assign({ start: 120, min: 28, lh: 0.97 }, o || {})); }
 
-/* ======================= the ten Morning Pulse looks (0-9), rebuilt to adapt ======================= */
+/* ======================= the ten original Frontpage looks (0-9), rebuilt to adapt ======================= */
 
 /* 0 Classic */
 defineFrontpageStyle(0, 'Classic', 'The original bulletin: lead photo on top, supporting story cards below.', 'pulse', (d, g, P) => {

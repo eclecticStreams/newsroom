@@ -19,12 +19,12 @@ try:
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     URL='http://localhost:8765/Mediary.html'; pg.goto(URL); pg.wait_for_selector('#gate')
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada Admin'); pg.locator('input[type=email]').fill('ada@pp.test'); pg.locator('input[type=password]').fill('password123'); pg.get_by_role('button',name='Create account').click()
-    pg.wait_for_selector('text=Create a new outlet'); pg.locator('input[placeholder="e.g. The Daily Courier"]').fill('PulsePoint Media'); pg.locator('input[placeholder="daily-courier"]').fill('pulsepoint'); pg.get_by_role('button',name='Create outlet').click(); pg.wait_for_function(READY)
+    pg.wait_for_selector('text=Create a new outlet'); pg.locator('input[placeholder="e.g. The Daily Courier"]').fill('Demo Gazette'); pg.locator('input[placeholder="daily-courier"]').fill('demogazette'); pg.get_by_role('button',name='Create outlet').click(); pg.wait_for_function(READY)
     # reserved address is refused by the (mock-free) rule in the app? server rule is tested in db_test; here just the normal flow
     ok(pg.locator('h3:has-text("Your public newsroom")').count()==1,'dashboard shows public newsroom card (no default on localhost)')
-    pg.goto(URL+'#brand'); pg.wait_for_selector('text=Logos'); lab=pg.locator('label.f:has-text("Public site address")'); ok('/pulsepoint' in lab.inner_text(),'site address hint shows the outlet path')
+    pg.goto(URL+'#brand'); pg.wait_for_selector('text=Logos'); lab=pg.locator('label.f:has-text("Public site address")'); ok('/demogazette' in lab.inner_text(),'site address hint shows the outlet path')
     lab.locator('input').fill('https://news.example'); time.sleep(.8)
-    pg.goto(URL+'#dashboard'); pg.wait_for_selector('text=Your public newsroom'); ok('https://news.example/pulsepoint' in pg.locator('#main').inner_text(),'dashboard shows public newsroom link')
+    pg.goto(URL+'#dashboard'); pg.wait_for_selector('text=Your public newsroom'); ok('https://news.example/demogazette' in pg.locator('#main').inner_text(),'dashboard shows public newsroom link')
     pg.goto(URL+'#news/edit/new'); pg.wait_for_selector('text=New story')
     pg.locator('label.f:has-text("Headline") input').first.fill('Compression test story'); pg.locator('label.f:has-text("Short summary") textarea').fill('Summary')
     with pg.expect_file_chooser() as fc: pg.get_by_role('button',name='Upload photo').first.click()
@@ -37,7 +37,7 @@ try:
     pg.wait_for_function("Sync.state==='ok' && !Sync.running",timeout=8000)
     st=state(); up=st['uploads']; ok(any('/news-images/' in u['path'] and u['cache']=='max-age=31536000' for u in up),'photo upload sends a long cache-control header')
     s=st['stories'][0]; ok(s['status']=='published' and s['slug'],'story published with slug')
-    link=pg.evaluate("storyLink(Stories.list[0])"); ok(link=='https://news.example/pulsepoint/story/'+s['slug'],'storyLink -> '+link)
+    link=pg.evaluate("storyLink(Stories.list[0])"); ok(link=='https://news.example/demogazette/story/'+s['slug'],'storyLink -> '+link)
     ok(pg.evaluate("publicStoryUrl(Stories.list[0])")==link,'publicStoryUrl matches')
     pg.goto(URL+'#news'); pg.wait_for_selector('table'); pg.locator('tbody tr').first.click(); pg.wait_for_selector('text=Edit story'); ok(pg.locator('a:has-text("View on site")').count()==1,'story page has View on site (once synced)')
     pg.goto(URL+'#news'); pg.wait_for_selector('table'); ok(pg.locator('a:has-text("View ↗")').count()==1,'News Manager row has View')
@@ -60,13 +60,13 @@ try:
     pp.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort())
     # seed a few more stories straight into the mock for a fuller page
     for i in range(7): print(end='')
-    pp.goto('http://localhost:8766/pulsepoint'); pp.wait_for_selector('.lead'); 
+    pp.goto('http://localhost:8766/demogazette'); pp.wait_for_selector('.lead'); 
     ok(pp.evaluate("[...document.images].every(i=>i.complete&&i.naturalWidth>0)"),'public home: images load')
     pp.screenshot(path=OUT+'/home-desktop.png',full_page=True)
-    pp.locator('.lead h2 a').click(); pp.wait_for_selector('article.story'); ok('/pulsepoint/story/' in pp.url,'lead story opens the outlet story page')
+    pp.locator('.lead h2 a').click(); pp.wait_for_selector('article.story'); ok('/demogazette/story/' in pp.url,'lead story opens the outlet story page')
     ok(pp.evaluate("document.querySelector('figure.hero img').naturalWidth")>0,'story hero image loads'); pp.screenshot(path=OUT+'/story-desktop.png',full_page=True)
     pp.locator('a.cat').first.click(); pp.wait_for_selector('.sect h1'); ok('/category/' in pp.url,'category link works'); 
-    m=pub.new_page(); m.set_viewport_size({'width':390,'height':800}); m.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); m.goto('http://localhost:8766/pulsepoint'); m.wait_for_selector('.lead')
+    m=pub.new_page(); m.set_viewport_size({'width':390,'height':800}); m.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); m.goto('http://localhost:8766/demogazette'); m.wait_for_selector('.lead')
     ok(m.evaluate("document.documentElement.scrollWidth<=window.innerWidth"),'mobile: no horizontal scroll'); m.screenshot(path=OUT+'/home-mobile.png',full_page=True)
     ok(not perr and not csp,'public pages: no page errors, no CSP violations '+str(perr+csp))
     b.close()

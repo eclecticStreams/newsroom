@@ -283,6 +283,9 @@ with checks(area, what, ok) as (
   select '1.31.0', 'Video Studio can be switched off', 'video' = any (public.feature_keys()) and (select prosrc like '%features_off%' from pg_proc where oid = to_regprocedure('public.video_upload_request(uuid,text,text,bigint)'))
   union all
   select '1.31.0', 'removing videos is for signed-in members; graphics are tidied up', not has_function_privilege('anon', 'public.render_remove(uuid)', 'execute') and exists (select 1 from pg_trigger where tgname = 'render_tidy')
+  -- 1.32.0 video memes
+  union all
+  select '1.32.0', 'video memes follow the Meme Studio switch', exists (select 1 from pg_trigger where tgname = 'render_meme_allowed')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

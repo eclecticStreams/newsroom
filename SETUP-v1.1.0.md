@@ -1,4 +1,4 @@
-# PulsePoint Newsroom v1.1.0 — cloud setup (about 10 minutes)
+# Mediary v1.1.0 — cloud setup (about 10 minutes)
 
 Your Supabase project reference (`cxiwdmafwlojlebagsbx`) and publishable key are already in `src/config.js`.
 
@@ -22,7 +22,7 @@ If someone else signed up first, fix it in the SQL Editor:
 `update public.profiles set role = 'admin' where email = 'you@example.com';`
 
 ## 4. Deploy on Vercel
-1. Put `dist/PulsePoint-Newsroom.html` in a folder as `index.html` (rename it) and deploy that folder (Vercel dashboard > Add New > Project, or `vercel` CLI).
+1. Put `dist/Mediary.html` in a folder as `index.html` (rename it) and deploy that folder (Vercel dashboard > Add New > Project, or `vercel` CLI).
 2. Add your domain under Project > Settings > Domains (use a subdomain such as `newsroom.`).
 3. In the app: **Brand Settings > Public site address** = your public site's address (used for "our site" Read More links; the public site arrives in v1.2.0).
 

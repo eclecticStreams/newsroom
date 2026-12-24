@@ -208,5 +208,6 @@ body.off-frontpage [data-nav="pulse"],body.off-frontpage [data-tab="pulse"],body
 body.off-meme [data-nav="meme"],body.off-meme [data-tab="meme"],body.off-meme #main a[href^="#meme"]{display:none!important}
 body.off-social [data-nav="social"],body.off-social [data-tab="social"],body.off-social #main a[href^="#social"]{display:none!important}
 body.off-video [data-nav="video"],body.off-video [data-tab="video"],body.off-video #main a[href^="#video"]{display:none!important}
+body.off-video #main a[href^="#meme/video"]{display:none!important}
 body.off-assignments [data-nav="assignments"],body.off-assignments [data-tab="assignments"],body.off-assignments #main a[href^="#assignments"]{display:none!important}
 body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],body.off-schedule #main a[href^="#schedule"]{display:none!important}
