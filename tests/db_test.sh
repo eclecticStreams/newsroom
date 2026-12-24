@@ -93,7 +93,8 @@ echo "--- reserved outlet addresses"
 for r in app api article assets www admin mediary; do ok "address '$r' refused" "$(as authenticated $U2 "select create_organization('Try','$r')" | grep -c 'reserved')" 1; done
 ok "address 'App' (capital) refused too" "$(as authenticated $U2 "select create_organization('Try','App')" | grep -c 'reserved')" 1
 ok "normal address accepted" "$(as authenticated $U2 "select (create_organization('Beta News','beta-news')).slug")" "beta-news"
-ok "taken address still reports taken" "$(as authenticated $U2 "select create_organization('Dup','pulsepoint')" | grep -c 'already taken')" 1
+ok "taken address still reports taken" "$(as authenticated $U1 "select create_organization('Dup','pulsepoint')" | grep -c 'already taken')" 1
+ok "a Free account is refused a second outlet" "$(as authenticated $U2 "select create_organization('Second','second-news')" | grep -ci 'plan')" 1
 echo "--- 1.7.0 Owner Console"
 $P -d m -f $HERE/supabase/migrate-1.6-to-1.7.sql >/dev/null 2>$D/err; ok "migrate-1.6-to-1.7 runs" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")
 $P -d m -f $HERE/supabase/migrate-1.6-to-1.7.sql >/dev/null 2>$D/err; ok "migrate-1.6-to-1.7 is safe to run again" $([ $? = 0 ] && echo t || echo "$(head -c 300 $D/err)")

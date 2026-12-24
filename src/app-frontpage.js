@@ -110,6 +110,7 @@ function viewPulse(m) {
   function ovDetails() {
     const b = Brand.current, host = el('div', { style: 'margin-top:10px' });
     [['mastheadText', 'Masthead text'], ['pulseLeadLabel', 'Lead label']].forEach(([k, l]) => host.append(field(l, el('input', { value: D.brandOv[k] != null ? D.brandOv[k] : b[k], oninput: e => { D.brandOv[k] = e.target.value; Pulse.save(); sched(); } }))));
+    host.append(el('label', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px' }, el('input', { type: 'checkbox', checked: !!(D.brandOv.watermark || b.watermark || {}).on, onchange: e => { if (e.target.checked === !!(b.watermark && b.watermark.on)) delete D.brandOv.watermark; else D.brandOv.watermark = { on: e.target.checked }; Pulse.save(); sched(); } }), 'Show watermark'));
     host.append(el('button', { class: 'btn sm ghost', onclick: () => { D.brandOv = {}; Pulse.save(); paintComposer(); sched(); } }, 'Clear overrides'));
     return el('details', {}, el('summary', {}, 'Override brand settings for this front page'), host);
   }

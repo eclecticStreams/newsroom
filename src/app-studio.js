@@ -105,6 +105,28 @@ function studioEditor(m, o) {
   const urlIn = el('input', { value: cfg.url || '', placeholder: 'Defaults to Brand Kit QR destination', 'data-f': 'url', oninput: e => { cfg.url = e.target.value.trim(); touch(); } });
   const chk = (label, key, def) => el('label', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px' }, el('input', { type: 'checkbox', checked: cfg[key] == null ? def : !!cfg[key], onchange: e => { cfg[key] = e.target.checked; touch(); } }), label);
   fieldCard.append(field('QR / link', urlIn), chk('Show QR code', 'qr', true), chk('Show handle / website', 'showHandle', true), chk('Show byline', 'showByline', false));
+  /* Branding for this design only: kept in cfg.brandOv, the permanent Brand Kit is never changed. */
+  const brandCard = el('details', { class: 'card', 'data-brandov': '1', open: cfg.brandOv && Object.keys(cfg.brandOv).length ? true : null }, el('summary', {}, 'Branding for this design'), el('div', { style: 'margin-top:10px' }));
+  function paintBrandOv() {
+    const b = baseBrand(), ov = cfg.brandOv || {};
+    const set = (k, v) => { const o = Object.assign({}, cfg.brandOv); if (v === undefined) delete o[k]; else o[k] = v; cfg.brandOv = o; touch(); };
+    const pick = (label, value, options, on) => field(label, el('select', { 'aria-label': label, onchange: e => on(e.target.value) }, options.map(([v, l]) => el('option', { value: v, selected: v === value }, l))));
+    const logos = [['', 'As in Brand Kit']].concat(b.logoPrimary ? [['primary', 'Primary logo']] : [], b.logoAlt ? [['alt', 'Alternative logo']] : [], b.brandIcon ? [['icon', 'Brand icon']] : []);
+    const saved = Object.keys(PROFILE_NAMES).filter(k => (b.handles || {})[k]).map(k => [b.handles[k], `${PROFILE_NAMES[k]}: ${b.handles[k]}`]);
+    const handleIn = el('input', { value: ov.handle || '', placeholder: b.handle || pretty(b.siteUrl) || 'e.g. @youroutlet', 'aria-label': 'Handle shown', oninput: e => set('handle', e.target.value || undefined) });
+    const colour = (label, value, on) => field(label, el('input', { type: 'color', value, 'aria-label': label, oninput: e => on(e.target.value) }));
+    const wm = ov.watermark ? (ov.watermark.on ? 'on' : 'off') : '';
+    brandCard.lastChild.replaceChildren(...[
+      logos.length > 1 ? pick('Logo', ov.logoChoice || '', logos, v => set('logoChoice', v || undefined)) : null,
+      field('Handle shown', handleIn),
+      saved.length ? pick('Use a saved handle', saved.some(o => o[0] === ov.handle) ? ov.handle : '', [['', 'Choose…']].concat(saved), v => { if (v) { handleIn.value = v; set('handle', v); } }) : null,
+      el('div', { class: 'cols2' }, colour('Primary colour', (ov.colors && ov.colors.primary) || b.colors.primary, v => set('colors', { primary: v })),
+        colour('QR colour', (ov.qrStyle && ov.qrStyle.color) || (b.qrStyle && b.qrStyle.color) || '#000000', v => set('qrStyle', { color: v }))),
+      pick('Watermark', wm, [['', 'As in Brand Kit'], ['on', 'Show on this design'], ['off', 'Hide on this design']], v => set('watermark', v ? { on: v === 'on' } : undefined)),
+      el('button', { class: 'btn sm ghost', onclick: () => { delete cfg.brandOv; touch(); paintBrandOv(); } }, 'Use Brand Kit for everything')
+    ].filter(Boolean));
+  }
+  paintBrandOv();
   const photoCard = el('div', { class: 'card' }, el('h3', {}, 'Photo'), photoControls(cfg.photo, () => touch(), { onReset: () => { Object.assign(cfg.photo, { src: st ? st.photo : null, zoom: 1, x: 0, y: 0 }); touch(); }, resetLabel: 'Use story photo' }));
 
   async function saveRecord() {
@@ -130,7 +152,7 @@ function studioEditor(m, o) {
     ? [el('button', { class: 'btn pri', onclick: () => doDownload(false, true) }, '⬇ Download PDF (A4)'), el('button', { class: 'btn', onclick: () => doDownload(false, false) }, '⬇ Download image')]
     : [el('button', { class: 'btn pri', onclick: () => doDownload(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => doDownload(true) }, '⬇ All 4 sizes')]), el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'));
   paintActions();
-  m.append(el('div', { class: 'editor' }, el('div', { class: 'ctl' }, tplCard, fieldCard, photoCard), el('div', { class: 'prev' }, actions, el('div', { class: 'canvas-wrap' }, canvas), info, warnHost)));
+  m.append(el('div', { class: 'editor' }, el('div', { class: 'ctl' }, tplCard, fieldCard, photoCard, brandCard), el('div', { class: 'prev' }, actions, el('div', { class: 'canvas-wrap' }, canvas), info, warnHost)));
   App.cleanup = () => { token++; };
   refresh();
 }

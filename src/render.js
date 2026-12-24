@@ -312,7 +312,7 @@ function drawQR(d, url, x, y, size, pad) { // white rounded plate with a proper 
   if (!d.b.showQR || !url) return false;
   let m; try { m = QR.encode(url, 'M'); } catch (e) { d.warn('The link is too long to fit in a QR code.'); return false; }
   const ctx = d.ctx, n = m.length, q = pad == null ? 2 : pad, cell = size / (n + q * 2);
-  ctx.save(); ctx.fillStyle = '#fff'; rr(ctx, x, y, size, size, Math.max(6, size * 0.07)); ctx.fill(); ctx.fillStyle = '#000';
+  ctx.save(); ctx.fillStyle = '#fff'; rr(ctx, x, y, size, size, Math.max(6, size * 0.07)); ctx.fill(); ctx.fillStyle = qrColour(d);
   for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (m[r][cc]) ctx.fillRect(Math.round(x + (cc + q) * cell), Math.round(y + (r + q) * cell), Math.ceil(cell), Math.ceil(cell));
   ctx.restore(); return true;
 }
@@ -396,14 +396,29 @@ function dateRow(d, x, y, text, o) {
 }
 
 /* ---------- engine ---------- */
+/* The brand one design is drawn with: the kit, plus this design's own overrides, with the QR destination resolved. */
+function designBrand(cfg, brand) {
+  let b = cfg && cfg.brandOv ? Brand.merge(brand, cfg.brandOv) : brand;
+  const mode = b.qrMode, url = mode === 'site' ? b.siteUrl : mode && mode !== 'custom' ? (b.socials || {})[mode] : '';
+  if (url) b = Object.assign({}, b, { qrDefault: url });
+  return b;
+}
+function logoSource(b) {
+  if (b.logoChoice === 'icon' && b.brandIcon) return b.brandIcon;
+  if (b.logoChoice === 'primary') return b.logoPrimary;
+  if (b.logoChoice === 'alt' && b.logoAlt) return b.logoAlt;
+  return b.useAltLogo && b.logoAlt ? b.logoAlt : b.logoPrimary; // none uploaded: the outlet-name wordmark is drawn instead
+}
 async function prepare(kind, cfg, brandEff) {
+  brandEff = designBrand(cfg, brandEff);
   await ensureFonts(brandEff);
-  const logoSrc = brandEff.useAltLogo && brandEff.logoAlt ? brandEff.logoAlt : brandEff.logoPrimary; // no logo uploaded: the outlet-name wordmark is drawn instead
-  const logoImg = await loadImage(logoSrc);
+  const logoImg = await loadImage(logoSource(brandEff));
+  const wm = brandEff.watermark || {};
+  const wmImg = !wm.on || wm.source === 'text' ? null : wm.source === 'icon' ? await loadImage(brandEff.brandIcon) : logoImg;
   const photos = kind === 'pulse' || kind === 'frontpage' ? cfg.slots.map(s => s && s.photo) : [cfg.photo];
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
   const iconImg = kind === 'frontpage' && !logoImg ? await loadImage(MEDIARY_ASSETS.symbol) : null; // no logo yet: the Mediary icon stands in on a Frontpage
-  return { kind, cfg, b: brandEff, logoImg, iconImg, imgs };
+  return { kind, cfg, b: brandEff, logoImg, iconImg, imgs, wmImg };
 }
 function drawPrepared(canvas, prep, scale) {
   const { w, h } = sizeOf(prep.kind, prep.cfg); scale = scale || 1;
@@ -417,11 +432,40 @@ function drawPrepared(canvas, prep, scale) {
     serif: (size, weight, italic) => (italic ? 'italic ' : '') + (weight || 700) + ' ' + size + 'px "Playfair Display",Georgia,"Liberation Serif","Times New Roman",serif',
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings
   };
-  if (prep.kind === 'studio') { const tp = studioTemplate(prep.cfg.templateId); ctx.save(); tp.draw(d, studioGeo(d), studioPalette(d, tp.tone)); ctx.restore(); return warnings; }
-  if (prep.kind === 'frontpage') { const tp = studioPalette(d, prep.cfg.tone || 'dark'); ctx.save(); frontpageStyle(prep.cfg.styleId || 0).draw(d, studioGeo(d), tp); ctx.restore(); return warnings; }
-  const t = TEMPLATES[prep.kind][prep.cfg.styleId || 0] || TEMPLATES[prep.kind][0];
-  ctx.save(); t(d); ctx.restore();
+  ctx.save();
+  if (prep.kind === 'studio') { const tp = studioTemplate(prep.cfg.templateId); tp.draw(d, studioGeo(d), studioPalette(d, tp.tone)); }
+  else if (prep.kind === 'frontpage') { const tp = studioPalette(d, prep.cfg.tone || 'dark'); frontpageStyle(prep.cfg.styleId || 0).draw(d, studioGeo(d), tp); }
+  else (TEMPLATES[prep.kind][prep.cfg.styleId || 0] || TEMPLATES[prep.kind][0])(d);
+  ctx.restore();
+  drawWatermark(d, prep.wmImg);
   return warnings;
+}
+function drawWatermark(d, img) {
+  const wm = d.b.watermark; if (!wm || !wm.on) return;
+  const ctx = d.ctx, pos = wm.position || 'tr', pct = Math.min(40, Math.max(5, +wm.size || 14)) / 100;
+  const opacity = Math.min(1, Math.max(0.1, wm.opacity == null ? 0.5 : +wm.opacity)), m = Math.round(Math.min(d.W, d.H) * 0.035);
+  let w = d.W * pct, h, text = '';
+  if (img) { h = w * img.naturalHeight / img.naturalWidth; const max = d.H * 0.25; if (h > max) { w *= max / h; h = max; } }
+  else {
+    if (wm.source === 'icon') d.warn('No brand icon uploaded, so the watermark uses text.');
+    text = (wm.text || d.b.outletName || '').trim(); if (!text) return;
+  }
+  ctx.save(); ctx.globalAlpha = opacity;
+  if (text) { // fit the text to the chosen width
+    ctx.font = d.font('body', 100, 700); const size = 100 * w / Math.max(1, ctx.measureText(text).width);
+    h = Math.min(size, d.H * 0.08); ctx.font = d.font('body', h, 700); w = ctx.measureText(text).width;
+  }
+  const x = pos === 'center' ? (d.W - w) / 2 : pos[1] === 'l' ? m : d.W - m - w;
+  const y = pos === 'center' ? (d.H - h) / 2 : pos[0] === 't' ? m : d.H - m - h;
+  if (img) ctx.drawImage(img, x, y, w, h);
+  else { ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = h * 0.25; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(text, x, y); }
+  ctx.restore();
+}
+/* QR modules must stay dark enough to scan on the white plate. */
+function qrColour(d) {
+  const c = d.b.qrStyle && d.b.qrStyle.color; if (!c || c === '#000000') return '#000';
+  if (contrastRatio(c, '#ffffff') >= 4.5) return c;
+  d.warn('The QR colour is too light to scan reliably, so black is used.'); return '#000';
 }
 async function renderTo(canvas, kind, cfg, brandEff, scale) {
   const prep = await prepare(kind, cfg, brandEff); return drawPrepared(canvas, prep, scale);

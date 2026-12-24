@@ -66,6 +66,38 @@ function viewBrand(m) {
         el('span', { class: 'row', style: 'gap:4px' }, ROLES.map(([r, l]) => el('span', { class: 'pal-mini', style: 'background:' + sug[r], title: l + ' ' + sug[r].toUpperCase() }))),
         el('button', { class: 'btn sm ghost', onclick: () => palHost.replaceChildren() }, 'Keep my current colours'))));
   }
+  /* a setting one level down, e.g. watermark.position */
+  function sub(group, k, label, type, hint, placeholder) {
+    const cur = (B[group] || {})[k], put = v => { B[group] = Object.assign({}, B[group], { [k]: v }); persist(); };
+    if (type === 'checkbox') return el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', checked: !!cur, 'data-k': group + '.' + k, onchange: e => put(e.target.checked) }), label);
+    if (Array.isArray(type)) return field(label, el('select', { 'data-k': group + '.' + k, onchange: e => put(e.target.value) }, type.map(([v, l]) => el('option', { value: v, selected: cur === v }, l))), hint);
+    return field(label, el('input', { type, value: cur || '', placeholder: placeholder || '', 'data-k': group + '.' + k, oninput: e => put(e.target.value) }), hint);
+  }
+  function iconBox() {
+    const host = el('div', { style: 'margin-top:12px' });
+    const draw = () => host.replaceChildren(el('b', {}, 'Brand icon (square mark, optional)'), el('div', { class: 'logo-prev' }, B.brandIcon ? el('img', { src: B.brandIcon, alt: 'Brand icon' }) : el('span', { class: 'muted small' }, 'None')),
+      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B.brandIcon = await fileToDataURL(f, 500, true); draw(); persist(); toast('Brand icon updated', 's'); } catch (er) { toast(er.message, 'e'); } } }).click() }, B.brandIcon ? 'Replace icon' : 'Upload icon'),
+        B.brandIcon ? el('button', { class: 'btn sm ghost', onclick: () => { B.brandIcon = null; draw(); persist(); } }, 'Remove') : null));
+    draw(); return host;
+  }
+  function copyCard() {
+    const others = Org.list.filter(o => o.id !== Org.current.id && o.id !== 'local');
+    const sel = el('select', { 'aria-label': 'Outlet to copy from' }, others.map(o => el('option', { value: o.id }, o.name)));
+    const go = el('button', { class: 'btn sm', onclick: async () => {
+      const from = others.find(o => o.id === sel.value); if (!from) return;
+      if (!await confirmDialog(`Copy the look of ${from.name}?`, `Logos, colours, fonts, QR colour and watermark of ${Org.current.name} are replaced. Its name, contacts, handles and links stay as they are.`, 'Copy look')) return;
+      go.disabled = true;
+      try {
+        const rows = await Rest.get('settings', 'select=value&key=eq.brand&org_id=eq.' + encodeURIComponent(from.id));
+        const src = rows && rows[0] && rows[0].value;
+        if (!src) { toast(`${from.name} has no saved Brand Kit yet.`, 'w'); return; }
+        const theirs = Brand.merge(DEFAULT_BRAND, src);
+        BRAND_LOOK_KEYS.filter(k => !brandLocked(k)).forEach(k => { B[k] = clone(theirs[k]); });
+        await Brand.save(); toast(`Copied the look of ${from.name}`, 's'); route();
+      } catch (e) { toast('Could not copy: ' + e.message, 'e'); } finally { go.disabled = false; }
+    } }, 'Copy look');
+    return el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Copy from another outlet'), el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'Start from the look of another outlet you belong to.'), el('div', { class: 'row', style: 'gap:8px' }, sel, go));
+  }
   const selIn = (k, label, opts, num) => field(label, el('select', Object.assign({ onchange: e => { B[k] = num ? +e.target.value : e.target.value; persist(); } }, brandLocked(k) ? { disabled: true } : {}), opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return el('option', { value: v, selected: String(B[k]) === String(v) }, l); })), brandLocked(k) ? '🔒 Part of the full Brand Kit (higher plan)' : undefined);
 
   const kitHost = el('div', { class: 'kitcheck' });
@@ -79,7 +111,15 @@ function viewBrand(m) {
   m.append(el('div', { class: 'two', style: 'grid-template-columns:minmax(0,1fr) 340px' }, el('div', {},
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
-      chk('useAltLogo', 'Use the alternative logo by default')),
+      chk('useAltLogo', 'Use the alternative logo by default'), iconBox()),
+    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Watermark'),
+      el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'Adds your mark on top of every new graphic. Each design can switch it off.'),
+      sub('watermark', 'on', 'Show a watermark', 'checkbox'),
+      el('div', { class: 'cols2' }, sub('watermark', 'source', 'Watermark uses', [['logo', 'Logo'], ['icon', 'Brand icon'], ['text', 'Text']]), sub('watermark', 'position', 'Position', [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right'], ['center', 'Centre']])),
+      sub('watermark', 'text', 'Watermark text (when using text)', 'text', 'Left empty, your outlet’s name is used'),
+      slider('Watermark size', B.watermark.size, 5, 40, 1, v => { B.watermark = Object.assign({}, B.watermark, { size: v }); persist(); }, v => v + '% of width'),
+      slider('Watermark opacity', Math.round(B.watermark.opacity * 100), 10, 100, 5, v => { B.watermark = Object.assign({}, B.watermark, { opacity: v / 100 }); persist(); }, v => v + '%')),
+    Org.list.length > 1 && Sync.ready() ? copyCard() : null,
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand identity'), txt('outletName', 'Outlet name', 'shown in the default logo and graphic labels'), (B.logoPrimary || B.logoAlt) ? el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => findColours('logoPrimary') }, '🎨 Find colours in my logo')) : null, palHost, el('div', { class: 'colorrow' }, colorIn('primary', 'Primary'), colorIn('secondary', 'Secondary'), colorIn('accent', 'Accent'), colorIn('background', 'Background')),
       el('div', { class: 'cols2' }, selIn('fontHead', 'Headline font', FONT_CHOICES.head), selIn('headWeight', 'Headline weight', [[500, 'Medium 500'], [600, 'Semi-bold 600'], [700, 'Bold 700'], [800, 'Extra-bold 800']], true)),
       el('div', { class: 'cols2' }, selIn('fontBody', 'Body font', FONT_CHOICES.body), selIn('bodyWeight', 'Body weight', [[400, 'Regular 400'], [500, 'Medium 500'], [600, 'Semi-bold 600']], true)),
@@ -93,8 +133,11 @@ function viewBrand(m) {
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Contact & subscription'), el('div', { class: 'cols2' }, txt('whatsapp', 'WhatsApp number or link'), txt('email', 'Email address')),
       txt('footerHeadline', 'Footer headline'), txt('subMessage', 'Default subscription message'),
       el('div', { class: 'cols3' }, ['facebook', 'x', 'instagram', 'youtube', 'tiktok'].map(k => field(k === 'x' ? 'X / Twitter' : k[0].toUpperCase() + k.slice(1), el('input', { value: B.socials[k] || '', placeholder: 'https://…', oninput: e => { B.socials[k] = e.target.value; persist(); } })))),
+      el('h4', { style: 'margin:6px 0 8px' }, 'Social usernames'),
+      el('div', { class: 'cols3' }, Object.keys(PROFILE_NAMES).map(k => sub('handles', k, PROFILE_NAMES[k], 'text', '', '@username'))),
       chk('showSocials', 'Show social links in the graphic footer')),
-    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), txt('qrDefault', 'Default QR code destination', 'used when a story has no link')),
+    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
+      el('div', { class: 'cols2' }, txt('qrDefault', 'Default QR code destination', 'for stories with no link'), sub('qrStyle', 'color', 'QR code colour', 'color', 'keep it dark')),
       txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),
       el('div', { class: 'cols3' }, txt('exportWidthIndividual', 'News graphic width (px)', 'height keeps 2:3', 'number'), txt('exportWidthPulse', 'Old Morning Pulse width (px)', 'only for saved Morning Pulse graphics', 'number'),
@@ -109,7 +152,7 @@ const preview = debounce(async () => {
   if (!pvI || !pvI.isConnected) return; const b = Brand.current;
   const ph = { src: null, zoom: 1, x: 0, y: 0 };
   try {
-    await renderTo(pvI, 'individual', { styleId: 0, headline: 'Sample headline shows your brand settings', summary: 'This is a sample summary so you can check colours, contact details and footer before generating a real graphic.', label: b.labelIndividual, dateISO: todayISO(), photo: ph, url: b.qrDefault }, b, 0.4);
+    await renderTo(pvI, 'individual', { styleId: 0, headline: 'Sample headline shows your brand settings', summary: 'This is a sample summary so you can check colours, contact details and footer before generating a real graphic.', label: b.labelIndividual, dateISO: todayISO(), photo: ph, url: '' }, b, 0.4);
     await renderTo(pvP, 'frontpage', { styleId: 0, tone: 'dark', sizeId: 'portrait', noPhotoWarn: true, dateISO: todayISO(), slots: ['Sample lead headline for your front page', 'Supporting story one', 'Supporting story two', 'Supporting story three'].map(h => ({ headline: h, category: 'News', photo: ph })) }, b, 0.4);
   } catch (e) { }
 }, 120);

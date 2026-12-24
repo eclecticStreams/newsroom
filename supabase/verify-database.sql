@@ -246,6 +246,11 @@ with checks(area, what, ok) as (
   select 'hardening', 'limit and export functions: signed-in only; the daily health summary needs the shared secret', has_function_privilege('authenticated', 'public.rate_limit_me(text,int,int)', 'execute') and not has_function_privilege('anon', 'public.rate_limit_me(text,int,int)', 'execute')
     and has_function_privilege('authenticated', 'public.outlet_export(uuid)', 'execute') and not has_function_privilege('anon', 'public.outlet_export(uuid)', 'execute')
     and to_regprocedure('public.ops_digest(text)') is not null
+  -- 1.22.1 rights an auto-granting project must not keep
+  union all
+  select 'hardening', 'people cannot write the audit log or run internal helpers', not has_function_privilege('authenticated', 'public.platform_log(text,text,text,text,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.assert_platform_admin()', 'execute')
+  union all
+  select 'hardening', 'people cannot write team, plan or subscription tables directly', not has_table_privilege('authenticated', 'public.memberships', 'insert') and not has_table_privilege('authenticated', 'public.memberships', 'update') and not has_table_privilege('authenticated', 'public.subscriptions', 'update') and not has_table_privilege('authenticated', 'public.plans', 'update')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

@@ -1,4 +1,18 @@
 # Changelog
+## 1.23.0 — Brand Kit expansion
+- Brand icon (square mark) alongside the primary and alternative logos.
+- Watermark (logo, icon or text) with position, size and opacity. Off by default.
+- QR code colour (too-light colours fall back to black) and QR destination: a set address, the public website or a social profile.
+- Social usernames for each platform.
+- Studio: "Branding for this design" (logo, handle, primary colour, QR colour, watermark) without changing the Brand Kit. News and Frontpage editors can switch the watermark per graphic.
+- Copy the look (logos, colours, fonts, QR colour, watermark) from another outlet you belong to.
+- No database change. With default settings, graphics render exactly as before.
+- Not included: intro/outro clips and video branding settings (they come with the video work).
+
+## 1.22.1 — Database permission fix and upgrade test
+- On Supabase projects that auto-grant new tables and functions, signed-in people kept rights the app never uses, including running `platform_log` (they could write false Activity log entries). Those rights are removed.
+- Database: `migrate-1.22-to-1.22.1.sql` (also schema.sql, grants.sql, two new verify-database.sql checks).
+- Tests: new `tests/db_upgrade_test.sh` (v1.3.2 database, every migration in order, verify, all self-tests); `db_test.sh` outdated "address taken" check repaired.
 ## 1.22.0 — Launch hardening: owner alerts, request limits, full outlet export
 - **Owner alerts by email** (`lib/alerts.js`): you get an email when the payment service or the payment webhook hits a server error, or when a payment arrives that does not match what was recorded (held for review). The same kind of alert is sent at most once every 30 minutes; keys and tokens are stripped from the text. Set `ALERT_EMAIL` in Vercel (falls back to `SUPPORT_EMAIL`). Needs the existing Resend settings. A forged webhook (bad signature) does not email you.
 - **Daily check** in the daily job: emails you only when something needs a look: a job that failed (renewals, founding sweep, trial sweep, scheduled publishing, email sending, the health summary itself), support messages waiting, payments held for review or pending over 2 hours, failed payments, failed emails, upload errors. A quiet day sends nothing.

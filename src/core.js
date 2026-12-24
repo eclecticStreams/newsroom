@@ -5,7 +5,7 @@
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.22.0" };
+const PP = { VERSION: "1.23.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -85,8 +85,15 @@ const DEFAULT_BRAND = {
   footerHeadline: 'Stay Informed. Stay Ahead.',
   readMoreLabel: 'READ MORE', qrDefault: '', siteUrl: '',
   showBell: true, showFooter: true, showQR: true, showSocials: false,
-  exportWidthIndividual: 1024, exportWidthPulse: 1149, exportQuality: 2, exportFormat: 'png'
+  exportWidthIndividual: 1024, exportWidthPulse: 1149, exportQuality: 2, exportFormat: 'png',
+  /* Brand Kit v3 (1.23.0). Every default leaves existing graphics unchanged. */
+  brandIcon: null, handles: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
+  qrMode: 'custom', qrStyle: { color: '#000000' },
+  watermark: { on: false, source: 'logo', text: '', position: 'tr', opacity: 0.5, size: 14 }
 };
+/* What "copy from another outlet" takes: the look only. Names, contacts, handles and links stay with each outlet. */
+const BRAND_LOOK_KEYS = ['logoPrimary', 'logoAlt', 'useAltLogo', 'logoScale', 'brandIcon', 'colors', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'qrStyle', 'watermark'];
+const PROFILE_NAMES = { facebook: 'Facebook', x: 'X / Twitter', instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok' };
 const FONT_CHOICES = {
   head: ['Barlow Condensed', 'Oswald', 'Bebas Neue', 'Anton', 'Archivo Narrow', 'Roboto Condensed', 'Playfair Display', 'Georgia', 'Impact', 'Arial Narrow'],
   body: ['Barlow', 'Inter', 'Roboto', 'Open Sans', 'Lato', 'Source Sans 3', 'Georgia', 'Arial', 'Helvetica']
