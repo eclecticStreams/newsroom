@@ -1,4 +1,10 @@
 # Changelog
+## 1.31.0 — Branded Video Studio
+- New **Video Studio**: upload a video, choose 9:16, 1:1, 4:5 or 16:9 and 1080p or 720p, add a frame, logo, handle, title, QR code, timed captions and lower thirds; trim, set volume or replace the sound.
+- Live preview using the same drawing as the finished video. Save frames for the team; drafts stay on the device.
+- Your videos: progress, failure reason, download, cancel, remove.
+- Owner Console can switch Video Studio off. Database: `supabase/migrate-1.30-to-1.31.sql`.
+- Not included: moving or resizing the video by hand (three fixed frames), animated frames, several clips joined together.
 ## 1.30.0 — Private video storage and the render service
 - Videos live in their own **private** R2 bucket; only short-lived links to single files are given out.
 - Render queue: upload → waiting → being made → ready, with progress, failure reasons and one retry if the worker stops.

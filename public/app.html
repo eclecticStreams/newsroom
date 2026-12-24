@@ -207,11 +207,15 @@ td.late,.late{color:#ff8791;font-weight:700}.soon{color:#ffcb6b;font-weight:600}
 .social-strip{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
 .social-piece,.social-post{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 @media(max-width:1100px){.social-editor .prev{order:-1}.social-canvas{max-height:52vh}}
+.video-canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;margin:0 auto 8px;border:1px solid var(--line);background:#000}
+.video-job{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:8px 0}.video-job:last-child{border-bottom:0}
+@media(max-width:1100px){.video-editor .prev{order:-1}.video-canvas{max-height:48vh}}
 /* switched-off features (1.28.0) */
 body.off-studio [data-nav="studio"],body.off-studio [data-tab="studio"],body.off-studio #main a[href^="#studio"]{display:none!important}
 body.off-frontpage [data-nav="pulse"],body.off-frontpage [data-tab="pulse"],body.off-frontpage #main a[href^="#pulse"]{display:none!important}
 body.off-meme [data-nav="meme"],body.off-meme [data-tab="meme"],body.off-meme #main a[href^="#meme"]{display:none!important}
 body.off-social [data-nav="social"],body.off-social [data-tab="social"],body.off-social #main a[href^="#social"]{display:none!important}
+body.off-video [data-nav="video"],body.off-video [data-tab="video"],body.off-video #main a[href^="#video"]{display:none!important}
 body.off-assignments [data-nav="assignments"],body.off-assignments [data-tab="assignments"],body.off-assignments #main a[href^="#assignments"]{display:none!important}
 body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],body.off-schedule #main a[href^="#schedule"]{display:none!important}
 </style></head>
@@ -365,7 +369,7 @@ const QR = (function () {
      kv       : brand settings, Morning Pulse working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.30.0" };
+const PP = { VERSION: "1.31.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1021,8 +1025,8 @@ const PLAN_LIMITS = [
   ['max_exports_month', 'Graphic exports per month'], ['max_editions_month', 'Frontpage editions per month'], ['storage_mb', 'Storage per outlet (MB)']];
 const PLAN_FEATURES = [['studio', 'Graphic Studio'], ['frontpage', 'Frontpage'], ['assignments', 'Assignments'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['collaboration', 'Collaboration (Editor role)']];
 /* what the platform owner can switch off for everyone (Owner Console -> Features) */
-const FEATURE_SWITCHES = [['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['news_graphics', 'News story graphics'], ['assignments', 'Assignments'], ['schedule', 'Publication schedule']];
-const PAGE_FEATURE = { studio: 'studio', pulse: 'frontpage', meme: 'meme', social: 'social', editor: 'news_graphics', assignments: 'assignments', schedule: 'schedule' };
+const FEATURE_SWITCHES = [['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['video', 'Video Studio'], ['news_graphics', 'News story graphics'], ['assignments', 'Assignments'], ['schedule', 'Publication schedule']];
+const PAGE_FEATURE = { studio: 'studio', pulse: 'frontpage', meme: 'meme', social: 'social', video: 'video', editor: 'news_graphics', assignments: 'assignments', schedule: 'schedule' };
 const BRAND_FULL_KEYS = ['logoAlt', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'tagline', 'whatsapp', 'email'];
 const brandLocked = k => BRAND_FULL_KEYS.includes(k) && typeof Ent !== 'undefined' && !Ent.brandFull();
 const fmtNaira = kobo => '₦' + (Math.round(kobo) / 100).toLocaleString('en-NG');
@@ -2676,7 +2680,7 @@ const Creative = {
   get(id) { return this.list.find(i => i.id === id); },
   kindOf: i => (i.record && i.record.kind) || 'studio',
   of(type, archived, kind) { return this.list.filter(i => i.type === type && (i.status === 'archived') === !!archived && this.kindOf(i) === (kind || 'studio')); },
-  dataKey: i => ({ meme: 'scene', social: 'post' })[Creative.kindOf(i)] || 'cfg',
+  dataKey: i => ({ meme: 'scene', social: 'post', video: 'video' })[Creative.kindOf(i)] || 'cfg',
   mine: i => !i.createdBy || i.createdBy === Creative.me(),
   canChange: i => Creative.mine(i) || Perm.isOwner() || (i.type === 'template' && i.shared),
   canDelete: i => Creative.mine(i) || Perm.isOwner(),
@@ -3624,6 +3628,346 @@ async function socialEditor(m, id) {
   document.addEventListener('visibilitychange', onHide);
   App.cleanup = () => { document.removeEventListener('visibilitychange', onHide); flush(); };
   refresh();
+}
+
+/* ---------- Branded Video Studio: the look of a video (1.31.0) ----------
+   The same drawing makes the on-screen preview and the transparent pictures the render worker lays over the video,
+   so what is previewed is what is made. */
+const VIDEO_RATIOS = { '9:16': 'Story / Reel 9:16', '1:1': 'Square 1:1', '4:5': 'Portrait 4:5', '16:9': 'Landscape 16:9' };
+const VIDEO_PIXELS = { '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350], '16:9': [1920, 1080] };
+const VIDEO_MAX_CAPTIONS = 15;
+const videoSize = s => VIDEO_PIXELS[s.ratio].map(n => s.res === '720' ? Math.round(n * 2 / 3 / 2) * 2 : n);
+const videoSettings = () => ({ ratio: '9:16', res: '1080', fit: 'cover', frame: 'band', colour: 'brand', title: '', showLogo: true, logoPos: 'tl', logoSize: 0.22, showHandle: true, qr: false, qrPos: 'br', link: '', volume: 1, captions: [] });
+const videoLook = s => { const c = clone(s); c.captions = []; c.title = ''; c.link = ''; return c; };
+const videoCaption = type => ({ type, text: '', sub: '', from: 0, to: 0 });
+/* Where the video sits inside the frame, as fractions of the picture. */
+function videoBox(s) {
+  const tall = s.ratio !== '16:9';
+  if (s.frame === 'band') return { x: 0, y: tall ? 0.12 : 0.14, w: 1, h: tall ? 0.76 : 0.72 };
+  if (s.frame === 'border') return s.ratio === '16:9' ? { x: 0.025, y: 0.044, w: 0.95, h: 0.816 } : { x: 0.045, y: 0.03, w: 0.91, h: 0.85 };
+  return { x: 0, y: 0, w: 1, h: 1 };
+}
+const videoBoxPx = (s, W, H) => { const b = videoBox(s), even = n => Math.max(2, Math.round(n / 2) * 2), w = even(b.w * W), h = even(b.h * H); return { w, h, x: Math.min(Math.round(b.x * W), W - w), y: Math.min(Math.round(b.y * H), H - h) }; };
+const videoColour = (s, brand) => s.colour === 'light' ? '#f1f2f6' : s.colour === 'dark' ? '#0f1220' : brand.colors.primary;
+const videoCorner = (pos, W, H, w, h, m, box) => ({ x: pos[1] === 'l' ? box.x + m : box.x + box.w - m - w, y: pos[0] === 't' ? box.y + m : box.y + box.h - m - h });
+
+/* Frame, title, logo, handle and QR: the parts that stay for the whole video. Returns false when there is nothing to draw. */
+function videoDrawStatic(ctx, s, brand, imgs, W, H) {
+  const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), framed = s.frame !== 'none';
+  const head = `"${brand.fontHead}", ${HEAD_FALLBACK}`, body = `"${brand.fontBody}", ${BODY_FALLBACK}`;
+  const bg = videoColour(s, brand), ink = framed ? (contrastRatio(bg, '#ffffff') >= 3 ? '#ffffff' : '#111318') : '#ffffff';
+  let drew = false, problem = '';
+  if (framed) { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); ctx.clearRect(box.x, box.y, box.w, box.h); drew = true; }
+  const logo = s.showLogo ? imgs.get(logoSource(brand)) : null, name = s.showLogo && !logo ? brand.outletName : '';
+  const title = s.title.trim(), handle = s.showHandle ? [brand.handle, pretty(brand.siteUrl)].filter(Boolean)[0] || '' : '';
+  const plate = (x, y, w, h) => { if (framed) return; ctx.fillStyle = 'rgba(8,10,18,.72)'; ctx.fillRect(x, y, w, h); };
+  const bandTop = framed ? box.y : 0, bandBottom = H - box.y - box.h;
+  if (title) {
+    let size = 72 * u, lines; const maxW = W - 120 * u, room = s.frame === 'band' ? bandTop - 24 * u : 150 * u;
+    do { ctx.font = `700 ${size}px ${head}`; lines = memeWrap(ctx, title, maxW); if (lines.length * size * 1.18 <= room && lines.length <= 3) break; size *= 0.92; } while (size > 24 * u);
+    if (lines.length > 3) { problem = 'The title is too long.'; lines = lines.slice(0, 3); }
+    const h = lines.length * size * 1.18;
+    /* a border frame has no top band, so the title sits on a plate over the video */
+    const y = s.frame === 'band' ? (bandTop - h) / 2 : (framed ? box.y + 24 * u : 40 * u);
+    if (s.frame !== 'band') { ctx.fillStyle = 'rgba(8,10,18,.72)'; ctx.fillRect(box.x + 24 * u, y - 14 * u, box.w - 48 * u, h + 28 * u); }
+    ctx.fillStyle = s.frame === 'band' ? ink : '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, y + size * 1.18 * (i + 0.5), maxW)); drew = true;
+  }
+  const inBand = framed && (s.frame === 'band' || s.frame === 'border');
+  if (logo || name) {
+    let w, h; const maxW = W * s.logoSize, maxH = inBand ? bandBottom * 0.6 : H * 0.14;
+    if (logo) { const k = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight); w = logo.naturalWidth * k; h = logo.naturalHeight * k; }
+    else { ctx.font = `700 ${34 * u}px ${head}`; w = Math.min(ctx.measureText(name).width, W * 0.45); h = 40 * u; }
+    const at = inBand ? { x: 40 * u, y: H - bandBottom / 2 - h / 2 } : videoCorner(s.logoPos, W, H, w, h, 40 * u, box);
+    if (!logo) plate(at.x - 14 * u, at.y - 10 * u, w + 28 * u, h + 20 * u);
+    if (logo) ctx.drawImage(logo, at.x, at.y, w, h); else { ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(name, at.x, at.y + h / 2, w); }
+    drew = true;
+  }
+  let right = W - 40 * u;
+  if (s.qr && s.link.trim()) {
+    try {
+      const m = QR.encode(s.link.trim(), 'M'), side = inBand ? Math.min(bandBottom * 0.82, 200 * u) : 190 * u, cell = side / (m.length + 4);
+      const at = inBand ? { x: right - side, y: H - bandBottom / 2 - side / 2 } : videoCorner(s.qrPos, W, H, side, side, 32 * u, box);
+      ctx.fillStyle = '#fff'; ctx.fillRect(at.x, at.y, side, side); ctx.fillStyle = '#000';
+      for (let r = 0; r < m.length; r++) for (let c = 0; c < m.length; c++) if (m[r][c]) ctx.fillRect(Math.floor(at.x + (c + 2) * cell), Math.floor(at.y + (r + 2) * cell), Math.ceil(cell), Math.ceil(cell));
+      if (inBand) right = at.x - 24 * u; drew = true;
+    } catch (e) { problem = 'The link is too long for a QR code.'; }
+  }
+  if (handle) {
+    ctx.font = `600 ${30 * u}px ${body}`; const w = Math.min(ctx.measureText(handle).width, W * 0.45), y = inBand ? H - bandBottom / 2 : H - 48 * u;
+    const x = inBand ? right : W - 40 * u;
+    plate(x - w - 14 * u, y - 24 * u, w + 28 * u, 48 * u);
+    ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(handle, x, y, w); drew = true;
+  }
+  return { drew, problem };
+}
+/* One timed caption or lower third, drawn over the video area. */
+function videoDrawCaption(ctx, s, c, brand, W, H) {
+  const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), body = `"${brand.fontBody}", ${BODY_FALLBACK}`, head = `"${brand.fontHead}", ${HEAD_FALLBACK}`;
+  const base = box.y + box.h - (s.frame === 'none' ? 230 * u : 40 * u);
+  if (c.type === 'lower') {
+    ctx.font = `700 ${48 * u}px ${head}`; const a = ctx.measureText(c.text).width; ctx.font = `500 ${30 * u}px ${body}`;
+    const w = Math.min(box.w - 80 * u, Math.max(a, ctx.measureText(c.sub).width) + 60 * u), h = (c.sub.trim() ? 128 : 88) * u, x = box.x + 40 * u, y = base - h;
+    ctx.fillStyle = 'rgba(8,10,18,.86)'; ctx.fillRect(x, y, w, h); ctx.fillStyle = brand.colors.primary; ctx.fillRect(x, y, 10 * u, h);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${48 * u}px ${head}`; ctx.fillText(c.text, x + 34 * u, y + 46 * u, w - 50 * u);
+    if (c.sub.trim()) { ctx.font = `500 ${30 * u}px ${body}`; ctx.fillText(c.sub, x + 34 * u, y + 96 * u, w - 50 * u); }
+    return;
+  }
+  ctx.font = `700 ${46 * u}px ${body}`;
+  const lines = memeWrap(ctx, c.text.trim(), box.w - 140 * u).slice(0, 4), lh = 60 * u, h = lines.length * lh;
+  const w = Math.min(box.w - 80 * u, Math.max(...lines.map(l => ctx.measureText(l).width)) + 48 * u), x = box.x + box.w / 2, y = base - h;
+  ctx.fillStyle = 'rgba(8,10,18,.78)'; ctx.fillRect(x - w / 2, y - 14 * u, w, h + 28 * u);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, x, y + lh * (i + 0.5), w));
+}
+/* The overlay pictures at full size: [{canvas, from, to}] */
+function videoLayers(s, brand, imgs) {
+  const [W, H] = videoSize(s), make = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, out = [];
+  const base = make(), got = videoDrawStatic(base.getContext('2d'), s, brand, imgs, W, H);
+  if (got.drew) out.push({ canvas: base, from: 0, to: 0 });
+  s.captions.filter(c => c.text.trim()).slice(0, VIDEO_MAX_CAPTIONS).forEach(c => { const cv = make(); videoDrawCaption(cv.getContext('2d'), s, c, brand, W, H); out.push({ canvas: cv, from: Math.max(0, +c.from || 0), to: Math.max(0, +c.to || 0) }); });
+  return { layers: out, problem: got.problem };
+}
+const videoShows = (layer, t) => layer.to > layer.from ? t >= layer.from && t <= layer.to : t >= layer.from;
+
+/* Talking to the private video storage. */
+const VideoApi = {
+  mime(file) {
+    const ext = String(file.name || '').split('.').pop().toLowerCase();
+    return ({ mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', png: 'image/png' })[ext] || file.type;
+  },
+  async call(body) {
+    const ask = async () => httpJson('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, await Auth.token());
+    try { return await ask(); } catch (e) { if (e.status === 401 && Auth.session) { await Auth.refresh(); return ask(); } throw e; }
+  },
+  async ready() { try { const r = await fetch('/api/render?op=status'); return r.ok && !!(await r.json()).configured; } catch (e) { return false; } },
+  async upload(org, blob, name, mime, onProgress) {
+    const reg = await Rest.rpc('video_upload_request', { org, file_name: name, file_mime: mime, file_size: blob.size });
+    const sign = await this.call({ op: 'sign', file_id: reg.id });
+    await new Promise((res, rej) => {
+      const x = new XMLHttpRequest(); x.open('PUT', sign.url); x.setRequestHeader('Content-Type', mime);
+      x.upload.onprogress = e => { if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total); };
+      x.onload = () => x.status < 300 ? res() : rej(new Error('The upload was refused. Please try again.'));
+      x.onerror = () => rej(new Error('The upload stopped. Check your connection and try again.'));
+      x.send(blob);
+    });
+    await this.call({ op: 'confirm', file_id: reg.id });
+    return reg.id;
+  }
+};
+
+/* ---------- Video Studio pages (1.31.0): #video and #video/draft/<id> ---------- */
+const VideoStore = {
+  async list() { return (await DB.all('kv')).filter(r => String(r.key).startsWith('video:')).map(r => r.value).sort((a, b) => b.updatedAt - a.updatedAt); },
+  async get(id) { const r = await DB.get('kv', 'video:' + id); return r ? r.value : null; },
+  put: d => DB.put('kv', { key: 'video:' + d.id, value: d }),
+  del: id => DB.del('kv', 'video:' + id)
+};
+const VIDEO_STATUS = { queued: 'Waiting', working: 'Being made', done: 'Ready', failed: 'Could not be made', cancelled: 'Cancelled' };
+function pickFile(accept, on) { const i = el('input', { type: 'file', accept, onchange: e => { const f = e.target.files[0]; if (f) on(f); } }); i.click(); }
+const videoOnline = () => Cloud.enabled() && !!Auth.session && !!Org.current && !Org.current.platform && Org.current.id !== 'local';
+
+function viewVideo(m, args) {
+  if (args[0] === 'draft') return videoEditor(m, args[1]);
+  const tok = App.tok, none = Ent.lim('max_video_seconds') === 0;
+  const frames = Creative.of('template', false, 'video');
+  const frameSel = el('select', { 'aria-label': 'Frame', style: 'width:auto;max-width:100%' }, el('option', { value: '' }, 'Standard frame'), frames.map(f => el('option', { value: f.id }, f.name)));
+  const start = () => pickFile('video/mp4,video/quicktime,video/webm,.mov', async file => {
+    if (file.size > 200 * 1048576) { toast('Videos can be up to 200 MB.', 'w'); return; }
+    if (!VideoApi.mime(file).startsWith('video/')) { toast('Choose an MP4, MOV or WebM video.', 'w'); return; }
+    const f = Creative.get(frameSel.value), d = { id: uid('vid'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Video', settings: Object.assign(videoSettings(), f ? clone(f.record.video) : {}, { captions: [] }),
+      file, fileName: file.name, mime: VideoApi.mime(file), duration: 0, start: 0, end: 0, audio: null, audioName: '', uploaded: null, updatedAt: Date.now() };
+    try { await VideoStore.put(d); App.go('video/draft/' + d.id); } catch (e) { toast('This video could not be kept on this device: ' + e.message, 'e'); }
+  });
+  const jobs = el('div', { 'data-jobs': '1' }), saved = el('div'), drafts = el('div'), setup = el('div');
+  const limit = Ent.lim('max_video_seconds');
+  m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup,
+    none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), el('p', { class: 'muted' }, 'Upgrade to make videos.'), el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
+      : el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'New video'),
+        el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only video you have the right to publish.'),
+        el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, frames.length ? frameSel : null, el('button', { class: 'btn pri', onclick: start }, 'Choose a video'))),
+    jobs, saved, drafts);
+
+  if (videoOnline()) VideoApi.ready().then(ok => { if (tok === App.tok && !ok) setup.replaceChildren(el('div', { class: 'warnbox', style: 'margin:0 0 14px' }, 'Video making is not switched on for this site yet. You can prepare a video and make it later.')); });
+  else setup.replaceChildren(el('div', { class: 'warnbox', style: 'margin:0 0 14px' }, 'Sign in on your website to make videos. You can still prepare one here.'));
+
+  let timer = null;
+  async function paintJobs() {
+    if (!videoOnline()) return;
+    let list; try { list = await Rest.rpc('render_list', { org: Org.current.id }); } catch (e) { if (tok === App.tok && e.status !== 404) jobs.replaceChildren(el('p', { class: 'muted small' }, 'Your videos could not be listed: ' + e.message)); return; }
+    if (tok !== App.tok) return;
+    const act = (label, fn, cls) => el('button', { type: 'button', class: 'btn sm ' + (cls || 'ghost'), onclick: async e => { e.target.disabled = true; try { await fn(); } catch (er) { toast(er.message, 'e'); e.target.disabled = false; } } }, label);
+    jobs.replaceChildren(...(list.length ? [el('h3', {}, 'Your videos'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(j => el('div', { class: 'video-job', 'data-job': j.id, 'data-status': j.status },
+      el('div', {}, el('b', {}, j.name || 'Video'), el('div', { class: 'muted small' }, VIDEO_STATUS[j.status] + (j.status === 'working' ? ' · ' + j.progress + '%' : '') + (j.status === 'done' && j.output_id ? ' · kept until ' + new Date(j.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : j.status === 'done' ? ' · the finished copy has expired' : '')),
+        j.error && j.status === 'failed' ? el('div', { class: 'small', style: 'color:#ffd990' }, j.error) : null),
+      el('div', { class: 'row', style: 'gap:6px' },
+        j.output_id ? act('Download', async () => { const r = await VideoApi.call({ op: 'download', file_id: j.output_id }); el('a', { href: r.url, rel: 'noopener' }).click(); }, 'pri') : null,
+        j.status === 'queued' ? act('Cancel', async () => { await Rest.rpc('render_cancel', { job: j.id }); paintJobs(); }) : null,
+        ['done', 'failed', 'cancelled'].includes(j.status) ? act('Remove', async () => { if (!(await confirmDialog('Remove this video?', 'The finished video and its uploaded original are deleted from your storage.', 'Remove'))) return; await Rest.rpc('render_remove', { job: j.id }); paintJobs(); }) : null))))] : []));
+    clearTimeout(timer);
+    if (list.some(j => j.status === 'queued' || j.status === 'working')) timer = setTimeout(paintJobs, 5000);
+  }
+  function paintFrames() {
+    const list = Creative.of('template', false, 'video');
+    saved.replaceChildren(...(list.length ? [el('h3', {}, 'Our frames'), el('div', { class: 'card', style: 'margin-bottom:18px' }, list.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:10px;margin-bottom:6px', 'data-frame': f.name }, el('span', {}, f.name),
+      Creative.canDelete(f) ? el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete ' + f.name + '?', 'Videos already made keep their look.', 'Delete')) { await Creative.remove(f); [...frameSel.options].forEach(o => { if (o.value === f.id) o.remove(); }); paintFrames(); } } }, 'Delete') : null)))] : []));
+  }
+  async function paintDrafts() {
+    const list = await VideoStore.list(); if (tok !== App.tok) return;
+    drafts.replaceChildren(el('h3', {}, 'Drafts on this device'), list.length ? el('div', { class: 'card' }, list.map(d => el('div', { class: 'video-job', 'data-videodraft': d.id },
+      el('div', {}, el('b', {}, d.name), el('div', { class: 'muted small' }, VIDEO_RATIOS[d.settings.ratio] + ' · ' + new Date(d.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))),
+      el('div', { class: 'row', style: 'gap:6px' }, el('a', { class: 'btn sm pri', href: '#video/draft/' + d.id }, 'Continue'),
+        el('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog('Delete this draft?', 'It is removed from this device. Videos already made are not affected.', 'Delete')) { await VideoStore.del(d.id); paintDrafts(); } } }, 'Delete')))))
+      : el('p', { class: 'muted' }, 'No drafts yet.'));
+  }
+  paintJobs(); paintFrames(); paintDrafts();
+  App.cleanup = () => clearTimeout(timer);
+}
+
+async function videoEditor(m, id) {
+  const tok = App.tok, d = await VideoStore.get(id); if (tok !== App.tok) return;
+  if (!d) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Draft not found'), el('p', { class: 'muted' }, 'Video drafts stay on the device where they were made.'), el('a', { class: 'btn', href: '#video' }, 'Back'))); return; }
+  const s = d.settings, brand = () => Brand.current, outlet = Org.current && Org.current.id;
+  const url = URL.createObjectURL(d.file), audioUrl = d.audio ? { v: URL.createObjectURL(d.audio) } : { v: '' };
+  const vid = el('video', { src: url, preload: 'auto', playsinline: '', style: 'display:none', 'data-source': '1' }), music = el('audio', { loop: '', style: 'display:none' });
+  if (audioUrl.v) music.src = audioUrl.v;
+  const canvas = el('canvas', { class: 'video-canvas', 'aria-label': 'Video preview' }), warn = el('div', { class: 'warnbox', style: 'display:none', 'data-problem': '1' });
+  const note = el('div', { class: 'muted small', 'aria-live': 'polite', 'data-draftnote': '1' });
+  const progress = el('div', { class: 'small', 'aria-live': 'polite', 'data-progress': '1', style: 'margin-top:8px' });
+  let layers = [], problem = '', imgs = new Map(), seq = 0, timer = null, raf = 0, pending = false, busy = false, gone = false;
+
+  const stopAt = () => d.end > d.start ? d.end : (d.duration || Infinity);
+  function frame() {
+    const [W, H] = videoSize(s), k = 0.4; if (canvas.width !== Math.round(W * k) || canvas.height !== Math.round(H * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); }
+    const ctx = canvas.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const box = videoBoxPx(s, W, H);
+    if (vid.readyState >= 2 && vid.videoWidth) {
+      const f = (s.fit === 'contain' ? Math.min : Math.max)(box.w / vid.videoWidth, box.h / vid.videoHeight), w = vid.videoWidth * f, h = vid.videoHeight * f;
+      ctx.save(); ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.clip(); ctx.drawImage(vid, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h); ctx.restore();
+    }
+    const t = vid.currentTime - d.start; layers.forEach(l => { if (videoShows(l, t)) ctx.drawImage(l.canvas, 0, 0); });
+  }
+  function tick() {
+    frame();
+    if (vid.currentTime >= stopAt() - 0.03 || vid.ended) { vid.currentTime = d.start; if (!vid.paused) vid.play().catch(() => { }); }
+    scrub.value = vid.currentTime; clock.textContent = Math.max(0, vid.currentTime - d.start).toFixed(1) + ' s';
+    if (!vid.paused && !gone) raf = requestAnimationFrame(tick);
+  }
+  const playBtn = el('button', { type: 'button', class: 'btn sm pri', onclick: () => { if (vid.paused) vid.play().catch(() => toast('This video cannot be previewed here. It can still be made.', 'w')); else vid.pause(); } }, '▶ Play');
+  const clock = el('span', { class: 'small muted' }, '0.0 s');
+  const scrub = el('input', { type: 'range', min: 0, max: 0, step: 0.1, value: 0, 'aria-label': 'Position', style: 'flex:1', oninput: e => { vid.currentTime = +e.target.value; } });
+  vid.addEventListener('play', () => { playBtn.textContent = '❚❚ Pause'; if (audioUrl.v) { vid.muted = true; music.volume = Math.min(1, s.volume); music.play().catch(() => { }); } else { vid.muted = false; vid.volume = Math.min(1, s.volume); } cancelAnimationFrame(raf); tick(); });
+  vid.addEventListener('pause', () => { playBtn.textContent = '▶ Play'; music.pause(); });
+  vid.addEventListener('seeked', frame); vid.addEventListener('loadeddata', frame);
+  vid.addEventListener('loadedmetadata', () => { d.duration = Number.isFinite(vid.duration) ? vid.duration : 0; scrub.max = d.duration || 60; vid.currentTime = d.start || 0.001; paintClip(); changed(); });
+  vid.addEventListener('error', () => { warn.textContent = 'This video cannot be previewed in this browser. It can still be made.'; warn.style.display = ''; });
+
+  async function redraw() {
+    const n = ++seq; await ensureFonts(brand());
+    const logo = logoSource(brand()), img = logo ? await loadImage(logo) : null; if (n !== seq) return;
+    imgs = new Map(img ? [[logo, img]] : []);
+    const got = videoLayers(s, brand(), imgs); layers = got.layers; problem = got.problem;
+    warn.textContent = problem; warn.style.display = problem ? '' : 'none'; frame();
+  }
+  async function flush() {
+    clearTimeout(timer); if (!pending) return; pending = false;
+    if (!Org.current || Org.current.id !== outlet) return;
+    d.updatedAt = Date.now(); d.name = (s.title.trim() || d.fileName.replace(/\.[^.]+$/, '') || 'Video').slice(0, 80);
+    try { await VideoStore.put(d); note.textContent = 'Draft saved on this device'; } catch (e) { pending = true; note.textContent = 'Draft not saved: ' + e.message; }
+  }
+  function changed() { pending = true; note.textContent = ''; clearTimeout(timer); timer = setTimeout(flush, 700); redraw(); }
+
+  const pick = (label, value, options, on) => field(label, el('select', { 'aria-label': label, onchange: e => { on(e.target.value); changed(); } }, options.map(([v, l]) => el('option', { value: v, selected: v === value }, l))));
+  const tickBox = (label, key) => el('label', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px' }, el('input', { type: 'checkbox', checked: s[key], onchange: e => { s[key] = e.target.checked; changed(); } }), label);
+  const text = (label, value, on, hint, max) => field(label, el('input', { value, placeholder: hint || '', maxlength: max, 'aria-label': label, oninput: e => { on(e.target.value); changed(); } }));
+  const secs = (label, value, on) => field(label, el('input', { type: 'number', min: 0, step: 0.1, value: value || '', placeholder: '0', 'aria-label': label, oninput: e => { on(Math.max(0, +e.target.value || 0)); changed(); } }));
+  const corners = [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
+  const frameCard = el('div', { class: 'card' }), clipCard = el('div', { class: 'card' }), textCard = el('div', { class: 'card' });
+  function paintFrame() {
+    frameCard.replaceChildren(...[el('h3', {}, 'Frame and brand'),
+      pick('Size', s.ratio, Object.entries(VIDEO_RATIOS), v => { s.ratio = v; }), pick('Quality', s.res, [['1080', '1080p (sharpest)'], ['720', '720p (smaller file)']], v => { s.res = v; }),
+      pick('Frame', s.frame, [['band', 'Bands top and bottom'], ['border', 'Border'], ['none', 'Full picture']], v => { s.frame = v; paintFrame(); }),
+      s.frame !== 'none' ? pick('Frame colour', s.colour, [['brand', 'Brand colour'], ['dark', 'Dark'], ['light', 'Light']], v => { s.colour = v; }) : null,
+      pick('Video fits by', s.fit, [['cover', 'Filling the space (edges trimmed)'], ['contain', 'Showing all of it']], v => { s.fit = v; }),
+      text('Title (optional)', s.title, v => { s.title = v; }, '', 100),
+      tickBox('Show logo', 'showLogo'), s.frame === 'none' ? pick('Logo position', s.logoPos, corners, v => { s.logoPos = v; }) : null,
+      slider('Logo size', s.logoSize, 0.1, 0.45, 0.01, v => { s.logoSize = v; changed(); }, v => Math.round(v * 100) + '%'),
+      tickBox('Show handle or website', 'showHandle'), tickBox('QR code', 'qr'), text('QR link', s.link, v => { s.link = v; }, 'https://…', 300),
+      s.frame === 'none' ? pick('QR position', s.qrPos, corners, v => { s.qrPos = v; }) : null,
+      el('button', { type: 'button', class: 'btn sm', onclick: saveFrame }, 'Save this frame for the team')].filter(Boolean));
+  }
+  function paintClip() {
+    const len = d.duration ? (stopAt() - d.start).toFixed(1) + ' s long after trimming' : 'Length unknown until it is made';
+    const out = el('p', { class: 'muted small', 'data-length': '1' }, len);
+    const trim = () => { out.textContent = d.duration ? Math.max(0, stopAt() - d.start).toFixed(1) + ' s long after trimming' : len; vid.currentTime = d.start; };
+    clipCard.replaceChildren(...[el('h3', {}, 'Trim and sound'),
+      el('div', { class: 'cols3' }, secs('Start (seconds)', d.start, v => { d.start = v; trim(); }), secs('End (seconds, 0 = to the end)', d.end, v => { d.end = v; trim(); })), out,
+      slider('Volume', s.volume, 0, 2, 0.05, v => { s.volume = v; vid.volume = music.volume = Math.min(1, v); changed(); }, v => Math.round(v * 100) + '%'),
+      el('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+        el('button', { type: 'button', class: 'btn sm', onclick: () => pickFile('audio/mpeg,audio/mp4,.mp3,.m4a', f => {
+          if (!VideoApi.mime(f).startsWith('audio/') || f.size > 30 * 1048576) { toast('Choose an MP3 or M4A up to 30 MB.', 'w'); return; }
+          vid.pause(); d.audio = f; d.audioName = f.name; audioUrl.v = URL.createObjectURL(f); music.src = audioUrl.v; paintClip(); changed(); }) }, d.audio ? 'Change the sound' : 'Replace the sound'),
+        d.audio ? el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { vid.pause(); d.audio = null; d.audioName = ''; audioUrl.v = ''; music.removeAttribute('src'); paintClip(); changed(); } }, 'Use the video’s sound') : null),
+      d.audio ? el('p', { class: 'muted small' }, 'Sound: ' + d.audioName + '. Use only audio you have the right to use.') : null].filter(Boolean));
+  }
+  function paintText() {
+    textCard.replaceChildren(el('h3', {}, 'Captions and lower thirds'), el('p', { class: 'muted small' }, 'Times are seconds from the start of the finished video. Leave “to” at 0 to keep it until the end.'),
+      ...s.captions.map((c, i) => el('div', { class: 'social-post', 'data-caption': String(i) }, el('h4', {}, (c.type === 'lower' ? 'Lower third ' : 'Caption ') + (i + 1)),
+        text(c.type === 'lower' ? 'Name ' + (i + 1) : 'Words ' + (i + 1), c.text, v => { c.text = v; }, '', 200), c.type === 'lower' ? text('Title or role ' + (i + 1), c.sub, v => { c.sub = v; }, '', 100) : null,
+        el('div', { class: 'cols3' }, secs('From ' + (i + 1), c.from, v => { c.from = v; }), secs('To ' + (i + 1), c.to, v => { c.to = v; })),
+        el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { s.captions.splice(i, 1); paintText(); changed(); } }, 'Remove'))),
+      el('div', { class: 'row', style: 'gap:6px;margin-top:10px' }, [['caption', '+ Caption'], ['lower', '+ Lower third']].map(([type, label]) => el('button', { type: 'button', class: 'btn sm', disabled: s.captions.length >= VIDEO_MAX_CAPTIONS || null,
+        onclick: () => { const c = videoCaption(type); c.from = Math.max(0, Math.round((vid.currentTime - d.start) * 10) / 10) || 0; s.captions.push(c); paintText(); changed(); } }, label))));
+  }
+  async function saveFrame() {
+    const det = await templateDetails('Save frame', { name: brand().outletName + ' video frame', shared: true }, 'video'); if (!det) return;
+    try { const t = Creative.blank('template', det.name, { kind: 'video', video: videoLook(s) }); Object.assign(t, det); await Creative.save(t); toast('Frame saved', 's'); }
+    catch (e) { toast('Could not save the frame: ' + e.message, 'e'); }
+  }
+
+  const makeBtn = el('button', { class: 'btn pri', onclick: make }, 'Make the video');
+  async function make() {
+    if (busy) return;
+    const say = t => { progress.textContent = t; };
+    if (!videoOnline()) { toast('Sign in on your website to make videos.', 'w'); return; }
+    const max = Ent.lim('max_video_seconds'), stop = stopAt(), length = stop - d.start;
+    if (max === 0) { Ent.upsell('Video is not included in your plan.', Ent.nextHint()); return; }
+    if (Number.isFinite(stop) && length <= 0) { toast('The trim starts after the video ends.', 'w'); return; }
+    if (max != null && Number.isFinite(stop) && length > max + 0.5) { toast(`Your plan allows videos up to ${max} seconds. Trim this one first.`, 'w'); return; }
+    if (problem) { toast(problem, 'w'); return; }
+    busy = true; makeBtn.disabled = true; vid.pause();
+    const org = Org.current.id;
+    try {
+      if (!(await VideoApi.ready())) throw new Error('Video making is not switched on for this site yet.');
+      await redraw(); await flush();
+      const overlays = [];
+      for (let i = 0; i < layers.length; i++) {
+        say(`Preparing graphics ${i + 1} of ${layers.length}…`);
+        const blob = await new Promise(r => layers[i].canvas.toBlob(r, 'image/png')); if (!blob) throw new Error('This browser could not make the graphics.');
+        overlays.push({ id: await VideoApi.upload(org, blob, 'overlay.png', 'image/png'), from: layers[i].from, to: layers[i].to });
+      }
+      let audio = '';
+      if (d.audio) { say('Uploading the sound…'); audio = await VideoApi.upload(org, d.audio, d.audioName, VideoApi.mime(d.audio)); }
+      const spec = () => ({ name: d.name, ratio: s.ratio, res: s.res, fit: s.fit, start: d.start, end: d.end, volume: s.volume, box: videoBox(s), overlays, audio });
+      const send = async () => { const up = await VideoApi.upload(org, d.file, d.fileName, d.mime, p => say('Uploading the video… ' + Math.round(p * 100) + '%')); d.uploaded = { org, id: up }; pending = true; await flush(); };
+      const create = () => Rest.rpc('render_create', { org, input: d.uploaded.id, spec: spec() });
+      /* the video is uploaded once; if that copy has since been removed it is sent again */
+      if (!d.uploaded || d.uploaded.org !== org) await send();
+      try { say('Adding it to the queue…'); await create(); }
+      catch (e) { if (!/Upload the video first/.test(e.message)) throw e; await send(); await create(); }
+      say(''); toast('Your video is in the queue', 's'); if (tok === App.tok) App.go('video');
+    } catch (e) { say(''); toast(e.message, 'e'); }
+    finally { busy = false; makeBtn.disabled = false; }
+  }
+
+  m.append(pageHead('Video', 'What you see is what is made.', [el('a', { class: 'btn', href: '#video' }, 'Back')]), vid, music);
+  paintFrame(); paintClip(); paintText();
+  m.append(el('div', { class: 'editor video-editor' }, el('div', { class: 'ctl' }, frameCard, clipCard, textCard),
+    el('div', { class: 'prev' }, canvas, el('div', { class: 'row', style: 'gap:8px;align-items:center;margin-bottom:10px' }, playBtn, scrub, clock), makeBtn, progress, warn, note)));
+  const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+  document.addEventListener('visibilitychange', onHide);
+  App.cleanup = () => { gone = true; cancelAnimationFrame(raf); vid.pause(); music.pause(); document.removeEventListener('visibilitychange', onHide); flush(); URL.revokeObjectURL(url); };
+  redraw();
 }
 
 /* Graphic Studio — family 1: News core (10 layouts x 4 tones = 40 templates). Every layout adapts to Portrait, Story, Square and Landscape. */
@@ -5796,7 +6140,7 @@ async function videoServiceStatus(box) {
       line('Render secret', d.secret_set ? 'Set' : 'Not set', d.secret_set),
       line('Worker last seen', seen ? new Date(seen).toLocaleString('en-GB') : 'Never', !!seen && Date.now() - seen < 30 * 60000),
       line('Waiting / being made', d.queued + ' / ' + d.working), line('Made / failed this week', d.done_week + ' / ' + d.failed_week, !d.failed_week),
-      el('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Setup steps: SETUP-v1.30.0.md. The Video Studio page comes in the next release.'));
+      el('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Setup steps: SETUP-v1.30.0.md.'));
   } catch (e) { box.replaceChildren(el('h3', {}, 'Video render service'), el('p', { class: 'muted small' }, 'Run supabase/migrate-1.29-to-1.30.sql to see this.')); }
 }
 async function conFeatures(host, a, fail) {
@@ -5817,7 +6161,7 @@ async function conFeatures(host, a, fail) {
     };
     host.replaceChildren(
       el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'Feature switches'), el('p', { class: 'muted small' }, 'These apply to every outlet. To give a feature to some plans only, edit the plan under Plans.'), FEATURE_SWITCHES.map(row)),
-      el('div', { class: 'card' }, el('h3', {}, 'Video length per plan'), el('p', { class: 'muted small' }, 'The longest video each plan may make. 0 means no video; an empty box means no limit. The Video Studio is not released yet, so nothing uses these numbers until it is.'), d.plans.map(videoRow)), service);
+      el('div', { class: 'card' }, el('h3', {}, 'Video length per plan'), el('p', { class: 'muted small' }, 'The longest video each plan may make. 0 means no video; an empty box means no limit. The Video Studio enforces these.'), d.plans.map(videoRow)), service);
   } catch (e) { fail(e); }
 }
 
@@ -6879,6 +7223,7 @@ const ICONS = {
   pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
   library: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
   team: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c3 0 5 2 5 5"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>',
   social: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="14" height="16" rx="2"/><path d="M20 7v11a2 2 0 0 1-2 2M7 9h6M7 13h6"/></svg>',
   meme: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 14c1 2 2.4 3 4 3s3-1 4-3"/><circle cx="9" cy="9.5" r="1"/><circle cx="15" cy="9.5" r="1"/></svg>',
   studio: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-4 4 3 3-2 6 5"/><circle cx="9" cy="8" r="1.4"/></svg>',
@@ -6890,7 +7235,7 @@ const ICONS = {
   profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
   brand: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2 0-2 3-2 3-4"/></svg>'
 };
-const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
+const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['video', 'Video Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
 const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], ['assignments', 'My Assignments'], ['schedule', 'Schedule'], ['library', 'Graphics Library'], ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help']];
 const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
@@ -6962,7 +7307,7 @@ function route() {
   const main = $('#main'); main.replaceChildren(); window.scrollTo(0, 0);
   let page = parts[0];
   if (Perm.isContributor() && !['dashboard', 'news', 'library', 'editor', 'assignments', 'schedule', 'notifications', 'profile', 'help'].includes(page)) { page = 'dashboard'; parts[0] = page; }
-  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, meme: viewMeme, social: viewSocial, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding };
+  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, meme: viewMeme, social: viewSocial, video: viewVideo, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding };
   if (Org.current && Org.current.platform) page = parts[0] = 'console';
   if (page === 'console' && !Perm.isPlatformAdmin()) page = parts[0] = 'dashboard';
   setActiveNav(page === 'editor' ? 'news' : page);

@@ -59,6 +59,33 @@ begin
   set local role authenticated;
 end $t$;
 reset role;
-select case when (select count(*) from public.export_log where org_id = (select v from ids where k = 'org') and kind = 'video') = 1
-  then 'PASS' else 'FAIL' end || ' only the finished video counts towards the month' as result;
+-- 1.31.0
+do $t$
+declare o uuid := (select v from ids where k = 'org'); ow uuid := (select v from ids where k = 'owner'); s text := 'selftest-secret-selftest-secret-0000';
+  f uuid; ov uuid; j uuid; r jsonb; ok boolean;
+begin
+  perform pg_temp.as_(ow);
+  f := (public.video_upload_request(o, 'b.mp4', 'video/mp4', 500)->>'id')::uuid; perform public.video_confirm(f, 500);
+  ov := (public.video_upload_request(o, 'o.png', 'image/png', 50)->>'id')::uuid; perform public.video_confirm(ov, 50);
+  j := public.render_create(o, f, jsonb_build_object('name', 'Match day', 'ratio', '1:1', 'res', '720', 'overlays', jsonb_build_array(jsonb_build_object('id', ov))));
+  raise notice '% the list shows the name', case when exists (select 1 from jsonb_array_elements(public.render_list(o)) x where x->>'id' = j::text and x->>'name' = 'Match day') then 'PASS' else 'FAIL' end;
+  begin perform public.render_remove(j); ok := false; exception when others then ok := true; end;
+  raise notice '% a video being made cannot be removed', case when ok then 'PASS' else 'FAIL' end;
+  r := public.render_claim(s); perform public.render_finish(s, j, (r->>'lease')::uuid, 900);
+  raise notice '% graphics are tidied up after the video is made', case when public.video_for_signing(ov) is null and public.video_for_signing(f) is not null then 'PASS' else 'FAIL' end;
+  perform public.render_remove(j);
+  raise notice '% removing frees the original and the finished copy', case when public.video_for_signing(f) is null and not public.render_list(o) @> jsonb_build_array(jsonb_build_object('id', j)) then 'PASS' else 'FAIL' end;
+  perform set_config('mediary.bypass_rules', '1', true);
+end $t$;
+reset role;
+insert into public.platform_config (key, value) values ('features_off', '["video"]') on conflict (key) do update set value = excluded.value;
+do $t$
+declare o uuid := (select v from ids where k = 'org'); ok boolean;
+begin
+  perform pg_temp.as_((select v from ids where k = 'owner'));
+  begin perform public.video_upload_request(o, 'c.mp4', 'video/mp4', 10); ok := false; exception when others then ok := sqlerrm like '%switched off%'; end;
+  raise notice '% switching Video Studio off stops uploads', case when ok then 'PASS' else 'FAIL' end;
+end $t$;
+select case when (select count(*) from public.export_log where org_id = (select v from ids where k = 'org') and kind = 'video') = 2
+  then 'PASS' else 'FAIL' end || ' only finished videos count towards the month' as result;
 rollback;

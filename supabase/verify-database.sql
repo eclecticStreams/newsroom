@@ -278,6 +278,11 @@ with checks(area, what, ok) as (
   select '1.30.0', 'only the database owner can set the render secret', not has_function_privilege('authenticated', 'public.set_render_secret(text)', 'execute') and not has_function_privilege('anon', 'public.set_render_secret(text)', 'execute')
   union all
   select '1.30.0', 'render worker functions check the secret', (select count(*) = 7 and bool_and(prosrc like '%render_auth%') from pg_proc where pronamespace = 'public'::regnamespace and proname in ('render_claim','render_progress','render_output','render_finish','render_fail','video_purge_list','video_purged'))
+  -- 1.31.0 Video Studio
+  union all
+  select '1.31.0', 'Video Studio can be switched off', 'video' = any (public.feature_keys()) and (select prosrc like '%features_off%' from pg_proc where oid = to_regprocedure('public.video_upload_request(uuid,text,text,bigint)'))
+  union all
+  select '1.31.0', 'removing videos is for signed-in members; graphics are tidied up', not has_function_privilege('anon', 'public.render_remove(uuid)', 'execute') and exists (select 1 from pg_trigger where tgname = 'render_tidy')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

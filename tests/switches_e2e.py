@@ -29,7 +29,7 @@ try:
         br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--no-proxy-server'])
         ca, a = newpage(br); signup(a, 'ada@pp.test', 'Campus Voice'); cb, b = newpage(br, 390, 800); signup(b, 'ben@pp.test', 'Town Crier')
         go(a, 'console/features'); a.wait_for_selector('[data-switch]')
-        check(a.locator('[data-switch]').count() == 7, 'seven features can be switched')
+        check(a.locator('[data-switch]').count() == 8, 'eight features can be switched')
         shot(a, 'features', True)
         for k in ['meme', 'frontpage']: toggle(a, k, True)
         b.evaluate('Ent.refresh()'); b.wait_for_function("Ent.off('meme')")

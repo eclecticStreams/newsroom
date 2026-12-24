@@ -7,8 +7,8 @@ const PLAN_LIMITS = [
   ['max_exports_month', 'Graphic exports per month'], ['max_editions_month', 'Frontpage editions per month'], ['storage_mb', 'Storage per outlet (MB)']];
 const PLAN_FEATURES = [['studio', 'Graphic Studio'], ['frontpage', 'Frontpage'], ['assignments', 'Assignments'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['collaboration', 'Collaboration (Editor role)']];
 /* what the platform owner can switch off for everyone (Owner Console -> Features) */
-const FEATURE_SWITCHES = [['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['news_graphics', 'News story graphics'], ['assignments', 'Assignments'], ['schedule', 'Publication schedule']];
-const PAGE_FEATURE = { studio: 'studio', pulse: 'frontpage', meme: 'meme', social: 'social', editor: 'news_graphics', assignments: 'assignments', schedule: 'schedule' };
+const FEATURE_SWITCHES = [['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['video', 'Video Studio'], ['news_graphics', 'News story graphics'], ['assignments', 'Assignments'], ['schedule', 'Publication schedule']];
+const PAGE_FEATURE = { studio: 'studio', pulse: 'frontpage', meme: 'meme', social: 'social', video: 'video', editor: 'news_graphics', assignments: 'assignments', schedule: 'schedule' };
 const BRAND_FULL_KEYS = ['logoAlt', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'tagline', 'whatsapp', 'email'];
 const brandLocked = k => BRAND_FULL_KEYS.includes(k) && typeof Ent !== 'undefined' && !Ent.brandFull();
 const fmtNaira = kobo => '₦' + (Math.round(kobo) / 100).toLocaleString('en-NG');

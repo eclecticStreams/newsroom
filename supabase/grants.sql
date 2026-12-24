@@ -227,3 +227,7 @@ grant execute on function public.video_upload_request(uuid,text,text,bigint), pu
 -- these check the render secret themselves
 grant execute on function public.render_claim(text), public.render_progress(text,uuid,uuid,int), public.render_output(text,uuid,uuid), public.render_finish(text,uuid,uuid,bigint),
   public.render_fail(text,uuid,uuid,text), public.video_purge_list(text), public.video_purged(text,uuid[]) to anon;
+
+-- ======== 1.31.0 ========
+revoke all on function public.render_remove(uuid), public.render_tidy() from public, anon, authenticated;
+grant execute on function public.render_remove(uuid) to authenticated;

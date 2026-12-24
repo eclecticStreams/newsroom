@@ -18,7 +18,7 @@ function makeHandler(deps) {
     return j;
   }
   const ready = () => R2.configured(D.env) && !!D.env.R2_PRIVATE_BUCKET && D.env.R2_PRIVATE_BUCKET !== D.env.R2_BUCKET;
-  const link = (method, path, expires) => R2.url(Object.assign({}, D.env, { R2_BUCKET: D.env.R2_PRIVATE_BUCKET }), method, path, { now: D.now(), expires });
+  const link = (method, path, expires, query) => R2.url(Object.assign({}, D.env, { R2_BUCKET: D.env.R2_PRIVATE_BUCKET }), method, path, { now: D.now(), expires, query });
   const head = async path => { const h = await D.fetch(link('HEAD', path), { method: 'HEAD' }); return h.ok ? +h.headers.get('content-length') : 0; };
 
   async function worker(body, secret) {
@@ -53,7 +53,7 @@ function makeHandler(deps) {
       if (!['sign', 'confirm', 'download'].includes(body.op)) return out(400, { message: 'Unknown request' });
       const f = await rpc('video_for_signing', { file_id: body.file_id }, m[1]);
       if (!f) return out(404, { message: 'That file is not available' });
-      if (body.op === 'download') return f.status === 'ready' ? out(200, { url: link('GET', f.path, 600) }) : out(409, { message: 'That file is not ready' });
+      if (body.op === 'download') return f.status === 'ready' ? out(200, { url: link('GET', f.path, 600, { 'response-content-disposition': 'attachment; filename="' + (f.mime === 'video/mp4' ? 'video.mp4' : 'file') + '"' }) }) : out(409, { message: 'That file is not ready' });
       if (f.status !== 'pending') return out(409, { message: 'That upload is already complete' });
       if (body.op === 'sign') return out(200, { url: link('PUT', f.path, 900), method: 'PUT', headers: { 'Content-Type': f.mime } });
       const size = await head(f.path);

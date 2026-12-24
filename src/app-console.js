@@ -174,7 +174,7 @@ async function videoServiceStatus(box) {
       line('Render secret', d.secret_set ? 'Set' : 'Not set', d.secret_set),
       line('Worker last seen', seen ? new Date(seen).toLocaleString('en-GB') : 'Never', !!seen && Date.now() - seen < 30 * 60000),
       line('Waiting / being made', d.queued + ' / ' + d.working), line('Made / failed this week', d.done_week + ' / ' + d.failed_week, !d.failed_week),
-      el('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Setup steps: SETUP-v1.30.0.md. The Video Studio page comes in the next release.'));
+      el('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Setup steps: SETUP-v1.30.0.md.'));
   } catch (e) { box.replaceChildren(el('h3', {}, 'Video render service'), el('p', { class: 'muted small' }, 'Run supabase/migrate-1.29-to-1.30.sql to see this.')); }
 }
 async function conFeatures(host, a, fail) {
@@ -195,6 +195,6 @@ async function conFeatures(host, a, fail) {
     };
     host.replaceChildren(
       el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'Feature switches'), el('p', { class: 'muted small' }, 'These apply to every outlet. To give a feature to some plans only, edit the plan under Plans.'), FEATURE_SWITCHES.map(row)),
-      el('div', { class: 'card' }, el('h3', {}, 'Video length per plan'), el('p', { class: 'muted small' }, 'The longest video each plan may make. 0 means no video; an empty box means no limit. The Video Studio is not released yet, so nothing uses these numbers until it is.'), d.plans.map(videoRow)), service);
+      el('div', { class: 'card' }, el('h3', {}, 'Video length per plan'), el('p', { class: 'muted small' }, 'The longest video each plan may make. 0 means no video; an empty box means no limit. The Video Studio enforces these.'), d.plans.map(videoRow)), service);
   } catch (e) { fail(e); }
 }
