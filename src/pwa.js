@@ -1,4 +1,15 @@
 /* ---------- installable app (1.24.0): service worker, updates, offline notice, install ---------- */
+/* Inside the Google Play app nothing may be sold or pointed to: Play requires its own billing for that, so the Android app only uses a plan
+   bought elsewhere. The package starts at /app?source=android. Session storage, because the app shares other storage with the person's Chrome. */
+const ANDROID_APP = (() => {
+  let on = false;
+  try { on = /[?&]source=android(&|#|$)/.test(location.search) || /^android-app:\/\/ng\.com\.mediary/.test(document.referrer) || sessionStorage.getItem('mt_android') === '1'; if (on) sessionStorage.setItem('mt_android', '1'); } catch (e) { }
+  if (on) document.documentElement.classList.add('android-app');
+  return on;
+})();
+const storeText = t => ANDROID_APP ? String(t).replace(/\s*Upgrade\b[^.!?]*[.!?]?/g, '').trim() : t;
+/* links to Mediary's public pages, without the pricing menu inside the Android app */
+const siteLink = path => ANDROID_APP ? path + '?app=1' : path;
 const PWA = {
   prompt: null, waiting: null, reloading: false,
   standalone: () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,

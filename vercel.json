@@ -30,6 +30,8 @@
     }
   },
   "rewrites": [
+    { "source": "/.well-known/assetlinks.json", "destination": "/api/site?route=assetlinks" },
+    { "source": "/help/delete-account", "destination": "/api/site?route=deleteaccount" },
     {
       "source": "/app",
       "destination": "/app.html"

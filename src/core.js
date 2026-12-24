@@ -5,7 +5,7 @@
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.32.1" };
+const PP = { VERSION: "1.33.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -206,6 +206,7 @@ const Graphics = {
 
 /* ---------- ui feedback ---------- */
 function toast(msg, type) {
+  if (typeof storeText === 'function') msg = storeText(msg);
   const t = el('div', { class: 'toast ' + (type || 'i') }, ({ s: '✓ ', e: '✕ ', w: '⚠ ', i: '' })[type || 'i'] + msg);
   $('#toasts').append(t);
   setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, type === 'e' || type === 'w' ? 5000 : 2800);

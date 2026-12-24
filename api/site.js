@@ -56,7 +56,15 @@ module.exports = async function handler(req, res) {
     if (route === 'pricing') { let plans = []; try { plans = await D.publicPlans(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } let trial = null; try { trial = await D.trialPublic(); } catch (e) { }   // the page works without it (an older database has no trial function)
       return send(res, 200, P.pricing(plans, await D.withSupport(), trial), 'public, max-age=0, s-maxage=300, stale-while-revalidate=900'); }
     if (route === 'partners') { let f = null; try { f = await D.foundingPublic(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } return send(res, 200, P.partners(f, await D.withSupport()), 'public, max-age=0, s-maxage=60'); }
-    if (route === 'terms' || route === 'privacy' || route === 'refunds' || route === 'help') return send(res, 200, P[route](await D.withSupport()), 'public, max-age=0, s-maxage=600');
+    if (route === 'terms' || route === 'privacy' || route === 'refunds' || route === 'help' || route === 'deleteaccount') {
+      const app = one(q.app) === '1', env = await D.withSupport(), html = route === 'deleteaccount' ? P.deleteAccount(env) : P[route](env, app);
+      return send(res, 200, app ? P.inApp(html) : html, 'public, max-age=0, s-maxage=600'); }
+    /* proves to Android that the Play app and this website belong together (1.33.0). Fingerprints are public, not secrets. */
+    if (route === 'assetlinks') {
+      const pkg = String(process.env.ANDROID_PACKAGE_NAME || 'ng.com.mediary.app').trim();
+      const prints = String(process.env.ANDROID_CERT_SHA256 || '').toUpperCase().split(/[,\s]+/).filter(x => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+      const body = prints.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: prints } }] : [];
+      return sendText(res, 200, JSON.stringify(body), 'application/json', 'public, max-age=0, s-maxage=300'); }
     if (route === 'platform') return send(res, 200, P.landing(await D.withSupport()), 'public, max-age=300, s-maxage=3600');
     if (route === 'sitemap') return sendText(res, 200, P.sitemap(process.env, origin(req)), 'application/xml', 'public, max-age=300, s-maxage=3600');
     if (route === 'robots') return sendText(res, 200, P.robots(process.env, origin(req)), 'text/plain', 'public, max-age=300, s-maxage=3600');

@@ -52,7 +52,7 @@ async function viewNotifications(m) {
     el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'Payment receipts are always emailed to you. You can switch the rest off; they still show here.'),
     el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, rem, 'Email me renewal and plan-ending reminders'),
     el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, act, 'Email me about assignments')),
-    el('p', { class: 'muted small', style: 'margin-top:14px' }, 'Need help? ', el('a', { href: '/help', target: '_blank', rel: 'noopener' }, 'Help and support ↗'), ' · ', el('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', el('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy'), ' · ', el('a', { href: '/refunds', target: '_blank', rel: 'noopener' }, 'Refunds')));
+    el('p', { class: 'muted small', style: 'margin-top:14px' }, 'Need help? ', el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener' }, 'Help and support ↗'), ' · ', el('a', { href: siteLink('/terms'), target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', el('a', { href: siteLink('/privacy'), target: '_blank', rel: 'noopener' }, 'Privacy'), ' · ', el('a', { href: siteLink('/refunds'), target: '_blank', rel: 'noopener' }, 'Refunds')));
 }
 
 /* "Your data" card on the profile page: a copy of your data, and deleting your account */

@@ -52,7 +52,8 @@ Object.assign(Ent, {
   /* the same refusal the database gives, shown as a prompt that names the next plan */
   upsell(msg, hint) {
     if (document.querySelector('.modal-ov.upsell')) return;
-    const nx = this.e() && this.e().next_plan, up = /^upgrade:/.test(hint || '');
+    const nx = this.e() && this.e().next_plan, up = !ANDROID_APP && /^upgrade:/.test(hint || '');
+    msg = storeText(msg);
     const ov = el('div', { class: 'modal-ov upsell' }), done = () => ov.remove();
     ov.append(el('div', { class: 'modal' }, el('h3', {}, 'Plan limit'), el('p', { class: 'muted' }, msg + (up && nx && !/Upgrade to/.test(msg) ? ' Upgrade to ' + nx.name + ' to continue.' : '')),
       el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: done }, 'Not now'), el('button', { class: 'btn primary', onclick: () => { done(); App.go('plan'); } }, up ? 'See plans' : 'View my plan'))));

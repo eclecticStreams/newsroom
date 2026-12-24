@@ -370,7 +370,7 @@ const QR = (function () {
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.32.1" };
+const PP = { VERSION: "1.33.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -571,6 +571,7 @@ const Graphics = {
 
 /* ---------- ui feedback ---------- */
 function toast(msg, type) {
+  if (typeof storeText === 'function') msg = storeText(msg);
   const t = el('div', { class: 'toast ' + (type || 'i') }, ({ s: '✓ ', e: '✕ ', w: '⚠ ', i: '' })[type || 'i'] + msg);
   $('#toasts').append(t);
   setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, type === 'e' || type === 'w' ? 5000 : 2800);
@@ -1073,7 +1074,8 @@ Object.assign(Ent, {
   /* the same refusal the database gives, shown as a prompt that names the next plan */
   upsell(msg, hint) {
     if (document.querySelector('.modal-ov.upsell')) return;
-    const nx = this.e() && this.e().next_plan, up = /^upgrade:/.test(hint || '');
+    const nx = this.e() && this.e().next_plan, up = !ANDROID_APP && /^upgrade:/.test(hint || '');
+    msg = storeText(msg);
     const ov = el('div', { class: 'modal-ov upsell' }), done = () => ov.remove();
     ov.append(el('div', { class: 'modal' }, el('h3', {}, 'Plan limit'), el('p', { class: 'muted' }, msg + (up && nx && !/Upgrade to/.test(msg) ? ' Upgrade to ' + nx.name + ' to continue.' : '')),
       el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: done }, 'Not now'), el('button', { class: 'btn primary', onclick: () => { done(); App.go('plan'); } }, up ? 'See plans' : 'View my plan'))));
@@ -3819,7 +3821,7 @@ function viewVideo(m, args, meme) {
   if (meme) m.append(pageHead('Meme Studio', 'Put your words on a short clip and download it as an MP4.', []), memeTabs('video'), setup);
   else m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup);
   m.append(
-    none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), el('p', { class: 'muted' }, 'Upgrade to make videos.'), el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
+    none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), ANDROID_APP ? null : el('p', { class: 'muted' }, 'Upgrade to make videos.'), ANDROID_APP ? null : el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
       : meme ? el('div', { style: 'margin-bottom:18px' }, el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only clips and audio you made or have permission to use.'), frames.length ? el('div', { style: 'margin-bottom:10px' }, frameSel) : null, styles)
       : el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'New video'),
         el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only video you have the right to publish.'),
@@ -6711,6 +6713,7 @@ function planCard(p, current, actions) {
 }
 async function viewPlan(m) {
   m.append(pageHead('Plan & usage', 'What your plan includes, and what this outlet has used this month.'));
+  if (ANDROID_APP) m.append(el('p', { class: 'muted small', id: 'android-note' }, 'Plans cannot be bought or changed in this app.'));
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Plans apply to cloud outlets'), el('p', { class: 'muted' }, 'This copy of Mediary is not connected to a cloud outlet, so nothing is limited.'))); return; }
   const host = el('div'); m.append(host); host.append(el('div', { class: 'card empty' }, 'Loading…'));
   await Ent.refresh(); await Bill.load();
@@ -6721,12 +6724,12 @@ async function viewPlan(m) {
   const date = a.period_end ? new Date(a.period_end).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const L = e.limits || {}, U = e.usage || {}, T = e.templates || {};
   const nLay = Object.keys(STUDIO.layouts).length;
-  host.replaceChildren(
+  host.replaceChildren(...[
     el('div', { class: 'card' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('div', {}, el('h3', { style: 'margin:0' }, a.plan_name + ' plan'), el('div', { class: 'muted small' }, (a.status === 'free' ? 'Free plan' : 'Status: ' + a.status) + (date ? ' · period ends ' + date : ''))),
         el('div', {}, el('span', { class: 'muted small' }, 'Outlets you own'), el('div', {}, el('b', {}, (a.owned_outlets || 0) + (a.limits && a.limits.max_owned_outlets != null ? ' of ' + a.limits.max_owned_outlets : ' (no limit)'))))),
       ended ? el('p', { class: 'muted', style: 'margin:10px 0 0' }, 'Your ' + a.subscribed_plan + ' subscription has ended, so Free limits apply. Your content is kept.') : null,
       e.plan_id !== a.plan_id ? null : null),
-    Bill.trialCard(), Bill.card(a, plans), Founding.billingCard(),
+    ANDROID_APP ? null : Bill.trialCard(), ANDROID_APP ? null : Bill.card(a, plans), ANDROID_APP ? null : Founding.billingCard(),
     el('div', { class: 'card' }, el('h3', {}, 'This outlet: ' + Org.current.name), el('table', { class: 'mtable' }, el('tbody', {},
       usageRow('Stories created this month', U.stories_month || 0, L.max_stories_month == null ? null : L.max_stories_month),
       usageRow('Graphic exports this month', U.exports_month || 0, L.max_exports_month == null ? null : L.max_exports_month),
@@ -6739,9 +6742,9 @@ async function viewPlan(m) {
       el('li', {}, 'Graphic Studio layouts: ', el('b', {}, T.all ? 'all' : (T.studio || []).length + ' of ' + nLay)),
       el('li', {}, 'Brand Kit: ', el('b', {}, Ent.brandFull() ? 'Full' : 'Basic')),
       ...PLAN_FEATURES.map(([k, l]) => el('li', {}, l + ': ', el('b', {}, Ent.feature(k) ? 'Yes' : 'No'))))),
-    el('h3', { style: 'margin:22px 0 10px' }, 'Plans'),
-    el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id, Bill.actions(p, a)))),
-    el('p', { class: 'muted small' }, Bill.data ? 'Your content is never deleted when a plan changes: limits only stop new additions.' : 'Plans are switched by the Mediary team for now. Message us to change plan. Your content is never deleted when a plan changes.'));
+    ANDROID_APP ? null : el('h3', { style: 'margin:22px 0 10px' }, 'Plans'),
+    ANDROID_APP ? null : el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id, Bill.actions(p, a)))),
+    ANDROID_APP ? null : el('p', { class: 'muted small' }, Bill.data ? 'Your content is never deleted when a plan changes: limits only stop new additions.' : 'Plans are switched by the Mediary team for now. Message us to change plan. Your content is never deleted when a plan changes.')].filter(Boolean));
 }
 
 /* ---------- Notifications, account tools and the sign-up check (v1.13.0) ----------
@@ -6798,7 +6801,7 @@ async function viewNotifications(m) {
     el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'Payment receipts are always emailed to you. You can switch the rest off; they still show here.'),
     el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, rem, 'Email me renewal and plan-ending reminders'),
     el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, act, 'Email me about assignments')),
-    el('p', { class: 'muted small', style: 'margin-top:14px' }, 'Need help? ', el('a', { href: '/help', target: '_blank', rel: 'noopener' }, 'Help and support ↗'), ' · ', el('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', el('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy'), ' · ', el('a', { href: '/refunds', target: '_blank', rel: 'noopener' }, 'Refunds')));
+    el('p', { class: 'muted small', style: 'margin-top:14px' }, 'Need help? ', el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener' }, 'Help and support ↗'), ' · ', el('a', { href: siteLink('/terms'), target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', el('a', { href: siteLink('/privacy'), target: '_blank', rel: 'noopener' }, 'Privacy'), ' · ', el('a', { href: siteLink('/refunds'), target: '_blank', rel: 'noopener' }, 'Refunds')));
 }
 
 /* "Your data" card on the profile page: a copy of your data, and deleting your account */
@@ -6865,7 +6868,7 @@ const Founding = {
     if (Auth.session && !this.off) { try { this.my = await Rest.rpc('founding_my', {}); } catch (e) { this.my = null; } }
   },
   /* the nav item shows for outlet owners when the programme is open to see, or they already took part */
-  showNav() { if (this.off || !Cloud.enabled() || !Auth.session || Perm.isContributor() || (Org.current && Org.current.platform)) return false; return !!((this.pub && this.pub.enabled) || (this.my && (this.my.enrolment || this.my.application))); },
+  showNav() { if (ANDROID_APP || this.off || !Cloud.enabled() || !Auth.session || Perm.isContributor() || (Org.current && Org.current.platform)) return false; return !!((this.pub && this.pub.enabled) || (this.my && (this.my.enrolment || this.my.application))); },
   isPartner() { return !!(this.my && this.my.enrolment && this.my.enrolment.status !== 'revoked'); },
 
   /* the one shared footer component: text, link and on/off all come from the Owner Console */
@@ -7235,7 +7238,7 @@ async function viewHelp(m) {
   m.append(pageHead('Help', 'Get started, quick answers and how to reach us.'));
   const cloud = Cloud.enabled() && Org.current && Org.current.id !== 'local';
   if (!Perm.isContributor()) m.append(el('div', { class: 'card', id: 'help-guide' }, el('h3', {}, 'Get started'), el('p', { class: 'muted small', style: 'margin:0 0 4px' }, 'These tick themselves as you go.'), Guide.list(Guide.steps())));
-  m.append(el('div', { class: 'card', style: 'margin-top:16px', id: 'help-topics' }, el('h3', {}, 'How do I…'), HELP_TOPICS.filter(t => !(Perm.isContributor() && /Invite|Upgrade|Publish now|Frontpage/.test(t[0]))).map(([q, a]) => el('details', { style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('summary', { style: 'cursor:pointer;font-weight:600' }, q), el('p', { class: 'muted', style: 'margin:8px 0 2px' }, a)))));
+  m.append(el('div', { class: 'card', style: 'margin-top:16px', id: 'help-topics' }, el('h3', {}, 'How do I…'), HELP_TOPICS.filter(t => !(ANDROID_APP && /pay|upgrade|founding/i.test(t[0]))).filter(t => !(Perm.isContributor() && /Invite|Upgrade|Publish now|Frontpage/.test(t[0]))).map(([q, a]) => el('details', { style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('summary', { style: 'cursor:pointer;font-weight:600' }, q), el('p', { class: 'muted', style: 'margin:8px 0 2px' }, a)))));
   const box = el('div', { class: 'card', style: 'margin-top:16px', id: 'help-contact' }, el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, 'Loading…')); m.append(box);
   const cfg = (typeof Site !== 'undefined' ? await Site.load() : {}) || {}, bits = [];
   if (cfg.support_email) bits.push(el('a', { class: 'btn sm pri', href: 'mailto:' + cfg.support_email }, 'Email ' + cfg.support_email));
@@ -7305,7 +7308,7 @@ function renderShell() {
   const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
     mtBrandmark(false), el('div', { id: 'outletbox' }),
-    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: '/help', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
+    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
  el('div', { style: 'margin-top:4px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
   PWA.tabs(); PWA.paint();
   if (typeof Notif !== 'undefined') Notif.badge();
@@ -7363,7 +7366,7 @@ function route() {
   setActiveNav(page === 'editor' ? 'news' : page);
   Ent.applySwitches();
   const need = PAGE_FEATURE[page], closed = need && Ent.off(need), notInPlan = !closed && (page === 'meme' || page === 'social') && !Ent.feature(page);
-  if (closed || notInPlan) { main.append(el('div', { class: 'card empty', 'data-closed': need }, el('h3', {}, closed ? 'Not available at the moment' : 'Not included in your plan'), el('p', { class: 'muted' }, closed ? 'This feature is switched off. Your saved work is kept.' : 'Upgrade your plan to use this. Your saved work is kept.'), el('a', { class: 'btn', href: notInPlan ? '#plan' : '#dashboard' }, notInPlan ? 'See plans' : 'Back to dashboard'))); return; }
+  if (closed || notInPlan) { main.append(el('div', { class: 'card empty', 'data-closed': need }, el('h3', {}, closed ? 'Not available at the moment' : 'Not included in your plan'), el('p', { class: 'muted' }, closed ? 'This feature is switched off. Your saved work is kept.' : storeText('Upgrade your plan to use this. Your saved work is kept.')), el('a', { class: 'btn', href: notInPlan && !ANDROID_APP ? '#plan' : '#dashboard' }, notInPlan && !ANDROID_APP ? 'See plans' : 'Back to dashboard'))); return; }
   try { (map[page] || viewDashboard)(main, parts.slice(1)); } catch (e) { console.error(e); main.append(el('div', { class: 'card' }, el('h3', {}, 'Something went wrong'), el('p', { class: 'muted' }, e.message))); }
 }
 
@@ -8214,6 +8217,17 @@ async function viewProfile(m) {
 }
 
 /* ---------- installable app (1.24.0): service worker, updates, offline notice, install ---------- */
+/* Inside the Google Play app nothing may be sold or pointed to: Play requires its own billing for that, so the Android app only uses a plan
+   bought elsewhere. The package starts at /app?source=android. Session storage, because the app shares other storage with the person's Chrome. */
+const ANDROID_APP = (() => {
+  let on = false;
+  try { on = /[?&]source=android(&|#|$)/.test(location.search) || /^android-app:\/\/ng\.com\.mediary/.test(document.referrer) || sessionStorage.getItem('mt_android') === '1'; if (on) sessionStorage.setItem('mt_android', '1'); } catch (e) { }
+  if (on) document.documentElement.classList.add('android-app');
+  return on;
+})();
+const storeText = t => ANDROID_APP ? String(t).replace(/\s*Upgrade\b[^.!?]*[.!?]?/g, '').trim() : t;
+/* links to Mediary's public pages, without the pricing menu inside the Android app */
+const siteLink = path => ANDROID_APP ? path + '?app=1' : path;
 const PWA = {
   prompt: null, waiting: null, reloading: false,
   standalone: () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,

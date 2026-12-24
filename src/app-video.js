@@ -37,7 +37,7 @@ function viewVideo(m, args, meme) {
   if (meme) m.append(pageHead('Meme Studio', 'Put your words on a short clip and download it as an MP4.', []), memeTabs('video'), setup);
   else m.append(pageHead('Video Studio', 'Put your brand on a video and download it as an MP4.', []), setup);
   m.append(
-    none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), el('p', { class: 'muted' }, 'Upgrade to make videos.'), el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
+    none ? el('div', { class: 'card empty', 'data-novideo': '1' }, el('h3', {}, 'Video is not included in your plan'), ANDROID_APP ? null : el('p', { class: 'muted' }, 'Upgrade to make videos.'), ANDROID_APP ? null : el('a', { class: 'btn pri', href: '#plan' }, 'See plans'))
       : meme ? el('div', { style: 'margin-bottom:18px' }, el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only clips and audio you made or have permission to use.'), frames.length ? el('div', { style: 'margin-bottom:10px' }, frameSel) : null, styles)
       : el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'New video'),
         el('p', { class: 'muted small' }, 'MP4, MOV or WebM up to 200 MB' + (limit ? ', and up to ' + limit + ' seconds after trimming' : '') + '. Use only video you have the right to publish.'),

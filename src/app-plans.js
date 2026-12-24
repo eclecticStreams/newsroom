@@ -24,6 +24,7 @@ function planCard(p, current, actions) {
 }
 async function viewPlan(m) {
   m.append(pageHead('Plan & usage', 'What your plan includes, and what this outlet has used this month.'));
+  if (ANDROID_APP) m.append(el('p', { class: 'muted small', id: 'android-note' }, 'Plans cannot be bought or changed in this app.'));
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Plans apply to cloud outlets'), el('p', { class: 'muted' }, 'This copy of Mediary is not connected to a cloud outlet, so nothing is limited.'))); return; }
   const host = el('div'); m.append(host); host.append(el('div', { class: 'card empty' }, 'Loading…'));
   await Ent.refresh(); await Bill.load();
@@ -34,12 +35,12 @@ async function viewPlan(m) {
   const date = a.period_end ? new Date(a.period_end).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const L = e.limits || {}, U = e.usage || {}, T = e.templates || {};
   const nLay = Object.keys(STUDIO.layouts).length;
-  host.replaceChildren(
+  host.replaceChildren(...[
     el('div', { class: 'card' }, el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' }, el('div', {}, el('h3', { style: 'margin:0' }, a.plan_name + ' plan'), el('div', { class: 'muted small' }, (a.status === 'free' ? 'Free plan' : 'Status: ' + a.status) + (date ? ' · period ends ' + date : ''))),
         el('div', {}, el('span', { class: 'muted small' }, 'Outlets you own'), el('div', {}, el('b', {}, (a.owned_outlets || 0) + (a.limits && a.limits.max_owned_outlets != null ? ' of ' + a.limits.max_owned_outlets : ' (no limit)'))))),
       ended ? el('p', { class: 'muted', style: 'margin:10px 0 0' }, 'Your ' + a.subscribed_plan + ' subscription has ended, so Free limits apply. Your content is kept.') : null,
       e.plan_id !== a.plan_id ? null : null),
-    Bill.trialCard(), Bill.card(a, plans), Founding.billingCard(),
+    ANDROID_APP ? null : Bill.trialCard(), ANDROID_APP ? null : Bill.card(a, plans), ANDROID_APP ? null : Founding.billingCard(),
     el('div', { class: 'card' }, el('h3', {}, 'This outlet: ' + Org.current.name), el('table', { class: 'mtable' }, el('tbody', {},
       usageRow('Stories created this month', U.stories_month || 0, L.max_stories_month == null ? null : L.max_stories_month),
       usageRow('Graphic exports this month', U.exports_month || 0, L.max_exports_month == null ? null : L.max_exports_month),
@@ -52,7 +53,7 @@ async function viewPlan(m) {
       el('li', {}, 'Graphic Studio layouts: ', el('b', {}, T.all ? 'all' : (T.studio || []).length + ' of ' + nLay)),
       el('li', {}, 'Brand Kit: ', el('b', {}, Ent.brandFull() ? 'Full' : 'Basic')),
       ...PLAN_FEATURES.map(([k, l]) => el('li', {}, l + ': ', el('b', {}, Ent.feature(k) ? 'Yes' : 'No'))))),
-    el('h3', { style: 'margin:22px 0 10px' }, 'Plans'),
-    el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id, Bill.actions(p, a)))),
-    el('p', { class: 'muted small' }, Bill.data ? 'Your content is never deleted when a plan changes: limits only stop new additions.' : 'Plans are switched by the Mediary team for now. Message us to change plan. Your content is never deleted when a plan changes.'));
+    ANDROID_APP ? null : el('h3', { style: 'margin:22px 0 10px' }, 'Plans'),
+    ANDROID_APP ? null : el('div', { class: 'plans-grid' }, plans.map(p => planCard(p, p.id === a.plan_id, Bill.actions(p, a)))),
+    ANDROID_APP ? null : el('p', { class: 'muted small' }, Bill.data ? 'Your content is never deleted when a plan changes: limits only stop new additions.' : 'Plans are switched by the Mediary team for now. Message us to change plan. Your content is never deleted when a plan changes.')].filter(Boolean));
 }

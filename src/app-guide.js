@@ -53,7 +53,7 @@ async function viewHelp(m) {
   m.append(pageHead('Help', 'Get started, quick answers and how to reach us.'));
   const cloud = Cloud.enabled() && Org.current && Org.current.id !== 'local';
   if (!Perm.isContributor()) m.append(el('div', { class: 'card', id: 'help-guide' }, el('h3', {}, 'Get started'), el('p', { class: 'muted small', style: 'margin:0 0 4px' }, 'These tick themselves as you go.'), Guide.list(Guide.steps())));
-  m.append(el('div', { class: 'card', style: 'margin-top:16px', id: 'help-topics' }, el('h3', {}, 'How do I…'), HELP_TOPICS.filter(t => !(Perm.isContributor() && /Invite|Upgrade|Publish now|Frontpage/.test(t[0]))).map(([q, a]) => el('details', { style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('summary', { style: 'cursor:pointer;font-weight:600' }, q), el('p', { class: 'muted', style: 'margin:8px 0 2px' }, a)))));
+  m.append(el('div', { class: 'card', style: 'margin-top:16px', id: 'help-topics' }, el('h3', {}, 'How do I…'), HELP_TOPICS.filter(t => !(ANDROID_APP && /pay|upgrade|founding/i.test(t[0]))).filter(t => !(Perm.isContributor() && /Invite|Upgrade|Publish now|Frontpage/.test(t[0]))).map(([q, a]) => el('details', { style: 'border-top:1px solid var(--line,#e4e4df);padding:8px 0' }, el('summary', { style: 'cursor:pointer;font-weight:600' }, q), el('p', { class: 'muted', style: 'margin:8px 0 2px' }, a)))));
   const box = el('div', { class: 'card', style: 'margin-top:16px', id: 'help-contact' }, el('h3', {}, 'Contact us'), el('p', { class: 'muted' }, 'Loading…')); m.append(box);
   const cfg = (typeof Site !== 'undefined' ? await Site.load() : {}) || {}, bits = [];
   if (cfg.support_email) bits.push(el('a', { class: 'btn sm pri', href: 'mailto:' + cfg.support_email }, 'Email ' + cfg.support_email));

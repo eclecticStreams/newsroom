@@ -40,7 +40,7 @@ function renderShell() {
   const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
     mtBrandmark(false), el('div', { id: 'outletbox' }),
-    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: '/help', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
+    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
  el('div', { style: 'margin-top:4px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
   PWA.tabs(); PWA.paint();
   if (typeof Notif !== 'undefined') Notif.badge();
@@ -98,7 +98,7 @@ function route() {
   setActiveNav(page === 'editor' ? 'news' : page);
   Ent.applySwitches();
   const need = PAGE_FEATURE[page], closed = need && Ent.off(need), notInPlan = !closed && (page === 'meme' || page === 'social') && !Ent.feature(page);
-  if (closed || notInPlan) { main.append(el('div', { class: 'card empty', 'data-closed': need }, el('h3', {}, closed ? 'Not available at the moment' : 'Not included in your plan'), el('p', { class: 'muted' }, closed ? 'This feature is switched off. Your saved work is kept.' : 'Upgrade your plan to use this. Your saved work is kept.'), el('a', { class: 'btn', href: notInPlan ? '#plan' : '#dashboard' }, notInPlan ? 'See plans' : 'Back to dashboard'))); return; }
+  if (closed || notInPlan) { main.append(el('div', { class: 'card empty', 'data-closed': need }, el('h3', {}, closed ? 'Not available at the moment' : 'Not included in your plan'), el('p', { class: 'muted' }, closed ? 'This feature is switched off. Your saved work is kept.' : storeText('Upgrade your plan to use this. Your saved work is kept.')), el('a', { class: 'btn', href: notInPlan && !ANDROID_APP ? '#plan' : '#dashboard' }, notInPlan && !ANDROID_APP ? 'See plans' : 'Back to dashboard'))); return; }
   try { (map[page] || viewDashboard)(main, parts.slice(1)); } catch (e) { console.error(e); main.append(el('div', { class: 'card' }, el('h3', {}, 'Something went wrong'), el('p', { class: 'muted' }, e.message))); }
 }
 

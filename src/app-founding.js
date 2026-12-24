@@ -28,7 +28,7 @@ const Founding = {
     if (Auth.session && !this.off) { try { this.my = await Rest.rpc('founding_my', {}); } catch (e) { this.my = null; } }
   },
   /* the nav item shows for outlet owners when the programme is open to see, or they already took part */
-  showNav() { if (this.off || !Cloud.enabled() || !Auth.session || Perm.isContributor() || (Org.current && Org.current.platform)) return false; return !!((this.pub && this.pub.enabled) || (this.my && (this.my.enrolment || this.my.application))); },
+  showNav() { if (ANDROID_APP || this.off || !Cloud.enabled() || !Auth.session || Perm.isContributor() || (Org.current && Org.current.platform)) return false; return !!((this.pub && this.pub.enabled) || (this.my && (this.my.enrolment || this.my.application))); },
   isPartner() { return !!(this.my && this.my.enrolment && this.my.enrolment.status !== 'revoked'); },
 
   /* the one shared footer component: text, link and on/off all come from the Owner Console */

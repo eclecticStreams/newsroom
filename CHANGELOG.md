@@ -1,4 +1,9 @@
 # Changelog
+## 1.33.0
+- Android app support: inside the Play app (`/app?source=android`) there are no prices, plans, offers or buy links, as Google's payment rules require.
+- New pages: `/help/delete-account` and `/.well-known/assetlinks.json` (set `ANDROID_CERT_SHA256` in Vercel).
+- Store listing text, data safety answers and images in `play/`. Package steps in `SETUP-v1.33.0.md`.
+
 ## 1.32.1
 - Fixed: Vercel refused to deploy (`vercel.json` had header rules nested inside two other rules).
 - PulsePoint is now Mediary and Morning Pulse is now Frontpage, in the app, sample text and documents. Saved brand settings that still hold the old default masthead show "THE FRONTPAGE".
