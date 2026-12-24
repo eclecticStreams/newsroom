@@ -201,3 +201,12 @@ revoke execute on function public.platform_log(text, text, text, text, jsonb), p
 revoke all on public.creative_items from anon, authenticated;
 grant select, insert, update, delete on public.creative_items to authenticated;
 revoke all on function public.creative_keep_creator() from public, anon, authenticated;
+
+-- ======== 1.26.0 ========
+revoke all on public.meme_categories, public.library_templates from public, anon, authenticated;
+revoke all on function public.meme_library(uuid), public.meme_template_use(uuid,uuid), public.platform_library(), public.platform_library_get(uuid),
+  public.platform_library_save(uuid,text,text,jsonb,text,text), public.platform_library_set(uuid,text,boolean,text[],text,text),
+  public.platform_library_delete(uuid), public.platform_meme_category(text,text,int,boolean) from public, anon;
+grant execute on function public.meme_library(uuid), public.meme_template_use(uuid,uuid), public.platform_library(), public.platform_library_get(uuid),
+  public.platform_library_save(uuid,text,text,jsonb,text,text), public.platform_library_set(uuid,text,boolean,text[],text,text),
+  public.platform_library_delete(uuid), public.platform_meme_category(text,text,int,boolean) to authenticated;

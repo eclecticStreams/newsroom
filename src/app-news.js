@@ -8,6 +8,7 @@ const ICONS = {
   pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
   library: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
   team: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c3 0 5 2 5 5"/></svg>',
+  meme: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 14c1 2 2.4 3 4 3s3-1 4-3"/><circle cx="9" cy="9.5" r="1"/><circle cx="15" cy="9.5" r="1"/></svg>',
   studio: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-4 4 3 3-2 6 5"/><circle cx="9" cy="8" r="1.4"/></svg>',
   console: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   assignments: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M8.5 12l2 2 4-4M8.5 17h7"/></svg>',
@@ -17,7 +18,7 @@ const ICONS = {
   profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
   brand: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2 0-2 3-2 3-4"/></svg>'
 };
-const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
+const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['meme', 'Meme Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
 const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], ['assignments', 'My Assignments'], ['schedule', 'Schedule'], ['library', 'Graphics Library'], ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help']];
 const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
@@ -89,7 +90,7 @@ function route() {
   const main = $('#main'); main.replaceChildren(); window.scrollTo(0, 0);
   let page = parts[0];
   if (Perm.isContributor() && !['dashboard', 'news', 'library', 'editor', 'assignments', 'schedule', 'notifications', 'profile', 'help'].includes(page)) { page = 'dashboard'; parts[0] = page; }
-  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding };
+  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, meme: viewMeme, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding };
   if (Org.current && Org.current.platform) page = parts[0] = 'console';
   if (page === 'console' && !Perm.isPlatformAdmin()) page = parts[0] = 'dashboard';
   setActiveNav(page === 'editor' ? 'news' : page);

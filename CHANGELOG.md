@@ -1,4 +1,12 @@
 # Changelog
+## 1.26.0 — Meme Studio and the Mediary meme library
+- New **Meme Studio** (image memes): 13 original layouts across 12 categories, blank canvas, photos, text, captions, stickers, shapes, drag, crop/zoom, undo, four sizes.
+- Branding per meme: none, logo watermark, complete branded frame, or your own words.
+- PNG and JPEG downloads, counted against the plan's monthly exports. Drafts save themselves; outlet templates with versions.
+- **Owner Console → Meme library:** create, edit, publish, unpublish, feature, archive, delete (unused only), limit by plan, manage categories. A licence or source is required.
+- Database: `supabase/migrate-1.25-to-1.26.sql` (self-test `supabase/meme-selftest.sql`).
+- Not included: video memes (planned for 1.31.0); meme downloads are not listed in the Graphics Library.
+
 ## 1.25.0 — Studio drafts and outlet templates
 - Studio designs save themselves as drafts once you change something; resume them under Graphic Studio → Drafts.
 - "Save as template" keeps a design as a starting point under "Our templates", with a name, category and team or private sharing.

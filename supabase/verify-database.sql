@@ -260,6 +260,12 @@ with checks(area, what, ok) as (
   select '1.25.0', 'signed-out visitors cannot touch drafts and templates', not has_table_privilege('anon', 'public.creative_items', 'select') and not has_table_privilege('anon', 'public.creative_items', 'insert')
   union all
   select '1.25.0', 'template files are protected from clean-up and exported', pg_get_functiondef('public.platform_media_orphans()'::regprocedure) like '%creative_items%' and pg_get_functiondef('public.outlet_export(uuid)'::regprocedure) like '%creative_items%'
+  -- 1.26.0 meme library
+  union all
+  select '1.26.0', 'meme library tables are closed to direct access', coalesce((select bool_and(c.relrowsecurity) and count(*) = 2 from pg_class c where c.oid in (to_regclass('public.meme_categories'), to_regclass('public.library_templates'))), false)
+    and not has_table_privilege('authenticated', 'public.library_templates', 'select') and not has_table_privilege('anon', 'public.library_templates', 'select')
+  union all
+  select '1.26.0', 'meme library functions, none open to signed-out visitors', (select count(*) = 8 and not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('meme_library','meme_template_use','platform_library','platform_library_get','platform_library_save','platform_library_set','platform_library_delete','platform_meme_category'))
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

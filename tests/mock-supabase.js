@@ -8,6 +8,12 @@ function make(port, opts = {}) {
   const session = u => { const exp = Math.floor(Date.now() / 1000) + 3600; return { access_token: jwt(u, exp), refresh_token: 'r_' + u.id, expires_in: 3600, expires_at: exp, user: { id: u.id, email: u.email, user_metadata: { display_name: u.name } } }; };
   const userFrom = req => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return null; try { const p = JSON.parse(Buffer.from(m[1].split('.')[1], 'base64url')); return S.users.find(u => u.id === p.sub) || null; } catch (e) { return null; } };
   const orgOk = (u, org) => { const o = S.organizations.find(x => x.id === org), pr = u && S.profiles.find(x => x.id === u.id); return !!o && (o.status || 'active') === 'active' && !(pr && pr.suspended); };
+// 1.26.0 meme library (rules mirrored from migrate-1.25-to-1.26.sql; the real ones are checked by supabase/meme-selftest.sql)
+function memeState() {
+  if (!S.memeCats) { S.memeCats = ['Reactions', 'Sarcasm', 'Campus Life', 'Journalism and Newsroom', 'Nigerian Humour', 'Entertainment', 'Sports', 'Politics', 'Workplace', 'Business', 'Everyday Situations', 'Trending Topics'].map((name, i) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, sort: i + 1, active: true })); S.library = []; }
+  return S;
+}
+const memeKey = id => id.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const isAdm = u => !!u && !!(S.profiles.find(x => x.id === u.id) || {}).is_platform_admin;
   const audit = (u, action, tt, tid, tn, detail) => S.audit.push({ id: S.audit.length + 1, at: new Date().toISOString(), actor: u.id, actor_email: u.email, action, target_type: tt, target_id: tid, target_name: tn, detail: detail || {} });
   const mem = (u, org) => orgOk(u, org) && !!u && S.memberships.some(m => m.org_id === org && m.user_id === u.id);
@@ -235,6 +241,10 @@ function make(port, opts = {}) {
             if (fn === 'platform_payments') { if (!isAdm(me)) return bad('Platform owner access only'); const ok = S.payments.filter(x => x.status === 'success');
               return send(200, { online_payment: true, totals: { revenue_month_kobo: ok.reduce((n, x) => n + x.amount_kobo, 0), revenue_total_kobo: ok.reduce((n, x) => n + x.amount_kobo, 0), success: ok.length, failed: S.payments.filter(x => ['failed', 'abandoned'].includes(x.status)).length, review: S.payments.filter(x => x.status === 'review').length, pending: S.payments.filter(x => x.status === 'pending').length }, rows: S.payments.slice().reverse().map(x => Object.assign(shown(x), { email: x.email, failure_reason: x.failure_reason || null, provider: x.provider || 'paystack', manual_ref: x.manual_ref || null, manual_note: x.manual_note || null })), events: [] }); }
           }
+          if (fn === 'meme_library') { if (!mem(me, body.org)) return bad('Not allowed'); memeState(); const plan = orgEff(body.org).plan_id, act = S.memeCats.filter(c => c.active).sort((a, b) => a.sort - b.sort);
+            return send(200, { categories: act.map(c => ({ id: c.id, name: c.name })), templates: S.library.filter(t => t.status === 'published' && act.some(c => c.id === t.category)).sort((a, b) => b.featured - a.featured).map(t => ({ id: t.id, title: t.title, category: t.category, thumb: t.thumb, featured: t.featured, version: t.version, allowed: !t.plans.length || t.plans.includes(plan) })) }); }
+          if (fn === 'meme_template_use') { memeState(); if (!canEdit(me, body.org)) return bad('Only owners and editors can use library templates'); const t = S.library.find(x => x.id === body.tid && x.status === 'published'); if (!t) return bad('That template is no longer in the library');
+            const e = orgEff(body.org); if (t.plans.length && !t.plans.includes(e.plan_id)) return out(denyPlan(e.plan_id, `That library template is not included in your ${e.plan_name} plan.`)); t.use_count++; return send(200, { id: t.id, title: t.title, version: t.version, scene: t.scene }); }
           if (fn === 'record_export') { if (!mem(me, body.org)) return bad('Not allowed'); const e = orgEff(body.org), n = Math.max(1, Math.min(20, body.n || 1));
             if (['studio', 'frontpage', 'individual'].includes(body.export_kind) && !tplOk(body.org, body.export_kind, body.ref)) return out(denyPlan(e.plan_id, `That template is not included in your ${e.plan_name} plan, so it cannot be exported.`));
             const used = orgUse(body.org).exports_month, lim = e.limits.max_exports_month; if (lim != null && used + n > lim) return out(denyPlan(e.plan_id, `Your ${e.plan_name} plan allows ${lim} graphic exports a month for this outlet and ${used} have been used.`));
@@ -244,6 +254,20 @@ function make(port, opts = {}) {
         if (fn === 'touch_seen') { const pr = S.profiles.find(x => x.id === me.id); if (pr) pr.last_seen_at = new Date().toISOString(); return send(200, null); }
         if (fn.startsWith('platform_')) {
           if (!isAdm(me)) return bad('Platform owner access only');
+          if (fn === 'platform_library' || fn.startsWith('platform_library_') || fn === 'platform_meme_category') {
+            memeState(); const find = () => S.library.find(x => x.id === body.tid);
+            if (fn === 'platform_library') return send(200, { categories: S.memeCats.slice().sort((a, b) => a.sort - b.sort), plans: ['free', 'starter', 'pro', 'founding'].map(id => ({ id, name: id[0].toUpperCase() + id.slice(1) })), templates: S.library.slice().reverse().map(({ scene, history, ...t }) => t) });
+            if (fn === 'platform_library_get') { const t = find(); return t ? send(200, t) : bad('Template not found'); }
+            if (fn === 'platform_library_save') { if (String(body.licence || '').trim().length < 3) return bad('Say where the artwork comes from (licence or source)');
+              if (!body.tid) { const t = { id: 'lib' + (S.library.length + 1) + Date.now(), category: body.category, title: body.title.trim(), scene: body.scene, thumb: body.thumb, licence: body.licence.trim(), status: 'draft', featured: false, plans: [], version: 1, history: [], use_count: 0 }; S.library.push(t); return send(200, t.id); }
+              const t = find(); if (!t) return bad('Template not found'); if (JSON.stringify(t.scene) !== JSON.stringify(body.scene)) { t.history.push({ version: t.version, scene: t.scene }); t.version++; }
+              Object.assign(t, { category: body.category, title: body.title.trim(), scene: body.scene, thumb: body.thumb, licence: body.licence.trim() }); return send(200, t.id); }
+            if (fn === 'platform_library_set') { const t = find(); if (!t) return bad('Template not found'); Object.assign(t, { status: body.new_status, featured: body.new_featured, plans: body.new_plans || [], title: body.new_title, category: body.new_category }); return send(200, null); }
+            if (fn === 'platform_library_delete') { const t = find(); if (!t) return bad('Template not found'); if (t.use_count > 0) return bad('Outlets have used this template. Archive it instead.'); S.library.splice(S.library.indexOf(t), 1); return send(200, null); }
+            if (S.memeCats.some(c => c.name.toLowerCase() === String(body.cname).trim().toLowerCase() && c.id !== body.cid)) return bad('There is already a category with that name');
+            if (!body.cid) S.memeCats.push({ id: memeKey(body.cname), name: body.cname.trim(), sort: body.csort, active: body.cactive }); else Object.assign(S.memeCats.find(c => c.id === body.cid), { name: body.cname.trim(), sort: body.csort, active: body.cactive });
+            return send(200, null);
+          }
           const cnt = (a, f) => a.filter(f).length, outletRow = o => ({ id: o.id, name: o.name, slug: o.slug, status: o.status || 'active', suspended_reason: o.suspended_reason || null, created_at: o.created_at, limits: o.limits || {}, features: o.features || {}, note: S.notes[o.id] || '',
             owner_email: ((S.profiles.find(p => p.id === (S.memberships.find(m => m.org_id === o.id && m.role === 'owner') || {}).user_id)) || {}).email || null, plan_id: PLANS_ON ? orgEff(o.id).plan_id : null, plan_name: PLANS_ON ? orgEff(o.id).plan_name : null, eff_limits: PLANS_ON ? orgEff(o.id).limits : {}, usage: PLANS_ON ? orgUse(o.id) : {}, members: cnt(S.memberships, m => m.org_id === o.id),
             stories: cnt(S.stories, x => x.org_id === o.id), published: cnt(S.stories, x => x.org_id === o.id && x.status === 'published'), graphics: cnt(S.graphics, x => x.org_id === o.id), last_activity_ms: Math.max(0, ...S.stories.filter(x => x.org_id === o.id).map(x => x.updated_ms || 0)) || null });
