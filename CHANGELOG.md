@@ -1,4 +1,11 @@
 # Changelog
+## 1.30.0 — Private video storage and the render service
+- Videos live in their own **private** R2 bucket; only short-lived links to single files are given out.
+- Render queue: upload → waiting → being made → ready, with progress, failure reasons and one retry if the worker stops.
+- `worker/` is a small FFmpeg program that runs on Cloud Run or any computer. It holds no database password or storage keys.
+- Plan video length is enforced by the worker. A video counts as one export; a failed or cancelled one is given back. Finished videos expire after 30 days.
+- Owner Console → Features shows the service's status. There is no video page for outlets yet (1.31.0).
+- Database: `supabase/migrate-1.29-to-1.30.sql` (self-test `supabase/video-selftest.sql`).
 ## 1.29.0 — Social posts from a link
 - Paste a link to a public **X** or **TikTok** post; the Social Post Studio fills in the author, handle, words and (X) date. No counts, pictures or anything else is added.
 - Link slides are recreations: they say so, link back to the original and must be ticked as checked before download.

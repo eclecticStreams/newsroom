@@ -270,6 +270,7 @@ const memeKey = id => id.toLowerCase().replace(/[^a-z0-9]+/g, '-');
             if (!body.cid) S.memeCats.push({ id: memeKey(body.cname), name: body.cname.trim(), sort: body.csort, active: body.cactive }); else Object.assign(S.memeCats.find(c => c.id === body.cid), { name: body.cname.trim(), sort: body.csort, active: body.cactive });
             return send(200, null);
           }
+          if (fn === 'platform_video_status') return send(200, { secret_set: false, seen: null, queued: 0, working: 0, failed_week: 0, done_week: 0 });
           if (fn === 'platform_features') return send(200, { off: S.featuresOff || [], plans: (S.plans || []).map(p => ({ id: p.id, name: p.name, max_video_seconds: p.limits.max_video_seconds })) });
           if (fn === 'platform_set_feature') { S.featuresOff = (S.featuresOff || []).filter(k => k !== body.feature); if (!body.is_on) S.featuresOff.push(body.feature); return send(200, null); }
           if (fn === 'platform_set_video_limit') { const p = S.plans.find(x => x.id === body.plan); if (body.seconds == null) delete p.limits.max_video_seconds; else p.limits.max_video_seconds = body.seconds; return send(200, null); }

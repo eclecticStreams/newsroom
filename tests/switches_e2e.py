@@ -44,6 +44,7 @@ try:
         box = a.locator('[aria-label="Video seconds for Starter"]'); box.fill('90'); a.click('[data-savevideo=starter]'); a.wait_for_selector('text=Video length saved for Starter')
         go(a, 'dashboard'); go(a, 'console/features'); a.wait_for_selector('[data-switch]'); check(a.input_value('[aria-label="Video seconds for Starter"]') == '90', 'video length per plan is kept')
         check(a.evaluate("PLAN_LIMITS.every(l=>!l[0].includes('video'))"), 'video length is not advertised to outlets yet')
+        a.wait_for_selector('[data-videoservice]:has-text("Render secret")'); check(a.locator('[data-videoservice]:has-text("Never")').count() == 1, 'the console shows the video service is not running yet')
         go(a, 'console/plans'); a.wait_for_selector('text=Edit'); check(True, 'plans tab opens')
         check(not errs, 'no page errors ' + str(errs[:3]))
         br.close()

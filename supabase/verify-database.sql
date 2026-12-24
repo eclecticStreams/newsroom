@@ -271,6 +271,13 @@ with checks(area, what, ok) as (
   select '1.28.0', 'owner functions for switches and video length, none open to signed-out visitors', (select count(*) = 3 and not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('platform_features','platform_set_feature','platform_set_video_limit'))
   union all
   select '1.28.0', 'exports respect switched-off features', (select prosrc like '%features_off%' from pg_proc where oid = to_regprocedure('public.record_export(uuid,text,text,integer)'))
+  -- 1.30.0 private video and the render queue
+  union all
+  select '1.30.0', 'video tables are locked', (select count(*) = 2 and bool_and(c.relrowsecurity) and not bool_or(has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select')) from pg_class c where c.oid in (to_regclass('public.video_files'), to_regclass('public.render_jobs')))
+  union all
+  select '1.30.0', 'only the database owner can set the render secret', not has_function_privilege('authenticated', 'public.set_render_secret(text)', 'execute') and not has_function_privilege('anon', 'public.set_render_secret(text)', 'execute')
+  union all
+  select '1.30.0', 'render worker functions check the secret', (select count(*) = 7 and bool_and(prosrc like '%render_auth%') from pg_proc where pronamespace = 'public'::regnamespace and proname in ('render_claim','render_progress','render_output','render_finish','render_fail','video_purge_list','video_purged'))
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

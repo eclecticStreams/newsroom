@@ -214,3 +214,16 @@ grant execute on function public.meme_library(uuid), public.meme_template_use(uu
 -- ======== 1.28.0 ========
 revoke all on function public.features_off(), public.features_off_map(), public.platform_features(), public.platform_set_feature(text,boolean), public.platform_set_video_limit(text,int) from public, anon;
 grant execute on function public.features_off(), public.features_off_map(), public.platform_features(), public.platform_set_feature(text,boolean), public.platform_set_video_limit(text,int) to authenticated;
+
+-- ======== 1.30.0 ========
+revoke all on public.video_files, public.render_jobs from public, anon, authenticated;
+revoke all on function public.org_storage_bytes(uuid), public.video_seconds(uuid), public.render_refund(uuid), public.set_render_secret(text), public.render_auth(text),
+  public.video_upload_request(uuid,text,text,bigint), public.video_for_signing(uuid), public.video_confirm(uuid,bigint), public.video_delete(uuid),
+  public.render_create(uuid,uuid,jsonb), public.render_cancel(uuid), public.render_list(uuid), public.platform_video_status(),
+  public.render_claim(text), public.render_progress(text,uuid,uuid,int), public.render_output(text,uuid,uuid), public.render_finish(text,uuid,uuid,bigint),
+  public.render_fail(text,uuid,uuid,text), public.video_purge_list(text), public.video_purged(text,uuid[]) from public, anon, authenticated;
+grant execute on function public.video_upload_request(uuid,text,text,bigint), public.video_for_signing(uuid), public.video_confirm(uuid,bigint), public.video_delete(uuid),
+  public.render_create(uuid,uuid,jsonb), public.render_cancel(uuid), public.render_list(uuid), public.platform_video_status() to authenticated;
+-- these check the render secret themselves
+grant execute on function public.render_claim(text), public.render_progress(text,uuid,uuid,int), public.render_output(text,uuid,uuid), public.render_finish(text,uuid,uuid,bigint),
+  public.render_fail(text,uuid,uuid,text), public.video_purge_list(text), public.video_purged(text,uuid[]) to anon;
