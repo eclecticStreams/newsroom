@@ -266,6 +266,11 @@ with checks(area, what, ok) as (
     and not has_table_privilege('authenticated', 'public.library_templates', 'select') and not has_table_privilege('anon', 'public.library_templates', 'select')
   union all
   select '1.26.0', 'meme library functions, none open to signed-out visitors', (select count(*) = 8 and not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('meme_library','meme_template_use','platform_library','platform_library_get','platform_library_save','platform_library_set','platform_library_delete','platform_meme_category'))
+  -- 1.28.0 feature switches
+  union all
+  select '1.28.0', 'owner functions for switches and video length, none open to signed-out visitors', (select count(*) = 3 and not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('platform_features','platform_set_feature','platform_set_video_limit'))
+  union all
+  select '1.28.0', 'exports respect switched-off features', (select prosrc like '%features_off%' from pg_proc where oid = to_regprocedure('public.record_export(uuid,text,text,integer)'))
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

@@ -9,17 +9,17 @@ const Con = {
   csv(rows, cols) { const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; return [cols.map(c => q(c[0])).join(',')].concat(rows.map(r => cols.map(c => q(c[1](r))).join(','))).join('\n'); },
   save(name, text) { download(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }), name); }
 };
-const CON_ACTIONS = { 'library.create': 'Added a library template', 'library.update': 'Changed a library template', 'library.set': 'Changed library publishing or access', 'library.delete': 'Deleted a library template', 'library.category': 'Changed a meme category', 'outlet.suspend': 'Suspended an outlet', 'outlet.restore': 'Restored an outlet', 'outlet.limits': 'Changed limits', 'outlet.features': 'Changed what the outlet may use', 'user.suspend': 'Suspended a person', 'user.restore': 'Restored a person', 'owner.grant': 'Made a platform owner', 'owner.revoke': 'Removed platform-owner access', 'plan.create': 'Created a plan', 'plan.update': 'Changed a plan', 'plan.grandfather': 'Introduced plans', 'account.plan': 'Changed an account’s plan', 'config.set': 'Changed a platform setting' };
+const CON_ACTIONS = { 'feature.switch': 'Switched a feature on or off', 'plan.video': 'Changed video length for a plan', 'library.create': 'Added a library template', 'library.update': 'Changed a library template', 'library.set': 'Changed library publishing or access', 'library.delete': 'Deleted a library template', 'library.category': 'Changed a meme category', 'outlet.suspend': 'Suspended an outlet', 'outlet.restore': 'Restored an outlet', 'outlet.limits': 'Changed limits', 'outlet.features': 'Changed what the outlet may use', 'user.suspend': 'Suspended a person', 'user.restore': 'Restored a person', 'owner.grant': 'Made a platform owner', 'owner.revoke': 'Removed platform-owner access', 'plan.create': 'Created a plan', 'plan.update': 'Changed a plan', 'plan.grandfather': 'Introduced plans', 'account.plan': 'Changed an account’s plan', 'config.set': 'Changed a platform setting' };
 
 function viewConsole(m, args) {
   if (!Cloud.enabled()) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'The Owner Console needs cloud mode'), el('p', {}, 'Connect Mediary to Supabase to manage outlets and people.'))); return; }
-  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['memes', 'Meme library'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['payments', 'Payments'], ['storage', 'Storage'], ['founding', 'Founding Partners'], ['offers', 'Trials & codes'], ['support', 'Support'], ['activity', 'Activity']];
+  const tab = args[0] || 'overview', tabs = [['overview', 'Overview'], ['outlets', 'Outlets'], ['people', 'People'], ['plans', 'Plans'], ['templates', 'Templates'], ['memes', 'Meme library'], ['features', 'Features'], ['accounts', 'Accounts'], ['usage', 'Usage'], ['payments', 'Payments'], ['storage', 'Storage'], ['founding', 'Founding Partners'], ['offers', 'Trials & codes'], ['support', 'Support'], ['activity', 'Activity']];
   m.append(pageHead('Owner Console', 'Everything on the platform: outlets, people, what each outlet may use, and a record of every change you make.', []));
   m.append(el('div', { class: 'seg', style: 'margin-bottom:16px' }, tabs.map(([id, l]) => el('a', { class: 'segb' + ((tab === id || (id === 'outlets' && tab === 'outlet')) ? ' on' : ''), href: '#console/' + id }, l))));
   const host = el('div'); m.append(host);
   const fail = e => host.replaceChildren(el('div', { class: 'warnbox' }, e && /Platform owner access only/.test(e.message) ? 'This account is not a platform owner. Run the one-line SQL in SETUP-v1.7.0.md to make your account the owner.' : 'Could not load: ' + (e && e.message || e)));
   host.append(el('div', { class: 'muted' }, 'Loading…'));
-  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, memes: conMemes, accounts: conAccounts, usage: conUsage, payments: conPayments, storage: conStorage, founding: conFounding, offers: conOffers, support: conSupport, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
+  ({ overview: conOverview, outlets: conOutlets, outlet: conOutlet, people: conPeople, plans: conPlans, templates: conTemplates, memes: conMemes, features: conFeatures, accounts: conAccounts, usage: conUsage, payments: conPayments, storage: conStorage, founding: conFounding, offers: conOffers, support: conSupport, activity: conActivity }[tab] || conOverview)(host, args.slice(1), fail);
 }
 
 function conStat(n, l, sub, cls) { return el('div', { class: 'card stat ' + (cls || '') }, el('div', { class: 'n' }, n), el('div', { class: 'l' }, l), sub ? el('div', { class: 'muted small', style: 'margin-top:4px' }, sub) : null); }
@@ -160,5 +160,26 @@ async function conActivity(host, _a, fail) {
     };
     host.replaceChildren(el('div', { class: 'toolbar' }, el('div', { class: 'grow' }, el('input', { id: 'act-q', placeholder: 'Search activity: who, what, which outlet or person…', oninput: e => { f.q = e.target.value; reloadSoon(); } }))), box);
     reload();
+  } catch (e) { fail(e); }
+}
+
+/* ---------- Features: switches for everyone, and video length per plan (1.28.0) ---------- */
+async function conFeatures(host, a, fail) {
+  const tok = App.tok;
+  try {
+    const d = await Con.get('platform_features'); if (tok !== App.tok) return;
+    const run = async (fn, args, ok) => { try { await Con.get(fn, args); toast(ok, 's'); await Ent.refresh(); conFeatures(host, a, fail); } catch (e) { toast(e.message, 'e'); } };
+    const row = ([k, label]) => { const on = !d.off.includes(k);
+      return el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 0', 'data-switch': k },
+        el('div', {}, el('b', {}, label), el('div', { class: 'muted small' }, on ? 'On' : 'Off for every outlet')),
+        el('button', { class: 'btn sm' + (on ? '' : ' pri'), onclick: async () => { if (on && !(await confirmDialog('Switch off ' + label + '?', 'It disappears for every outlet, including yours. Saved work is kept.', 'Switch off'))) return; run('platform_set_feature', { feature: k, is_on: !on }, label + (on ? ' switched off' : ' switched on')); } }, on ? 'Switch off' : 'Switch on')); };
+    const videoRow = p => {
+      const box = el('input', { type: 'number', min: 0, max: 3600, placeholder: 'No limit', value: p.max_video_seconds == null ? '' : p.max_video_seconds, 'aria-label': 'Video seconds for ' + p.name, style: 'width:130px' });
+      return el('div', { class: 'row', style: 'gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap' }, el('b', { style: 'min-width:150px' }, p.name), box, el('span', { class: 'muted small' }, 'seconds'),
+        el('button', { class: 'btn sm', 'data-savevideo': p.id, onclick: () => { const v = box.value.trim(); run('platform_set_video_limit', { plan: p.id, seconds: v === '' ? null : Math.round(+v) }, 'Video length saved for ' + p.name); } }, 'Save'));
+    };
+    host.replaceChildren(
+      el('div', { class: 'card', style: 'margin-bottom:18px' }, el('h3', {}, 'Feature switches'), el('p', { class: 'muted small' }, 'These apply to every outlet. To give a feature to some plans only, edit the plan under Plans.'), FEATURE_SWITCHES.map(row)),
+      el('div', { class: 'card' }, el('h3', {}, 'Video length per plan'), el('p', { class: 'muted small' }, 'The longest video each plan may make. 0 means no video; an empty box means no limit. The Video Studio is not released yet, so nothing uses these numbers until it is.'), d.plans.map(videoRow)));
   } catch (e) { fail(e); }
 }

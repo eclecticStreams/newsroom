@@ -210,3 +210,7 @@ revoke all on function public.meme_library(uuid), public.meme_template_use(uuid,
 grant execute on function public.meme_library(uuid), public.meme_template_use(uuid,uuid), public.platform_library(), public.platform_library_get(uuid),
   public.platform_library_save(uuid,text,text,jsonb,text,text), public.platform_library_set(uuid,text,boolean,text[],text,text),
   public.platform_library_delete(uuid), public.platform_meme_category(text,text,int,boolean) to authenticated;
+
+-- ======== 1.28.0 ========
+revoke all on function public.features_off(), public.features_off_map(), public.platform_features(), public.platform_set_feature(text,boolean), public.platform_set_video_limit(text,int) from public, anon;
+grant execute on function public.features_off(), public.features_off_map(), public.platform_features(), public.platform_set_feature(text,boolean), public.platform_set_video_limit(text,int) to authenticated;

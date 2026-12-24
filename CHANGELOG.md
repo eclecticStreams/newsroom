@@ -1,4 +1,10 @@
 # Changelog
+## 1.28.0 — Feature switches and video length per plan
+- **Owner Console → Features:** switch Graphic Studio, The Frontpage, Meme Studio, Social Posts, news story graphics, Assignments or the publication schedule off for every outlet. Saved work is kept.
+- **Video length per plan** (seconds). Stored now; used when the Video Studio is released.
+- Meme Studio and Social Posts can also be switched per plan (Owner Console → Plans).
+- Database: `supabase/migrate-1.27-to-1.28.sql` (self-test `supabase/switches-selftest.sql`).
+
 ## 1.27.0 — Social Post Studio from screenshots
 - New **Social Posts**: one or more screenshots become up to 10 branded slides (4:5, 1:1, 9:16).
 - **Faithful** slides show the screenshot itself: trim, cover details, pick out comments as separate parts.

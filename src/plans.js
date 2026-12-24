@@ -5,7 +5,10 @@
 const PLAN_LIMITS = [
   ['max_owned_outlets', 'Outlets you own'], ['max_contributors', 'Contributors per outlet'], ['max_stories_month', 'Stories per month'],
   ['max_exports_month', 'Graphic exports per month'], ['max_editions_month', 'Frontpage editions per month'], ['storage_mb', 'Storage per outlet (MB)']];
-const PLAN_FEATURES = [['studio', 'Graphic Studio'], ['frontpage', 'Frontpage'], ['assignments', 'Assignments'], ['collaboration', 'Collaboration (Editor role)']];
+const PLAN_FEATURES = [['studio', 'Graphic Studio'], ['frontpage', 'Frontpage'], ['assignments', 'Assignments'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['collaboration', 'Collaboration (Editor role)']];
+/* what the platform owner can switch off for everyone (Owner Console -> Features) */
+const FEATURE_SWITCHES = [['studio', 'Graphic Studio'], ['frontpage', 'The Frontpage'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['news_graphics', 'News story graphics'], ['assignments', 'Assignments'], ['schedule', 'Publication schedule']];
+const PAGE_FEATURE = { studio: 'studio', pulse: 'frontpage', meme: 'meme', social: 'social', editor: 'news_graphics', assignments: 'assignments', schedule: 'schedule' };
 const BRAND_FULL_KEYS = ['logoAlt', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'tagline', 'whatsapp', 'email'];
 const brandLocked = k => BRAND_FULL_KEYS.includes(k) && typeof Ent !== 'undefined' && !Ent.brandFull();
 const fmtNaira = kobo => '₦' + (Math.round(kobo) / 100).toLocaleString('en-NG');
@@ -21,8 +24,11 @@ Object.assign(Ent, {
       if (!isNetErr(e) && e.status !== 404) console.error('Ent.refresh', e);   // 404 = the database has not been updated to 1.10.0 yet
       if (e.status === 404) this.data = null; else { try { this.data = JSON.parse(localStorage.getItem(this.entKey()) || 'null'); } catch (e2) { this.data = null; } }
     }
-    return this.data;
+    this.applySwitches(); return this.data;
   },
+  off(k) { const e = this.e(); return !!(e && e.switched_off && e.switched_off.includes(k)); },
+  /* menu items and shortcuts of switched-off features disappear */
+  applySwitches() { FEATURE_SWITCHES.forEach(([k]) => document.body.classList.toggle('off-' + k, this.off(k))); },
   e() { const d = this.data, o = typeof Org !== 'undefined' ? Org.current : null; return d && o && d.orgs ? d.orgs[o.id] || null : null; },
   acct() { return this.data ? this.data.account : null; },
   lim(k) { const e = this.e(); return e && e.limits && e.limits[k] != null ? +e.limits[k] : null; },
@@ -56,6 +62,8 @@ Object.assign(Ent, {
   /* called before every PNG/PDF download: the database counts the file or refuses it. Offline, or before the database update, exports are allowed. */
   async exportGate(kind, cfg, n) {
     if (!Cloud.enabled() || !Auth.session || !Org.current || Org.current.platform || !this.e()) return;
+    const feature = kind === 'individual' ? 'news_graphics' : kind;
+    if (this.off(feature)) { toast('This feature is switched off at the moment.', 'w'); throw new Error('This feature is switched off at the moment.'); }
     const ref = kind === 'studio' ? cfg.templateId : ((kind === 'individual' || kind === 'frontpage') && cfg.styleId != null ? String(cfg.styleId) : null);
     try { const r = await Rest.rpc('record_export', { org: Org.current.id, export_kind: kind, ref: ref || null, n: n || 1 }); const e = this.e(); if (e && e.usage && r && r.used != null) e.usage.exports_month = r.used; }
     catch (er) { if (isNetErr(er) || er.status === 404) return; if (er.plan) this.upsell(er.message, er.plan); throw er; }
