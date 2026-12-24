@@ -1,4 +1,13 @@
 # Changelog
+## 1.24.0 — Installable app and phone navigation
+- Mediary can be installed (Android and desktop Chrome/Edge prompt; iPhone via Safari "Add to Home Screen"). New icons including a maskable one.
+- Opens without a connection once it has been loaded; an offline notice shows while disconnected.
+- A new release shows "Reload" instead of reloading by itself.
+- Only the app page, offline page, icons and fonts are cached. No API answers, database data or uploads.
+- Phones: bottom bar (Home, News, Studio, Frontpage, More) instead of the long menu.
+- Fixed: Brand Settings overlapped itself on narrow screens.
+- No database change.
+
 ## 1.23.0 — Brand Kit expansion
 - Brand icon (square mark) alongside the primary and alternative logos.
 - Watermark (logo, icon or text) with position, size and opacity. Off by default.

@@ -37,13 +37,14 @@ function renderShell() {
   const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
     mtBrandmark(false), el('div', { id: 'outletbox' }),
-    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('div', { style: 'margin-top:8px' }, el('a', { href: '/help', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
+    nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: '/help', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
  el('div', { style: 'margin-top:4px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
+  PWA.tabs(); PWA.paint();
   if (typeof Notif !== 'undefined') Notif.badge();
   if (typeof renderSyncBadge === 'function') renderSyncBadge();
   if (typeof renderOutletChip === 'function') renderOutletChip();
 }
-function setActiveNav(id) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id)); }
+function setActiveNav(id) { $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === id)); $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id)); }
 function pageHead(title, sub, actions) {
   return el('div', { class: 'head' }, el('div', {}, el('h1', {}, title), sub ? el('p', {}, sub) : null), el('div', { class: 'row' }, actions || []));
 }

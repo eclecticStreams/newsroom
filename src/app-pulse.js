@@ -108,7 +108,7 @@ function viewBrand(m) {
     kitHost.replaceChildren(el('div', { class: 'tonechips' }, tones.map((P, i) => el('div', { class: 'tonechip', style: `background:${P.bg};color:${P.ink}` }, el('b', {}, STUDIO_TONES[i].name), el('span', { style: `background:${P.accent};color:${P.onAccent}` }, 'Label')))),
       warns.length ? el('div', { class: 'warnbox', style: 'margin-top:10px' }, el('b', {}, '⚠ Readability'), el('ul', {}, warns.map(w => el('li', {}, w)))) : el('div', { class: 'okbox', style: 'margin-top:10px' }, '✓ All four Studio tones are readable with your colours.'));
   }
-  m.append(el('div', { class: 'two', style: 'grid-template-columns:minmax(0,1fr) 340px' }, el('div', {},
+  m.append(el('div', { class: 'two brandgrid' }, el('div', {},
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
       chk('useAltLogo', 'Use the alternative logo by default'), iconBox()),
