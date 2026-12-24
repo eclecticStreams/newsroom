@@ -19,9 +19,14 @@ function viewStudio(m, args) {
   const [mode, id] = args;
   if (mode === 'new') return studioEditor(m, { templateId: id });
   if (mode === 'graphic') return studioEditor(m, { graphicId: id });
+  if (mode === 'draft') return studioEditor(m, { draftId: id });
+  if (mode === 'use') return studioEditor(m, { useId: id });
+  if (mode === 'template') return studioEditor(m, { editId: id });
+  if (mode === 'saved') return viewCreative(m, 'template');
+  if (mode === 'drafts') return viewCreative(m, 'project');
   if (mode === 'story') { Studio.story = id; }
   const story = Studio.story ? Stories.get(Studio.story) : null;
-  m.append(pageHead('Graphic Studio', 'Pick a template, then adapt it to any size. Every template uses your Brand Kit.', [el('a', { class: 'btn', href: '#brand' }, 'Brand Kit')]));
+  m.append(pageHead('Graphic Studio', 'Pick a template, then adapt it to any size. Every template uses your Brand Kit.', [el('a', { class: 'btn', href: '#brand' }, 'Brand Kit')]), studioTabs(''));
   const ctl = el('div', { class: 'card studio-bar' });
   const fam = el('select', { onchange: e => { Studio.family = e.target.value; Studio.layout = ''; route(); } }, el('option', { value: '' }, 'All families'), STUDIO_FAMILIES.filter(f => Ent.familyOk(f.id)).map(f => el('option', { value: f.id, selected: Studio.family === f.id }, f.name)));
   const lay = el('select', { onchange: e => { Studio.layout = e.target.value; paint(); } }, el('option', { value: '' }, 'All layouts (' + studioLayoutList(Studio.family).length + ')'), studioLayoutOptions(Studio.layout, Studio.family));
@@ -50,8 +55,17 @@ function viewStudio(m, args) {
 
 /* ---------- editor ---------- */
 function studioEditor(m, o) {
-  let gr = null, cfg, snapshot = null, useSnap = false, st = null;
-  if (o.graphicId) {
+  let gr = null, cfg, snapshot = null, useSnap = false, st = null, draft = null, editing = null;
+  const itemId = o.draftId || o.useId || o.editId;
+  if (itemId) {
+    const it = Creative.get(itemId);
+    if (!it || (o.draftId ? it.type !== 'project' : it.type !== 'template') || (o.editId && !Creative.canChange(it))) { m.append(el('div', { class: 'card empty' }, el('h3', {}, o.draftId ? 'Draft not found' : 'Template not found'), el('a', { class: 'btn', href: '#studio' }, 'Back to Studio'))); return; }
+    cfg = clone(it.record.cfg); if (!Ent.templateOk(cfg.templateId)) { toast('That template is not available for this outlet.', 'w'); App.go('studio'); return; }
+    if (!o.draftId || !cfg.dateISO) cfg.dateISO = todayISO();
+    if (!cfg.photo) cfg.photo = { src: null, zoom: 1, x: 0, y: 0 };
+    if (o.draftId) { draft = it; st = it.record.storyId ? Stories.get(it.record.storyId) : null; if (it.record.brand) { snapshot = it.record.brand; useSnap = true; } }
+    if (o.editId) editing = it;
+  } else if (o.graphicId) {
     gr = Graphics.get(o.graphicId); if (!gr || gr.kind !== 'studio') { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Graphic not found'), el('a', { class: 'btn', href: '#library' }, 'Back to library'))); return; }
     cfg = clone(gr.cfg); snapshot = gr.brand; useSnap = true; st = gr.storyId ? Stories.get(gr.storyId) : null;
   } else {
@@ -63,7 +77,7 @@ function studioEditor(m, o) {
   let dirty = !gr, savedOnce = false, busy = false, token = 0;
   const baseBrand = () => (useSnap && snapshot ? snapshot : Brand.current);
   const effBrand = () => { const b = Brand.merge(baseBrand(), {}); b.studioScale = Brand.current.studioScale; b.exportFormat = Brand.current.exportFormat; return b; };
-  m.append(pageHead('Studio editor', studioTemplate(cfg.templateId).name + ' · ' + studioSizeLabel(cfg.sizeId), [el('a', { class: 'btn', href: gr ? '#library' : '#studio' }, '← Back')]));
+  m.append(pageHead(editing ? 'Editing template: ' + editing.name : 'Studio editor', studioTemplate(cfg.templateId).name + ' · ' + studioSizeLabel(cfg.sizeId), [el('a', { class: 'btn', href: gr ? '#library' : editing ? '#studio/saved' : draft ? '#studio/drafts' : '#studio' }, '← Back')]));
   const canvas = el('canvas'), warnHost = el('div'), info = el('div', { class: 'muted small', style: 'margin-top:8px' });
   const hdr = m.querySelector('.head h1'), sub = m.querySelector('.head p');
   async function refresh() {
@@ -74,7 +88,27 @@ function studioEditor(m, o) {
     if (sub) sub.textContent = studioTemplate(cfg.templateId).name + ' · ' + studioSizeLabel(cfg.sizeId);
   }
   let lastWarn = [];
-  const sched = debounce(refresh, 50), touch = () => { dirty = true; sched(); };
+  const sched = debounce(refresh, 50), touch = () => { dirty = true; sched(); keep(); };
+
+  /* Drafts save themselves. Editing a template does not: it is saved on purpose, as a new version. */
+  let timer = null, pending = false, chain = Promise.resolve();
+  const draftName = () => (cfg.headline || cfg.person || cfg.quote || studioTemplate(cfg.templateId).name).slice(0, 80);
+  function keep() { if (editing) return; pending = true; clearTimeout(timer); timer = setTimeout(flush, 800); }
+  function flush() {
+    clearTimeout(timer); if (!pending) return chain; pending = false;
+    const snap = clone(cfg), brand = useSnap && snapshot ? snapshot : null, outlet = Org.current && Org.current.id, storyId = st ? st.id : null;
+    chain = chain.then(async () => {
+      if (!Org.current || Org.current.id !== outlet) return; // the outlet changed: never write one outlet's work into another
+      const fresh = !draft; if (fresh) draft = Creative.blank('project', '', { cfg: snap });
+      draft.name = draftName(); draft.record = Object.assign({ cfg: snap }, brand ? { brand } : {}, storyId ? { storyId } : {});
+      try { draft.thumb = await makeThumb('studio', snap, effBrand()); } catch (e) { }
+      await Creative.save(draft);
+      if (fresh && location.hash.startsWith('#studio/') && canvas.isConnected) history.replaceState(null, '', location.pathname + location.search + '#studio/draft/' + draft.id);
+      savedNote.textContent = 'Draft saved';
+    }).catch(e => { pending = true; savedNote.textContent = 'Draft not saved: ' + e.message; });
+    return chain;
+  }
+  const savedNote = el('div', { class: 'muted small', 'aria-live': 'polite', 'data-draftnote': '1' });
 
   /* template: layout + tone chosen separately */
   const tpl = studioTemplate(cfg.templateId);
@@ -129,6 +163,16 @@ function studioEditor(m, o) {
   paintBrandOv();
   const photoCard = el('div', { class: 'card' }, el('h3', {}, 'Photo'), photoControls(cfg.photo, () => touch(), { onReset: () => { Object.assign(cfg.photo, { src: st ? st.photo : null, zoom: 1, x: 0, y: 0 }); touch(); }, resetLabel: 'Use story photo' }));
 
+  async function saveAsTemplate() {
+    const d = await templateDetails('Save as template', { name: draftName(), shared: true }); if (!d) return;
+    try { const t = Creative.blank('template', d.name, { cfg: templateCfg(cfg) }); Object.assign(t, d); t.thumb = await makeThumb('studio', cfg, effBrand()); await Creative.save(t); toast('Saved to Our templates', 's'); }
+    catch (e) { toast('Could not save the template: ' + e.message, 'e'); }
+  }
+  async function saveTemplateChanges() {
+    if (busy) return; busy = true;
+    try { await Creative.newVersion(editing, templateCfg(cfg), await makeThumb('studio', cfg, effBrand())); toast('Saved as version ' + editing.version, 's'); App.go('studio/saved'); }
+    catch (e) { toast('Could not save the template: ' + e.message, 'e'); } finally { busy = false; }
+  }
   async function saveRecord() {
     if (busy) return null; busy = true;
     try {
@@ -150,9 +194,12 @@ function studioEditor(m, o) {
   const actions = el('div', { class: 'row', style: 'margin-bottom:12px;gap:8px;flex-wrap:wrap' });
   paintActions = () => actions.replaceChildren(...(isDoc()
     ? [el('button', { class: 'btn pri', onclick: () => doDownload(false, true) }, '⬇ Download PDF (A4)'), el('button', { class: 'btn', onclick: () => doDownload(false, false) }, '⬇ Download image')]
-    : [el('button', { class: 'btn pri', onclick: () => doDownload(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => doDownload(true) }, '⬇ All 4 sizes')]), el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'));
+    : [el('button', { class: 'btn pri', onclick: () => doDownload(false) }, '⬇ Download this size'), el('button', { class: 'btn', onclick: () => doDownload(true) }, '⬇ All 4 sizes')]), ...(editing ? [el('button', { class: 'btn pri', onclick: saveTemplateChanges }, 'Save template changes')]
+      : [el('button', { class: 'btn', onclick: () => saveRecord() }, 'Save to Library'), el('button', { class: 'btn', onclick: saveAsTemplate }, 'Save as template')]));
   paintActions();
-  m.append(el('div', { class: 'editor' }, el('div', { class: 'ctl' }, tplCard, fieldCard, photoCard, brandCard), el('div', { class: 'prev' }, actions, el('div', { class: 'canvas-wrap' }, canvas), info, warnHost)));
-  App.cleanup = () => { token++; };
+  m.append(el('div', { class: 'editor' }, el('div', { class: 'ctl' }, tplCard, fieldCard, photoCard, brandCard), el('div', { class: 'prev' }, actions, el('div', { class: 'canvas-wrap' }, canvas), info, savedNote, warnHost)));
+  const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+  document.addEventListener('visibilitychange', onHide);
+  App.cleanup = () => { token++; document.removeEventListener('visibilitychange', onHide); flush(); };
   refresh();
 }

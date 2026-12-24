@@ -132,7 +132,7 @@ function showBlocked(kind, org) { // a suspended person or outlet sees why, and 
 }
 async function openConsole() {
   const g = $('#gate'); if (g) g.remove(); Org.current = Org.platformOutlet; Sync.reset(); Work.reset(); await DB.open(Org.dbName());
-  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
+  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Creative.list = []; Pulse.draft = Pulse.blank();
   document.title = 'Owner Console · Mediary'; history.replaceState(null, '', location.pathname + location.search + '#console'); startApp();
 }
 async function finishAuth() {
@@ -148,8 +148,8 @@ async function openOutlet(org, legacyToCopy, keepHash) {
   if (org.status === 'suspended' && !org.platform) { showBlocked('outlet', org); return; }
   Org.current = org; if (Auth.session && !org.platform) Org.remember(org.id);
   Sync.reset(); Work.reset(); await DB.open(Org.dbName());
-  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Pulse.draft = Pulse.blank();
-  try { if (legacyToCopy) await copyLegacyInto(legacyToCopy); await Brand.load(); await Stories.load(); await Graphics.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
+  Brand.current = clone(DEFAULT_BRAND); Stories.list = []; Graphics.list = []; Creative.list = []; Pulse.draft = Pulse.blank();
+  try { if (legacyToCopy) await copyLegacyInto(legacyToCopy); await Brand.load(); await Stories.load(); await Graphics.load(); await Creative.load(); await Pulse.load(); } catch (e) { console.error(e); toast('Could not read saved data: ' + e.message, 'e'); }
   const g = $('#gate'); if (g) g.remove();
   if (typeof URL_MEMO !== 'undefined') URL_MEMO.clear();
   document.title = org.name + ' · Mediary';

@@ -196,3 +196,8 @@ revoke update on public.invites from authenticated;
 revoke insert, update, delete on public.memberships from authenticated;
 revoke insert, delete on public.organizations, public.profiles from authenticated;
 revoke execute on function public.platform_log(text, text, text, text, jsonb), public.assert_platform_admin(), public.assignment_check() from public, anon, authenticated;
+
+-- ======== 1.25.0 ========
+revoke all on public.creative_items from anon, authenticated;
+grant select, insert, update, delete on public.creative_items to authenticated;
+revoke all on function public.creative_keep_creator() from public, anon, authenticated;

@@ -163,15 +163,15 @@ function storageCard() {
   const use = el('p', { class: 'muted small' });
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { use.textContent = `Using about ${(e.usage / 1048576).toFixed(1)} MB. ` + ''; if (navigator.storage.persisted) navigator.storage.persisted().then(p => { use.textContent += p ? 'Browser has marked this storage as persistent.' : 'Storage may be cleared by the browser under disk pressure.'; }); }).catch(() => { });
   card.append(stat, use, note, el('div', { class: 'row' },
-    el('button', { class: 'btn', onclick: async () => { const data = { app: 'mediary-newsroom', outlet: Org.current && Org.current.name, version: PP.VERSION, exportedAt: new Date().toISOString(), brand: Brand.current, stories: Stories.list, graphics: Graphics.list }; download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${slug(Brand.current.outletName || 'newsroom')}-backup-${todayISO()}.json`); toast('Backup downloaded', 's'); } }, '⬇ Export backup'),
+    el('button', { class: 'btn', onclick: async () => { const data = { app: 'mediary-newsroom', outlet: Org.current && Org.current.name, version: PP.VERSION, exportedAt: new Date().toISOString(), brand: Brand.current, stories: Stories.list, graphics: Graphics.list, items: Creative.list }; download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${slug(Brand.current.outletName || 'newsroom')}-backup-${todayISO()}.json`); toast('Backup downloaded', 's'); } }, '⬇ Export backup'),
     el('button', { class: 'btn', onclick: () => el('input', { type: 'file', accept: 'application/json,.json', onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
         const data = JSON.parse(await f.text()); if (data.app !== 'pulsepoint-newsroom' && data.app !== 'mediary-newsroom') throw new Error('This is not a Mediary backup file.');
         if (!await confirmDialog('Import backup?', `This adds ${(data.stories || []).length} stories and ${(data.graphics || []).length} graphics (items with the same ID are overwritten) and replaces your brand settings.`, 'Import')) return;
-        for (const s of data.stories || []) await DB.put('stories', s); for (const g of data.graphics || []) await DB.put('graphics', g);
+        for (const s of data.stories || []) await DB.put('stories', s); for (const g of data.graphics || []) await DB.put('graphics', g); for (const i of data.items || []) await DB.put('kv', { key: 'item:' + i.id, value: Object.assign({}, i, { rev: undefined }) });
         if (data.brand) { Brand.current = Brand.merge(DEFAULT_BRAND, data.brand); await Brand.save(); }
-        await Stories.load(); await Graphics.load(); toast('Backup imported', 's'); route();
+        await Stories.load(); await Graphics.load(); await Creative.load(); Sync.schedule(); toast('Backup imported', 's'); route();
       } catch (er) { toast('Import failed: ' + er.message, 'e'); }
     } }).click() }, '⬆ Import backup')));
   if (Cloud.enabled() && Perm.isOwner()) {   // 1.22.0: the owner can take everything the server holds, in one file

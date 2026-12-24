@@ -251,6 +251,15 @@ with checks(area, what, ok) as (
   select 'hardening', 'people cannot write the audit log or run internal helpers', not has_function_privilege('authenticated', 'public.platform_log(text,text,text,text,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.assert_platform_admin()', 'execute')
   union all
   select 'hardening', 'people cannot write team, plan or subscription tables directly', not has_table_privilege('authenticated', 'public.memberships', 'insert') and not has_table_privilege('authenticated', 'public.memberships', 'update') and not has_table_privilege('authenticated', 'public.subscriptions', 'update') and not has_table_privilege('authenticated', 'public.plans', 'update')
+  -- 1.25.0 drafts and templates
+  union all
+  select '1.25.0', 'drafts and templates table with row security', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.creative_items')), false)
+  union all
+  select '1.25.0', 'drafts and templates rules', (select count(*) from pg_policies where schemaname = 'public' and tablename = 'creative_items') = 4
+  union all
+  select '1.25.0', 'signed-out visitors cannot touch drafts and templates', not has_table_privilege('anon', 'public.creative_items', 'select') and not has_table_privilege('anon', 'public.creative_items', 'insert')
+  union all
+  select '1.25.0', 'template files are protected from clean-up and exported', pg_get_functiondef('public.platform_media_orphans()'::regprocedure) like '%creative_items%' and pg_get_functiondef('public.outlet_export(uuid)'::regprocedure) like '%creative_items%'
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

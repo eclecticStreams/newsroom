@@ -135,6 +135,7 @@ const Sync = {
   async countPending() {
     let n = (await this.pendingDeletes()).length;
     n += Stories.list.filter(s => s.updatedAt !== s.rev).length + Graphics.list.filter(g => !g.rev).length;
+    n += Creative.list.filter(i => i.updatedAt !== i.rev).length;
     for (const k of ['brand', 'pulseDraft']) { const l = await DB.get('kv', k), r = await DB.get('kv', 'rev:' + k); if (l && (l.updatedAt || 0) !== (r ? r.value : undefined)) n++; }
     return n;
   },
@@ -154,7 +155,7 @@ const Sync = {
     if (this.running) { this.again = true; return; }
     this.running = true; this.set('syncing'); let changed = false;
     try {
-      changed = (await this.publishDue()) | (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings());
+      changed = (await this.publishDue()) | (await this.doDeletes()) | (await this.syncStories()) | (await this.syncGraphics()) | (await this.syncSettings()) | (await this.syncItems());
       this.last = Date.now(); this.set('ok');
     } catch (e) {
       if (isNetErr(e)) this.set('offline', `Offline — ${await this.countPending()} change(s) waiting`);
@@ -163,7 +164,7 @@ const Sync = {
     } finally {
       this.running = false; if (this.again) { this.again = false; this.schedule(); }
     }
-    if (changed) { Pulse.sanitize(false); if (/^#?(dashboard|library|team)?$|^#news$/.test(location.hash)) route(); }
+    if (changed) { Pulse.sanitize(false); if (/^#?(dashboard|library|team)?$|^#news$|^#studio\/(saved|drafts)$/.test(location.hash) && !document.querySelector('.modal-ov')) route(); }
   },
   async doDeletes() {
     const list = await this.pendingDeletes(); if (!list.length) return 0;
@@ -239,6 +240,31 @@ const Sync = {
       if (rset.has(g.id)) { if (!g.rev) { g.rev = g.createdAt; await DB.put('graphics', g); } continue; }
       if (g.rev) { await DB.del('graphics', g.id); Graphics.list = Graphics.list.filter(x => x.id !== g.id); changed = 1; } else await this.pushGraphic(g);
     }
+    return changed;
+  },
+
+  /* Studio drafts and outlet templates: newest change wins. Who may see or change one is decided by the database. */
+  async pushItem(i) {
+    const at = i.updatedAt, record = await upImages(clone(i.record), Org.current.id + '/graphics');
+    await Rest.upsert('creative_items', [{ org_id: Org.current.id, id: i.id, type: i.type, name: i.name || 'Untitled', category: i.category || null, shared: !!i.shared, status: i.status, version: i.version, record, thumb: i.thumb || null, created_ms: i.createdAt, updated_ms: at }]);
+    const now = Creative.get(i.id); if (now) { now.rev = at; await Creative.store(now); }
+  },
+  async pullItem(r) {
+    await Creative.store({ id: r.id, type: r.type, name: r.name, category: r.category || '', shared: r.shared, status: r.status, version: r.version, record: await downImages(r.record), thumb: r.thumb || '', createdBy: r.created_by, createdAt: r.created_ms, updatedAt: r.updated_ms, rev: r.updated_ms });
+  },
+  async syncItems() {
+    if (!Perm.canEdit()) return 0;
+    let remote;
+    try { remote = await Rest.get('creative_items', 'select=id,updated_ms&org_id=eq.' + Org.current.id); }
+    catch (e) { if (e.status === 404) return 0; throw e; }   // database not yet migrated to 1.25.0: keep working locally
+    const rmap = new Map(remote.map(r => [r.id, r.updated_ms])), pend = await this.pendingIds('creative_items'); let changed = 0, failed = null;
+    const want = remote.filter(r => { const l = Creative.get(r.id); return !pend.has(r.id) && (!l || (r.updated_ms !== l.rev && (l.updatedAt === l.rev || r.updated_ms > l.updatedAt))); }).map(r => r.id);
+    for (let n = 0; n < want.length; n += 4) { const rows = await Rest.get('creative_items', 'select=*&org_id=eq.' + Org.current.id + '&id=in.(' + want.slice(n, n + 4).join(',') + ')'); for (const r of rows) { await this.pullItem(r); changed = 1; } }
+    for (const i of Creative.list.slice()) {
+      if (i.rev && !rmap.has(i.id) && i.updatedAt === i.rev) { await Creative.drop(i.id); changed = 1; continue; }   // deleted or no longer shared
+      if (i.updatedAt !== i.rev) { try { await this.pushItem(i); } catch (e) { if (isNetErr(e)) throw e; failed = e; } }
+    }
+    if (failed) throw failed;
     return changed;
   },
 

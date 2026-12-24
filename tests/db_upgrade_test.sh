@@ -11,7 +11,7 @@ $P -c "create database m" >/dev/null
 $P -d m >/dev/null <<'SQL'
 create role anon nologin; create role authenticated nologin;
 grant usage on schema public to anon, authenticated;
-create schema auth; create schema storage;
+create schema auth; create schema storage; grant usage on schema auth to anon, authenticated;
 create table auth.users(instance_id uuid, aud text, role text, id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('email', current_setting('request.jwt.claim.email', true)) $$;

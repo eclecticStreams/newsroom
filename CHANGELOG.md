@@ -1,4 +1,13 @@
 # Changelog
+## 1.25.0 — Studio drafts and outlet templates
+- Studio designs save themselves as drafts once you change something; resume them under Graphic Studio → Drafts.
+- "Save as template" keeps a design as a starting point under "Our templates", with a name, category and team or private sharing.
+- Using a template copies it. Editing it makes a new version; earlier versions can be brought back; work already made is not changed.
+- Duplicate, archive, restore and delete. Owners and editors only (the same people who use the Studio).
+- Backups and the owner's full export include them. File clean-up and the R2 move account for their photos.
+- Database: run `supabase/migrate-1.24-to-1.25.sql` (new table `creative_items`).
+- Not in this release: the Mediary-wide template library in the Owner Console (1.26), and layout editing (templates are saved versions of built-in designs).
+
 ## 1.24.0 — Installable app and phone navigation
 - Mediary can be installed (Android and desktop Chrome/Edge prompt; iPhone via Safari "Add to Home Screen"). New icons including a maskable one.
 - Opens without a connection once it has been loaded; an offline notice shows while disconnected.
