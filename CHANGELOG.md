@@ -1,4 +1,9 @@
 # Changelog
+## 1.29.0 — Social posts from a link
+- Paste a link to a public **X** or **TikTok** post; the Social Post Studio fills in the author, handle, words and (X) date. No counts, pictures or anything else is added.
+- Link slides are recreations: they say so, link back to the original and must be ticked as checked before download.
+- Other platforms, private or deleted posts and failures fall back to screenshots.
+- New server function `api/link.js`. No database change and no new key.
 ## 1.28.0 — Feature switches and video length per plan
 - **Owner Console → Features:** switch Graphic Studio, The Frontpage, Meme Studio, Social Posts, news story graphics, Assignments or the publication schedule off for every outlet. Saved work is kept.
 - **Video length per plan** (seconds). Stored now; used when the Video Studio is released.

@@ -21,6 +21,9 @@
     },
     "api/t.js": {
       "maxDuration": 10
+    },
+    "api/link.js": {
+      "maxDuration": 15
     }
   },
   "rewrites": [

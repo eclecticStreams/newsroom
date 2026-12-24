@@ -1,16 +1,20 @@
-/* ---------- Social Post Studio: slides from screenshots (1.27.0) ----------
+/* ---------- Social Post Studio: slides from screenshots (1.27.0) or a post link (1.29.0) ----------
    Nothing is ever invented. "Faithful" shows the screenshot itself (cropped, with details covered). "Recreate" redraws only
    what the person typed or checked, leaves missing things out, and always says that it is a recreation.
    Screenshots stay on this device: drafts live in this browser's per-outlet store and are not uploaded. */
 const SOCIAL_SIZES = { portrait: [1080, 1350, 'Portrait 4:5'], square: [1080, 1080, 'Square 1:1'], story: [1080, 1920, 'Story 9:16'] };
 const SOCIAL_MAX_SLIDES = 10;
 const SOCIAL_NOTICE = 'Recreated from a screenshot. Not the original post.';
+const SOCIAL_LINK_NOTICE = 'Recreated from a link. Not the original post.';
 const socialSettings = () => ({ size: 'portrait', bg: 'dark', headline: '', credit: '', qr: false, link: '', showLogo: true, showHandle: true, counter: true });
 const socialSettingsOf = p => Object.fromEntries(Object.keys(socialSettings()).filter(k => k !== 'credit' && k !== 'link' && k !== 'headline').map(k => [k, p[k]]));
 const socialCrop = () => ({ l: 0, t: 0, r: 0, b: 0 });
 const socialPiece = shot => ({ shot, crop: socialCrop(), hide: [] });
 const socialPost = () => ({ name: '', handle: '', text: '', date: '', likes: '', reposts: '', replies: '', avatar: null });
 const socialSlide = shot => ({ mode: 'faithful', pieces: [socialPiece(shot)], shot, posts: [socialPost()], checked: false });
+/* A slide from a link has no screenshot: it can only be recreated, and starts unchecked. */
+const socialLinkSlide = got => ({ mode: 'recreate', from: got.url, pieces: [], shot: null, checked: false, cut: !!got.cut, media: !!got.media,
+  posts: [Object.assign(socialPost(), { name: got.name || '', handle: got.handle || '', text: got.text || '', date: got.date || '' })] });
 function socialCropPx(img, c) {
   const x = Math.round(img.naturalWidth * c.l), y = Math.round(img.naturalHeight * c.t);
   return { x, y, w: Math.max(1, Math.round(img.naturalWidth * (1 - c.l - c.r))), h: Math.max(1, Math.round(img.naturalHeight * (1 - c.t - c.b))) };
@@ -99,7 +103,7 @@ function socialDraw(canvas, post, n, brand, imgs, scale) {
     const cardH = Math.min(h, room) + 80, cy = area.y + (area.h - cardH - noteH) / 2;
     ctx.fillStyle = '#ffffff'; ctx.fillRect(area.x, cy, area.w, cardH);
     ctx.save(); ctx.beginPath(); ctx.rect(area.x, cy, area.w, cardH); ctx.clip(); socialLayoutPosts(ctx, slide.posts, brand, inner, s, imgs, { x: area.x + 40, y: cy + 40 }); ctx.restore();
-    text(SOCIAL_NOTICE, W / 2, cy + cardH + 32, 27, 600, 'center', area.w);
+    text(slide.from ? SOCIAL_LINK_NOTICE : SOCIAL_NOTICE, W / 2, cy + cardH + 32, 27, 600, 'center', area.w);
   }
   return { problem };
 }
@@ -108,7 +112,7 @@ function socialSlideProblem(post, n) {
   const s = post.slides[n];
   if (s.mode !== 'recreate') return s.pieces.length ? '' : 'Slide ' + (n + 1) + ' has no screenshot.';
   if (!s.posts.some(p => p.text.trim())) return 'Type or read the words of the post on slide ' + (n + 1) + '.';
-  if (!s.checked) return 'Check slide ' + (n + 1) + ' against its screenshot and tick the box.';
+  if (!s.checked) return 'Check slide ' + (n + 1) + (s.from ? ' against the original post' : ' against its screenshot') + ' and tick the box.';
   return '';
 }
 async function socialAssets(post, shots, brand) {
