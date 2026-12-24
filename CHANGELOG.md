@@ -1,4 +1,12 @@
 # Changelog
+## 1.27.0 — Social Post Studio from screenshots
+- New **Social Posts**: one or more screenshots become up to 10 branded slides (4:5, 1:1, 9:16).
+- **Faithful** slides show the screenshot itself: trim, cover details, pick out comments as separate parts.
+- **Recreate** slides are typed or read on the device (English), start empty, must be ticked as checked, and always say they are recreations.
+- Credit required on every slide; logo, handle, website, headline, QR and slide numbers. PNG per slide or one ZIP.
+- Screenshots and post drafts stay on the device. Only saved frames (the look) are shared with the team.
+- Not included: import from a link (1.28.0).
+
 ## 1.26.0 — Meme Studio and the Mediary meme library
 - New **Meme Studio** (image memes): 13 original layouts across 12 categories, blank canvas, photos, text, captions, stickers, shapes, drag, crop/zoom, undo, four sizes.
 - Branding per meme: none, logo watermark, complete branded frame, or your own words.

@@ -54,10 +54,10 @@ Object.assign(Ent, {
   },
   upsellTemplate(name) { const p = this.planName() || 'current'; this.upsell(`${name} is not included in your ${p} plan.`, this.nextHint()); },
   /* called before every PNG/PDF download: the database counts the file or refuses it. Offline, or before the database update, exports are allowed. */
-  async exportGate(kind, cfg) {
+  async exportGate(kind, cfg, n) {
     if (!Cloud.enabled() || !Auth.session || !Org.current || Org.current.platform || !this.e()) return;
     const ref = kind === 'studio' ? cfg.templateId : ((kind === 'individual' || kind === 'frontpage') && cfg.styleId != null ? String(cfg.styleId) : null);
-    try { const r = await Rest.rpc('record_export', { org: Org.current.id, export_kind: kind, ref: ref || null, n: 1 }); const e = this.e(); if (e && e.usage && r && r.used != null) e.usage.exports_month = r.used; }
+    try { const r = await Rest.rpc('record_export', { org: Org.current.id, export_kind: kind, ref: ref || null, n: n || 1 }); const e = this.e(); if (e && e.usage && r && r.used != null) e.usage.exports_month = r.used; }
     catch (er) { if (isNetErr(er) || er.status === 404) return; if (er.plan) this.upsell(er.message, er.plan); throw er; }
   }
 });

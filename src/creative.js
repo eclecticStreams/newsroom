@@ -10,7 +10,7 @@ const Creative = {
   get(id) { return this.list.find(i => i.id === id); },
   kindOf: i => (i.record && i.record.kind) || 'studio',
   of(type, archived, kind) { return this.list.filter(i => i.type === type && (i.status === 'archived') === !!archived && this.kindOf(i) === (kind || 'studio')); },
-  dataKey: i => Creative.kindOf(i) === 'meme' ? 'scene' : 'cfg',
+  dataKey: i => ({ meme: 'scene', social: 'post' })[Creative.kindOf(i)] || 'cfg',
   mine: i => !i.createdBy || i.createdBy === Creative.me(),
   canChange: i => Creative.mine(i) || Perm.isOwner() || (i.type === 'template' && i.shared),
   canDelete: i => Creative.mine(i) || Perm.isOwner(),
