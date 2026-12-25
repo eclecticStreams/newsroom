@@ -5,7 +5,7 @@
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.33.0" };
+const PP = { VERSION: "1.34.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -89,6 +89,8 @@ const DEFAULT_BRAND = {
   /* Brand Kit v3 (1.23.0). Every default leaves existing graphics unchanged. */
   brandIcon: null, handles: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   qrMode: 'custom', qrStyle: { color: '#000000' },
+  /* 1.34.0: lets readers install the outlet's public site as an app. The icons are made in Brand Settings and uploaded like logos. */
+  siteApp: { on: false, name: '', bg: 'brand', icon192: '', icon512: '' },
   watermark: { on: false, source: 'logo', text: '', position: 'tr', opacity: 0.5, size: 14 }
 };
 /* What "copy from another outlet" takes: the look only. Names, contacts, handles and links stay with each outlet. */

@@ -370,7 +370,7 @@ const QR = (function () {
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.33.0" };
+const PP = { VERSION: "1.34.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -454,6 +454,8 @@ const DEFAULT_BRAND = {
   /* Brand Kit v3 (1.23.0). Every default leaves existing graphics unchanged. */
   brandIcon: null, handles: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   qrMode: 'custom', qrStyle: { color: '#000000' },
+  /* 1.34.0: lets readers install the outlet's public site as an app. The icons are made in Brand Settings and uploaded like logos. */
+  siteApp: { on: false, name: '', bg: 'brand', icon192: '', icon512: '' },
   watermark: { on: false, source: 'logo', text: '', position: 'tr', opacity: 0.5, size: 14 }
 };
 /* What "copy from another outlet" takes: the look only. Names, contacts, handles and links stay with each outlet. */
@@ -7769,6 +7771,33 @@ function viewBrand(m) {
     kitHost.replaceChildren(el('div', { class: 'tonechips' }, tones.map((P, i) => el('div', { class: 'tonechip', style: `background:${P.bg};color:${P.ink}` }, el('b', {}, STUDIO_TONES[i].name), el('span', { style: `background:${P.accent};color:${P.onAccent}` }, 'Label')))),
       warns.length ? el('div', { class: 'warnbox', style: 'margin-top:10px' }, el('b', {}, '⚠ Readability'), el('ul', {}, warns.map(w => el('li', {}, w)))) : el('div', { class: 'okbox', style: 'margin-top:10px' }, '✓ All four Studio tones are readable with your colours.'));
   }
+  /* 1.34.0: the reader app. Icons are drawn here from the outlet's own mark, so each outlet's app looks like the outlet. */
+  async function makeIcons() {
+    const a = B.siteApp, c = B.colors, bg = a.bg === 'white' ? '#ffffff' : a.bg === 'accent' ? c.primary : c.secondary;
+    const light = contrastRatio(bg, '#ffffff') < contrastRatio(bg, '#111111');
+    const mark = await loadImage(B.brandIcon || (light ? B.logoAlt || B.logoPrimary : B.logoPrimary || B.logoAlt));
+    const draw = size => { const cv = el('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, size, size);
+      if (mark && mark.width) { const k = Math.min(size * 0.64 / mark.width, size * 0.56 / mark.height); x.drawImage(mark, (size - mark.width * k) / 2, (size - mark.height * k) / 2, mark.width * k, mark.height * k); }
+      else { x.fillStyle = light ? '#111111' : '#ffffff'; x.font = '800 ' + Math.round(size * 0.5) + 'px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText((B.outletName || Org.current.name || 'N').trim().charAt(0).toUpperCase(), size / 2, size * 0.53); }
+      return cv.toDataURL('image/png'); };
+    B.siteApp = Object.assign({}, B.siteApp, { icon192: draw(192), icon512: draw(512) });
+  }
+  function readerApp() {
+    if (!hasOutletSite()) return null;
+    const host = el('div', { class: 'card', style: 'margin-bottom:16px', id: 'readerapp' });
+    const set = async (patch, icons) => { B.siteApp = Object.assign({}, B.siteApp, patch); if (icons) { try { await makeIcons(); } catch (e) { toast('The icon could not be made from that logo. Upload the logo again, then retry.', 'e'); } } persist(); draw(); };
+    const draw = () => { const a = B.siteApp || {}; host.replaceChildren(...[
+      el('h3', {}, 'Reader app'),
+      el('p', { class: 'muted small' }, 'Readers can install your public site on their phone, with your name and icon.'),
+      el('label', { style: 'display:flex;gap:9px;align-items:center;margin-bottom:10px' }, el('input', { type: 'checkbox', id: 'siteapp-on', checked: !!a.on, onchange: e => set({ on: e.target.checked }, e.target.checked) }), 'Let readers install my public site'),
+      a.on ? field('App name under the icon', el('input', { id: 'siteapp-name', maxlength: 12, value: a.name || '', placeholder: (B.outletName || Org.current.name || '').slice(0, 12), oninput: e => { B.siteApp = Object.assign({}, B.siteApp, { name: e.target.value }); persist(); } }), 'Up to 12 characters') : null,
+      a.on ? field('Icon background', el('select', { id: 'siteapp-bg', onchange: e => set({ bg: e.target.value }, true) }, [['brand', 'My dark brand colour'], ['accent', 'My main brand colour'], ['white', 'White']].map(([v, l]) => el('option', { value: v, selected: a.bg === v }, l)))) : null,
+      a.on && a.icon192 ? el('div', { class: 'row', style: 'gap:12px;align-items:center' }, el('img', { src: a.icon192, alt: 'App icon', width: 64, height: 64, style: 'border-radius:14px' }), el('button', { class: 'btn sm', onclick: () => set({}, true) }, 'Update icon from my logo')) : null,
+      a.on ? el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Changes reach your public site a few minutes after syncing. Phones that already installed it may keep the old icon for a while.') : null
+    ].filter(Boolean)); };
+    draw(); return host;
+  }
   m.append(el('div', { class: 'two brandgrid' }, el('div', {},
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
@@ -7797,7 +7826,7 @@ function viewBrand(m) {
       el('h4', { style: 'margin:6px 0 8px' }, 'Social usernames'),
       el('div', { class: 'cols3' }, Object.keys(PROFILE_NAMES).map(k => sub('handles', k, PROFILE_NAMES[k], 'text', '', '@username'))),
       chk('showSocials', 'Show social links in the graphic footer')),
-    el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
+    readerApp(), el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
       el('div', { class: 'cols2' }, txt('qrDefault', 'Default QR code destination', 'for stories with no link'), sub('qrStyle', 'color', 'QR code colour', 'color', 'keep it dark')),
       txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),

@@ -1,7 +1,7 @@
 /* Mediary service worker. Built from src/pwa/sw.js by build.js.
    It stores ONLY the app page, the offline page, the app's own images and web fonts.
    It never stores /api answers, the database, uploaded media or any signed-in data. */
-const VERSION = '0f26bf6c20b4';
+const VERSION = '2f57c0369b1b';
 const SHELL = 'mediary-shell-' + VERSION, FONTS = 'mediary-fonts';
 const PRECACHE = ["/app","/offline.html","/manifest.webmanifest","/assets/mediary-symbol.svg","/assets/apple-touch-icon.png","/assets/icon-192.png","/assets/icon-512.png","/assets/icon-maskable-512.png"];
 const APP_PAGES = ['/app', '/app.html'];

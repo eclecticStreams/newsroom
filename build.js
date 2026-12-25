@@ -8,6 +8,7 @@ h=h.replace('/*FAVICON*/',A.symbol);
 h=h.replace('/*CSS*/',()=>fs.readFileSync(S+'styles.css','utf8')).replace('/*JS*/',()=>jsAll.replace(/<\/script>/g,'<\\/script>'));
 fs.mkdirSync(p.join(__dirname,'dist'),{recursive:true});fs.writeFileSync(p.join(__dirname,'dist/Mediary.html'),h);fs.mkdirSync(p.join(__dirname,'public/assets'),{recursive:true});fs.writeFileSync(p.join(__dirname,'public/app.html'),h);fs.readdirSync(S+'assets').forEach(f=>fs.copyFileSync(S+'assets/'+f,p.join(__dirname,'public/assets/'+f)));console.log('built',(h.length/1024).toFixed(0)+'KB');
 // installable app: manifest, offline page, icons and a service worker named after this exact build
+for(const f of ['outlet-app.js','outlet-sw.js'])fs.copyFileSync(S+'pwa/'+f,p.join(__dirname,'public/'+f));
 const icons=fs.readdirSync(S+'assets').filter(f=>f.endsWith('.png')&&/^(icon|apple)/.test(f));
 for(const f of ['manifest.webmanifest','offline.html'])fs.copyFileSync(S+'pwa/'+f,p.join(__dirname,'public/'+f));
 const pre=['/app','/offline.html','/manifest.webmanifest','/assets/mediary-symbol.svg',...icons.map(f=>'/assets/'+f)];

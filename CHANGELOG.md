@@ -1,4 +1,8 @@
 # Changelog
+## 1.34.0
+- Outlets can offer their public site as an installable app: **Brand Settings > Reader app**. Own app name, icon from the outlet logo, "Get the app" button (with iPhone instructions) and recently opened stories offline.
+- Off by default. No database change.
+
 ## 1.33.0
 - Android app support: inside the Play app (`/app?source=android`) there are no prices, plans, offers or buy links, as Google's payment rules require.
 - New pages: `/help/delete-account` and `/.well-known/assetlinks.json` (set `ANDROID_CERT_SHA256` in Vercel).
