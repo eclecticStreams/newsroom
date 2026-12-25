@@ -394,7 +394,7 @@ const QR = (function () {
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.36.0" };
+const PP = { VERSION: "1.37.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -6937,6 +6937,48 @@ const Captcha = {
   reset() { this.token = null; try { if (window.turnstile && this.wid != null) window.turnstile.reset(this.wid); } catch (e) { } }
 };
 
+/* ---------- Reader reports (v1.37.0): what readers flagged on the public site. Editors see their outlet; the platform owner can see every outlet. ---------- */
+const REPORT_REASONS = { inaccurate: 'Inaccurate or misleading', offensive: 'Offensive or harmful', privacy: 'Privacy', copyright: 'Copyright', other: 'Something else' };
+
+async function viewReports(m) {
+  const tok = App.tok;
+  m.append(pageHead('Reader reports', 'Stories readers have flagged. Nothing is taken down by itself: you decide.'));
+  if (!Cloud.enabled() || !Auth.session) { m.append(emptyCard('Reports need cloud mode', 'Sign in to Mediary to see reader reports.')); return; }
+  const owner = Perm.isPlatformAdmin(), org = Org.current && !Org.current.platform && Perm.canEdit() ? Org.current.id : null;
+  if (!org && !owner) { m.append(emptyCard('Editors only', 'Reader reports are shown to outlet owners and editors.')); return; }
+  let all = owner && !org, showDone = false, rows = null;
+  const bar = el('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;margin-bottom:14px' }), list = el('div', { 'data-reports': '1' }, el('div', { class: 'muted' }, 'Loading…'));
+  m.append(bar, list);
+  const load = async () => {
+    try { rows = await Rest.rpc('story_reports_list', { org: all ? null : org }); }
+    catch (e) { list.replaceChildren(el('div', { class: 'card' }, el('p', { class: 'muted' }, e.status === 404 ? 'Reader reports need the 1.37.0 database update (supabase/migrate-1.36-to-1.37.sql).' : isNetErr(e) ? 'You are offline. Try again when you are connected.' : e.message))); return; }
+    if (tok === App.tok) paint();
+  };
+  const set = async (r, status) => { try { await Rest.rpc('story_report_set', { report: r.id, new_status: status, new_note: r.note || '' }); await load(); } catch (e) { toast(e.message, 'e'); } };
+  const paint = () => {
+    const open = rows.filter(r => r.status === 'open'), shown = showDone ? rows : open;
+    bar.replaceChildren(...[el('b', {}, open.length + ' open'),
+      el('button', { class: 'btn sm', onclick: () => { showDone = !showDone; paint(); } }, showDone ? 'Show open only' : 'Show handled too'),
+      owner && org ? el('button', { class: 'btn sm', onclick: () => { all = !all; load(); } }, all ? 'This outlet only' : 'All outlets') : null].filter(Boolean));
+    list.replaceChildren(...(shown.length ? shown.map(card) : [el('div', { class: 'card empty' }, el('h3', {}, 'No open reports'), el('p', { class: 'muted' }, 'When a reader reports a story on your public site, it shows here and editors are emailed.'))]));
+  };
+  const card = r => {
+    const base = publicBase(), url = base ? base + '/' + r.outlet_slug + '/story/' + r.story_slug : '/' + r.outlet_slug + '/story/' + r.story_slug;
+    const mine = org && r.org_id === org;
+    return el('div', { class: 'card', style: 'margin-bottom:12px', 'data-report': r.status },
+      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' }, el('span', { class: 'chip ' + (r.status === 'open' ? 'st-draft' : 'st-archived') }, r.status === 'open' ? 'Open' : r.status === 'resolved' ? 'Resolved' : 'Dismissed'),
+        el('span', { class: 'chip' }, REPORT_REASONS[r.reason] || r.reason), el('span', { class: 'muted small' }, (all ? r.outlet + ' · ' : '') + fmtLagos(r.created_at))),
+      el('h3', { style: 'margin:10px 0 4px' }, r.headline || '(untitled)'),
+      r.details ? el('p', { style: 'margin:0 0 8px;white-space:pre-wrap;word-break:break-word' }, r.details) : null,
+      r.contact ? el('p', { class: 'muted small', style: 'margin:0 0 8px;word-break:break-all' }, 'Reader contact: ' + r.contact) : null,
+      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, el('a', { class: 'btn sm', href: url, target: '_blank', rel: 'noopener' }, 'View story ↗'),
+        mine && Stories.list.some(s => s.id === r.story_id) ? el('button', { class: 'btn sm', onclick: () => App.go('news/edit/' + r.story_id) }, 'Edit story') : null,
+        r.status === 'open' ? el('button', { class: 'btn sm pri', onclick: () => set(r, 'resolved') }, 'Mark resolved') : el('button', { class: 'btn sm', onclick: () => set(r, 'open') }, 'Reopen'),
+        r.status === 'open' ? el('button', { class: 'btn sm ghost', onclick: () => set(r, 'dismissed') }, 'Dismiss') : null));
+  };
+  await load();
+}
+
 /* ---------- Founding Media Partners + the shared footer (v1.15.0) ----------
    The browser only asks and shows. The database decides who is a partner, what each payment costs and when a reward is earned (migrate-1.14-to-1.15.sql).
    Before that update the calls answer 404 and everything here quietly stays hidden. */
@@ -7368,6 +7410,7 @@ function supportForm() {
 /* Mediary — app shell, shared UI parts, Dashboard, News Manager, Graphic Editor. */
 
 const ICONS = {
+  reports: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   notifications: '<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>',
   plan: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
   dashboard: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
@@ -7389,7 +7432,7 @@ const ICONS = {
 };
 const NAV_BASE = [['dashboard', 'Dashboard'], ['news', 'News Manager'], ['assignments', 'Assignments'], ['schedule', 'Schedule'], ['pulse', 'The Frontpage'], ['studio', 'Graphic Studio'], ['meme', 'Meme Studio'], ['social', 'Social Posts'], ['video', 'Video Studio'], ['library', 'Graphics Library'], ['brand', 'Brand Settings']];
 const NAV_CONTRIBUTOR = [['dashboard', 'My Overview'], ['news', 'My Stories'], ['assignments', 'My Assignments'], ['schedule', 'Schedule'], ['library', 'Graphics Library'], ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help']];
-const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
+const navItems = () => Org.current && Org.current.platform ? [['console', 'Owner Console']] : Perm.isContributor() ? NAV_CONTRIBUTOR : (Cloud.enabled() ? [...NAV_BASE, ...(Perm.canEdit() ? [['reports', 'Reader reports']] : []), ['team', 'Team'], ['plan', 'Plan & usage'], ...(typeof Founding !== 'undefined' && Founding.showNav() ? [['founding', 'Founding Partner']] : []), ['notifications', 'Notifications'], ['profile', 'My Profile'], ['help', 'Help'], ...(Perm.isPlatformAdmin() ? [['console', 'Owner Console']] : [])] : NAV_BASE.filter(n => n[0] !== 'assignments'));
 const styleName = id => (STYLES[id] || STYLES[0]).name;
 const STATUS = { draft: 'Draft', pending: 'Pending review', approved: 'Approved', published: 'Published', archived: 'Archived' };
 // Lagos date/time of a scheduled moment, e.g. "Tue 22 Dec, 8:00"
@@ -7459,7 +7502,7 @@ function route() {
   const main = $('#main'); main.replaceChildren(); window.scrollTo(0, 0);
   let page = parts[0];
   if (Perm.isContributor() && !['dashboard', 'news', 'library', 'editor', 'assignments', 'schedule', 'notifications', 'profile', 'help'].includes(page)) { page = 'dashboard'; parts[0] = page; }
-  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, meme: viewMeme, social: viewSocial, video: viewVideo, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding };
+  const map = { help: viewHelp, dashboard: viewDashboard, news: viewNews, pulse: viewPulse, library: viewLibrary, studio: viewStudio, meme: viewMeme, social: viewSocial, video: viewVideo, brand: viewBrand, editor: viewEditor, team: viewTeam, plan: viewPlan, console: viewConsole, assignments: viewAssignments, schedule: viewSchedule, notifications: viewNotifications, profile: viewProfile, founding: viewFounding, reports: viewReports };
   if (Org.current && Org.current.platform) page = parts[0] = 'console';
   if (page === 'console' && !Perm.isPlatformAdmin()) page = parts[0] = 'dashboard';
   setActiveNav(page === 'editor' ? 'news' : page);

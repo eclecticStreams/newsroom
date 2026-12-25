@@ -97,6 +97,10 @@
       "destination": "/api/site?route=category&outlet=:outlet&cat=:cat"
     },
     {
+      "source": "/:outlet/story/:slug/report",
+      "destination": "/api/site?route=report&outlet=:outlet&slug=:slug"
+    },
+    {
       "source": "/:outlet/story/:slug",
       "destination": "/api/site?route=story&outlet=:outlet&slug=:slug"
     },

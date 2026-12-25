@@ -16,7 +16,7 @@ const CACHE_OK = 'public, max-age=0, s-maxage=120, stale-while-revalidate=900';
 const CACHE_404 = 'public, max-age=0, s-maxage=30';
 const one = v => Array.isArray(v) ? v[0] : v;
 
-function send(res, code, html, cache, extra) {
+function send(res, code, html, cache, extra, forms) {
   const dev = D.cfg().url, devOrigin = /^https:/.test(dev) ? '' : ' ' + new URL(dev).origin;
   res.statusCode = code;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -25,7 +25,7 @@ function send(res, code, html, cache, extra) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // the pages contain no scripts, so scripts are switched off outright. The one exception: a reader app needs our own /outlet-app.js (1.34.0).
   const app = html.includes('<link rel="manifest" href="/') ? "; script-src 'self'; manifest-src 'self'; worker-src 'self'" : '';
-  res.setHeader('Content-Security-Policy', `default-src 'none'; img-src https: data:${devOrigin}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${app}`);
+  res.setHeader('Content-Security-Policy', `default-src 'none'; img-src https: data:${devOrigin}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action ${forms ? "'self'" : "'none'"}; frame-ancestors 'self'${app}`);
   Object.entries(extra || {}).forEach(([k, v]) => res.setHeader(k, v));
   res.end(html);
 }
@@ -36,6 +36,11 @@ function origin(req) {
   if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
   const host = one(req.headers['x-forwarded-host']) || req.headers.host || '', proto = one(req.headers['x-forwarded-proto']) || (/^localhost|^127\./.test(host) ? 'http' : 'https');
   return /^[a-z0-9.:-]+$/i.test(host) ? proto + '://' + host : '';
+}
+
+async function flushMail() {
+  if (!process.env.RESEND_API_KEY || !process.env.BILLING_DB_SECRET) return;
+  try { await require('../lib/billing-core').makeCore().flushEmail(5); } catch (e) { /* the daily job sends whatever is left */ }
 }
 
 async function context(req, outlet, categories) {
@@ -52,12 +57,22 @@ async function context(req, outlet, categories) {
   };
 }
 
+/* the report form posts ordinary form fields; Vercel usually parses them, a plain Node server does not */
+async function formBody(req) {
+  let b = req.body;
+  if (b == null) { let raw = ''; for await (const c of req) { raw += c; if (raw.length > 20000) break; } b = raw; }
+  if (Buffer.isBuffer(b)) b = b.toString();
+  if (typeof b === 'string') b = Object.fromEntries(new URLSearchParams(b.slice(0, 20000)));
+  const out = {}; for (const k of ['reason', 'details', 'contact', 'website']) out[k] = String((b && b[k]) || '').replace(/\r\n/g, '\n');
+  return out;
+}
+
 module.exports = async function handler(req, res) {
   const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams);
   const route = one(q.route) || 'home', outletSlug = String(one(q.outlet) || '').toLowerCase();
   const page = Math.min(500, Math.max(1, parseInt(one(q.page), 10) || 1));
   try {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, R.notFound(null, 'Not allowed.'), 'no-store', { Allow: 'GET, HEAD' });
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && route === 'report')) return send(res, 405, R.notFound(null, 'Not allowed.'), 'no-store', { Allow: 'GET, HEAD' });
     if (route === 'pricing') { let plans = []; try { plans = await D.publicPlans(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } let trial = null; try { trial = await D.trialPublic(); } catch (e) { }   // the page works without it (an older database has no trial function)
       return send(res, 200, P.pricing(plans, await D.withSupport(), trial), 'public, max-age=0, s-maxage=300, stale-while-revalidate=900'); }
     if (route === 'partners') { let f = null; try { f = await D.foundingPublic(); } catch (e) { return send(res, 503, R.unavailable(), 'no-store'); } return send(res, 200, P.partners(f, await D.withSupport()), 'public, max-age=0, s-maxage=60'); }
@@ -79,7 +94,7 @@ module.exports = async function handler(req, res) {
     }
     if (route === 'notfound') return send(res, 404, R.notFound(null), CACHE_404);
 
-    try { await D.publishDue(); } catch (e) { /* scheduled stories are only a nicety here: an older database has no such function, or Supabase is slow */ }   // 1.18.0: publish anything whose time has come before this page is built
+    if (req.method !== 'POST') try { await D.publishDue(); } catch (e) { /* scheduled stories are only a nicety here: an older database has no such function, or Supabase is slow */ }   // 1.18.0: publish anything whose time has come before this page is built
     const outlet = await D.getOutlet(outletSlug);
     if (!outlet) return send(res, 404, R.notFound(null, 'We could not find that newsroom.'), CACHE_404);
     const cats = await D.getCategories(outlet.id), ctx = await context(req, outlet, cats);
@@ -91,6 +106,19 @@ module.exports = async function handler(req, res) {
       const cat = cats.find(c => c.slug === String(one(q.cat) || '').toLowerCase());
       if (!cat) return send(res, 404, R.notFound(ctx, 'We could not find that section.'), CACHE_404);
       return send(res, 200, R.categoryPage(ctx, cat, Object.assign(await D.getStories(outlet.id, { category: cat.name, page }), { page })), CACHE_OK);
+    }
+    if (route === 'report') {
+      const s = await D.getStory(outlet.id, String(one(q.slug) || '').toLowerCase());
+      if (!s) return send(res, 404, R.notFound(ctx, 'That story is not available. It may have been unpublished.'), CACHE_404);
+      if (req.method !== 'POST') return send(res, 200, R.reportPage(ctx, s), 'no-store', null, true);
+      const f = await formBody(req);
+      if (f.website) return send(res, 200, R.reportDone(ctx, s, 'ok'), 'no-store');   // the hidden field only a robot fills in
+      if (!R.REASONS[f.reason]) return send(res, 422, R.reportPage(ctx, s, f, 'Choose what is wrong with the story.'), 'no-store', null, true);
+      let result;
+      try { result = await D.reportStory(outlet.slug, s.slug, f.reason, f.details.slice(0, 1000), f.contact.slice(0, 120)); }
+      catch (e) { console.error('report', e && e.message); return send(res, 503, R.reportPage(ctx, s, f, 'Your report could not be sent just now. Please try again in a little while.'), 'no-store', null, true); }
+      if (result === 'ok') await flushMail();   // tell the newsroom now rather than at the next daily job
+      return send(res, result === 'busy' ? 429 : 200, R.reportDone(ctx, s, result), 'no-store');
     }
     if (route === 'story') {
       const s = await D.getStory(outlet.id, String(one(q.slug) || '').toLowerCase());

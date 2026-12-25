@@ -1,4 +1,9 @@
 # Changelog
+## 1.37.0
+- **Report this story** on every public story page. The reader picks a reason and can add details and a contact. No account and no scripts needed.
+- Editors and the owner of the outlet are notified (and emailed), and handle reports under **Reader reports**. Nothing is taken down automatically.
+- **Database update:** run `supabase/migrate-1.36-to-1.37.sql`.
+
 ## 1.36.0
 - Readers and staff are now asked to install, without looking through a menu.
 - **Square logo required** before graphics can be downloaded. New option: **My logo already includes our name**, so the name is not written twice.

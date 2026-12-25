@@ -286,6 +286,11 @@ with checks(area, what, ok) as (
   -- 1.32.0 video memes
   union all
   select '1.32.0', 'video memes follow the Meme Studio switch', exists (select 1 from pg_trigger where tgname = 'render_meme_allowed')
+  -- 1.37.0 Report this story
+  union all
+  select '1.37.0', 'story reports are locked and reached only by functions', (select relrowsecurity from pg_class where oid = to_regclass('public.story_reports')) and not has_table_privilege('anon', 'public.story_reports', 'select') and not has_table_privilege('authenticated', 'public.story_reports', 'select')
+  union all
+  select '1.37.0', 'readers can report, only signed-in people can read reports', has_function_privilege('anon', 'public.report_story(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.story_reports_list(uuid)', 'execute')
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i
