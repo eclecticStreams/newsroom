@@ -168,6 +168,7 @@ async function studioSamplePhoto(b) {
 /* Render one template to a canvas for the gallery / template strip, with sample text. */
 async function studioThumb(canvas, templateId, sizeId, brand, content, width) {
   const cfg = Object.assign({ templateId, sizeId, noPhotoWarn: true, dateISO: todayISO(), showByline: true, photo: { src: null, zoom: 1, x: 0, y: 0 } }, STUDIO_SAMPLE, (studioTemplate(templateId).sample || {}), content || {});
+  Object.keys(cfg).forEach(k => { if (typeof cfg[k] === 'string') cfg[k] = cfg[k].replace(/\bMediary\b(?!\.)/g, brand.outletName || 'our newsroom'); });   // sample greetings are signed by the outlet, not by us
   const prep = await prepare('studio', cfg, brand);
   if (!prep.imgs[0]) prep.imgs = [await studioSamplePhoto(brand)];
   const z = sizeOf('studio', cfg); return drawPrepared(canvas, prep, width / z.w);

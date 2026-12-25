@@ -53,6 +53,8 @@ function fontString(brand, kind, size, weight, italic) {
 }
 async function ensureFonts(brand) {
   if (!document.fonts || !document.fonts.load) return;
+  const css = document.getElementById('gfonts');   // the font stylesheet no longer blocks the first screen, so wait for it before drawing
+  if (css && !css.dataset.ready && navigator.onLine !== false) { await new Promise(r => { css.addEventListener('load', r, { once: true }); css.addEventListener('error', r, { once: true }); setTimeout(r, 2500); }); css.dataset.ready = 1; }   // wait once only
   const jobs = [];
   [[brand.fontHead, [brand.headWeight, 700, 800]], [brand.fontBody, [400, brand.bodyWeight, 600, 700]], ['Playfair Display', [700, 800]]].forEach(([f, ws]) => {
     [...new Set(ws)].forEach(w => { jobs.push(document.fonts.load(`${w} 40px "${f}"`)); jobs.push(document.fonts.load(`italic ${w} 40px "${f}"`)); });
@@ -269,15 +271,43 @@ function bottomBar(d, h) {
   ctx.fillStyle = g; ctx.fillRect(0, H - h, W, h);
 }
 
+/* A headline that fills its column: each line is sized to the column's width, so short headlines do not leave a hole (1.36.0). */
+function fillStack(d, text, o) {
+  const ctx = d.ctx, words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean); if (!words.length || words.length > 14) return null;
+  ctx.font = d.font(o.kind || 'head', 100, o.weight || 700);
+  const wd = words.map(t => ctx.measureText(t).width), sp = ctx.measureText(' ').width, lh = o.lh || 0.93;
+  const lineW = (i, j) => wd.slice(i, j).reduce((a, v) => a + v, 0) + sp * (j - i - 1);
+  let best = null;
+  for (let n = 1; n <= Math.min(words.length, 8); n++) {
+    // break into n lines, keeping the widest line as narrow as possible
+    const memo = new Map(), split = (i, k) => { const key = i * 100 + k; if (memo.has(key)) return memo.get(key); let r = null;
+      if (k === 1) r = { max: lineW(i, words.length), cuts: [words.length] };
+      else for (let j = i + 1; j <= words.length - k + 1; j++) { const rest = split(j, k - 1), m = Math.max(lineW(i, j), rest.max); if (!r || m < r.max) r = { max: m, cuts: [j, ...rest.cuts] }; }
+      memo.set(key, r); return r; };
+    let from = 0; const lines = split(0, n).cuts.map(to => { const t = words.slice(from, to).join(' '), size = Math.min(o.cap || 190, 100 * o.w / lineW(from, to)); from = to; return { t, size }; });
+    const small = Math.min(...lines.map(l => l.size)); lines.forEach(l => { l.size = Math.min(l.size, small * 1.6); });
+    const h = lines.reduce((a, l) => a + l.size * lh, 0);
+    if (h <= o.h && small >= (o.min || 50) && (!best || h > best.h)) best = { lines, h, lh };
+  }
+  return best;
+}
+function drawStack(d, st, x, y, o) {
+  const ctx = d.ctx; ctx.save(); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  st.lines.forEach(l => { ctx.font = d.font(o.kind || 'head', l.size, o.weight || 700); ctx.fillText(l.t, x, y); y += l.size * st.lh; });
+  ctx.restore(); return y;
+}
+
 /* ---------- logo ---------- */
 function defaultLabel(d) { return d.b.outletName === undefined ? 'MEDIARY UPDATE' : ((d.b.outletName || 'News') + ' update').toUpperCase(); }
 /* Default wordmark for outlets that have not uploaded a logo: pulse line + the outlet's name. */
 function drawDefaultLogo(d, x, y, h, dark) {
   const { ctx, c } = d; const ink = dark ? c.secondary : c.accent, name = (d.b.outletName === undefined ? 'Mediary' : d.b.outletName || 'Your outlet').trim(); // undefined: graphics saved before v1.2
   ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  const mark = d.markImg, gap = mark ? h * 1.12 : h * 0.62;   // the outlet's square logo takes the place of the pulse line
+  if (mark) { const k = Math.min(h / mark.naturalWidth, h / mark.naturalHeight); ctx.drawImage(mark, x + (h - mark.naturalWidth * k) / 2, y + (h - mark.naturalHeight * k) / 2, mark.naturalWidth * k, mark.naturalHeight * k); }
   ctx.strokeStyle = c.primary; ctx.lineWidth = Math.max(2, h * 0.04); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
-  const mid = y + h * 0.45; ctx.moveTo(x, mid); ctx.lineTo(x + h * 0.14, mid); ctx.lineTo(x + h * 0.22, mid + h * 0.1); ctx.lineTo(x + h * 0.3, mid - h * 0.4); ctx.lineTo(x + h * 0.38, mid + h * 0.4); ctx.lineTo(x + h * 0.46, mid - h * 0.04); ctx.lineTo(x + h * 0.54, mid); ctx.stroke();
-  const tx = x + h * 0.62, avail = 4.1 * h - h * 0.62; let fs = h * 0.7; ctx.font = d.font('head', fs, 800, false);
+  const mid = y + h * 0.45; if (!mark) { ctx.moveTo(x, mid); ctx.lineTo(x + h * 0.14, mid); ctx.lineTo(x + h * 0.22, mid + h * 0.1); ctx.lineTo(x + h * 0.3, mid - h * 0.4); ctx.lineTo(x + h * 0.38, mid + h * 0.4); ctx.lineTo(x + h * 0.46, mid - h * 0.04); ctx.lineTo(x + h * 0.54, mid); ctx.stroke(); }
+  const tx = x + gap, avail = 4.1 * h - gap; let fs = h * 0.7; ctx.font = d.font('head', fs, 800, false);
   const w0 = ctx.measureText(name).width; if (w0 > avail) { fs = Math.max(h * 0.28, fs * avail / w0); ctx.font = d.font('head', fs, 800, false); }
   ctx.fillStyle = ink; const base = y + h * 0.62; ctx.fillText(name, tx, base); const tw = Math.min(ctx.measureText(name).width, avail);
   ctx.fillStyle = c.primary; ctx.fillRect(tx, base + h * 0.1, Math.min(tw, h * 1.2), Math.max(3, h * 0.06)); ctx.restore();
@@ -346,17 +376,15 @@ function footer(d, x, y, w, h, o) {
     const bh = o.panel ? h : (o.bellH || h * 0.8); Icon.bell(ctx, bx + bw / 2, y + (o.panel ? 0 : (h - bh) / 2) + bh / 2, Math.min(bw, bh) * 0.7, '#fff', 4.5);
   }
   const tx = x + bw + 24, cols = o.layout === 'three';
-  const textW = cols ? (o.col1 || w * 0.4) - bw - 36 : (o.textW || w * 0.4);
+  const textW = cols ? w * 0.665 - bw - 48 : (o.textW || w * 0.4);
   ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
   const fh = fitOne(d, b.footerHeadline, textW, 'body', 700, o.hs || 24, 14);
   ctx.fillText(fh, tx, y + h * 0.18);
   const sub = fitBlock(d, b.subMessage, { w: textW, h: h * 0.5, kind: 'body', weight: 400, start: o.ss || 19, min: 13, lh: 1.25, italic: !!o.italicSub, label: 'Subscription message' });
   ctx.fillStyle = 'rgba(255,255,255,.85)'; drawLines(ctx, sub, tx, y + h * 0.18 + (o.hs || 24) * 1.35, 'left');
   const cx = o.contactX != null ? o.contactX : (cols ? x + w * 0.665 : x + w * 0.62);
-  if (cols) { // middle column text + dividers
-    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 2;[x + (o.col1 || w * 0.4), x + w * 0.665].forEach(vx => { ctx.beginPath(); ctx.moveTo(vx, y + h * 0.1); ctx.lineTo(vx, y + h * 0.95); ctx.stroke(); });
-    const mid = fitBlock(d, b.subMessage, { w: w * 0.665 - (o.col1 || w * 0.4) - 40, h: h * 0.7, kind: 'body', weight: 400, start: 19, min: 13, lh: 1.4, label: 'Subscription message' });
-    ctx.fillStyle = 'rgba(255,255,255,.88)'; drawLines(ctx, mid, x + (o.col1 || w * 0.4) + 24, y + h * 0.32, 'left');
+  if (cols && (b.whatsapp || b.email || (b.showSocials && Object.values(b.socials || {}).some(Boolean)))) { // a divider, only when there are contacts to set apart
+    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + w * 0.665, y + h * 0.1); ctx.lineTo(x + w * 0.665, y + h * 0.95); ctx.stroke();
   }
   contacts(d, cx + (cols ? 22 : 0), y + (cols ? h * 0.3 : h * 0.12), x + w - 16 - cx - (cols ? 22 : 0), h, o);
   ctx.restore();
@@ -388,6 +416,12 @@ function designBrand(cfg, brand) {
   if (url) b = Object.assign({}, b, { qrDefault: url });
   return b;
 }
+/* Designs that already write the outlet's name in type. A logo that carries the name too would say it twice (1.36.0). */
+function writesName(kind, cfg, b) {
+  const n = s => String(s || '').trim().toLowerCase();
+  if (kind === 'frontpage') return !!n(b.outletName) && n(b.mastheadText || b.outletName) === n(b.outletName);
+  return kind === 'studio' && /^(editorial|quote-editorial)(-(dark|light|brand|ink))?$/.test(cfg.templateId || '');
+}
 function logoSource(b) {
   if (b.logoChoice === 'icon' && b.brandIcon) return b.brandIcon;
   if (b.logoChoice === 'primary') return b.logoPrimary;
@@ -397,13 +431,14 @@ function logoSource(b) {
 async function prepare(kind, cfg, brandEff) {
   brandEff = designBrand(cfg, brandEff);
   await ensureFonts(brandEff);
-  const logoImg = await loadImage(logoSource(brandEff));
+  const markImg = brandEff.brandIcon ? await loadImage(brandEff.brandIcon) : null;
+  const logoImg = brandEff.logoHasName && markImg && writesName(kind, cfg, brandEff) ? markImg : await loadImage(logoSource(brandEff));
   const wm = brandEff.watermark || {};
   const wmImg = !wm.on || wm.source === 'text' ? null : wm.source === 'icon' ? await loadImage(brandEff.brandIcon) : logoImg;
   const photos = kind === 'pulse' || kind === 'frontpage' ? cfg.slots.map(s => s && s.photo) : [cfg.photo];
   const imgs = await Promise.all(photos.map(p => p && p.src ? loadImage(p.src) : null));
-  const iconImg = kind === 'frontpage' && !logoImg ? await loadImage(MEDIARY_ASSETS.symbol) : null; // no logo yet: the Mediary icon stands in on a Frontpage
-  return { kind, cfg, b: brandEff, logoImg, iconImg, imgs, wmImg };
+  const iconImg = kind === 'frontpage' && !logoImg && !markImg ? await loadImage(MEDIARY_ASSETS.symbol) : null; // no logo yet: the Mediary icon stands in on a Frontpage
+  return { kind, cfg, b: brandEff, logoImg, markImg, iconImg, imgs, wmImg };
 }
 function drawPrepared(canvas, prep, scale) {
   const { w, h } = sizeOf(prep.kind, prep.cfg); scale = scale || 1;
@@ -412,7 +447,7 @@ function drawPrepared(canvas, prep, scale) {
   ctx.clearRect(0, 0, w, h);
   const warnings = [];
   const d = {
-    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, iconImg: prep.iconImg, imgs: prep.imgs,
+    ctx, W: w, H: h, b: prep.b, c: prep.b.colors, cfg: prep.cfg, logoImg: prep.logoImg, markImg: prep.markImg, iconImg: prep.iconImg, imgs: prep.imgs,
     font: (kind, size, weight, italic) => fontString(prep.b, kind, size, weight, italic),
     serif: (size, weight, italic) => (italic ? 'italic ' : '') + (weight || 700) + ' ' + size + 'px "Playfair Display",Georgia,"Liberation Serif","Times New Roman",serif',
     warn: m => { if (!warnings.includes(m)) warnings.push(m); }, warnings
@@ -432,7 +467,7 @@ function drawWatermark(d, img) {
   let w = d.W * pct, h, text = '';
   if (img) { h = w * img.naturalHeight / img.naturalWidth; const max = d.H * 0.25; if (h > max) { w *= max / h; h = max; } }
   else {
-    if (wm.source === 'icon') d.warn('No brand icon uploaded, so the watermark uses text.');
+    if (wm.source === 'icon') d.warn('No square logo uploaded, so the watermark uses text.');
     text = (wm.text || d.b.outletName || '').trim(); if (!text) return;
   }
   ctx.save(); ctx.globalAlpha = opacity;
@@ -461,6 +496,7 @@ function exportScale(kind, brand) {
   return (clamp(w, 300, 4000) / base) * (brand.exportQuality || 1);
 }
 async function exportBlob(kind, cfg, brandEff) {
+  await requireSquareLogo(); if (!brandEff.brandIcon && Brand.current.brandIcon) brandEff = Object.assign({}, brandEff, { brandIcon: Brand.current.brandIcon });
   await Ent.exportGate(kind, cfg);   // v1.10: counts the file against the plan, or refuses
   const c = document.createElement('canvas'); let s = exportScale(kind, brandEff);
   const sz = sizeOf(kind, cfg), maxDim = 8000; const big = Math.max(sz.w, sz.h) * s; if (big > maxDim) s *= maxDim / big;
@@ -470,6 +506,7 @@ async function exportBlob(kind, cfg, brandEff) {
 }
 /* PDF export: one page, the artwork fills the sheet (A4 for documents; other sizes keep their own proportions on a page 842 pt on the long side). */
 async function exportPdf(kind, cfg, brandEff) {
+  await requireSquareLogo(); if (!brandEff.brandIcon && Brand.current.brandIcon) brandEff = Object.assign({}, brandEff, { brandIcon: Brand.current.brandIcon });
   await Ent.exportGate(kind, cfg);
   const c = document.createElement('canvas'), s = Math.max(1, Math.min(2, exportScale(kind, brandEff))); await renderTo(c, kind, cfg, brandEff, s);
   const jpg = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PDF export failed — try a lower export quality in Brand Settings.')), 'image/jpeg', 0.93)), data = new Uint8Array(await jpg.arrayBuffer());

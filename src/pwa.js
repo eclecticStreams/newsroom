@@ -23,7 +23,16 @@ const PWA = {
       el('div', { class: 'row end' }, el('button', { class: 'btn pri', onclick: () => ov.remove() }, 'Done'))));
     document.body.append(ov);
   },
-  paint() { $$('[data-install]').forEach(b => { b.style.display = PWA.canInstall() ? '' : 'none'; }); },
+  paint() { $$('[data-install]').forEach(b => { b.style.display = PWA.canInstall() ? '' : 'none'; }); PWA.invite(); },
+  /* 1.36.0: ask people to install, so nobody has to find it in the menu. "Not now" keeps it away for two weeks. */
+  snoozed() { try { return Date.now() - (+localStorage.getItem('pp_install_later') || 0) < 14 * 864e5; } catch (e) { return false; } },
+  snooze() { try { localStorage.setItem('pp_install_later', String(Date.now())); } catch (e) { } },
+  invite() {
+    const on = PWA.canInstall() && !ANDROID_APP && !PWA.snoozed();
+    PWA.bar('installbar', on, el('span', {}, 'Install Mediary and open it like any other app.'),
+      el('button', { class: 'btn sm pri', onclick: () => { PWA.snooze(); PWA.invite(); PWA.install(); } }, 'Install'),
+      el('button', { class: 'btn sm ghost', onclick: () => { PWA.snooze(); PWA.invite(); } }, 'Not now'));
+  },
   bar(id, on, ...body) {
     let b = document.getElementById(id);
     if (!on) { if (b) b.remove(); return; }
@@ -70,4 +79,4 @@ window.addEventListener('online', () => PWA.offline());
 window.addEventListener('offline', () => PWA.offline());
 window.addEventListener('hashchange', () => PWA.more(false));
 window.addEventListener('keydown', e => { if (e.key === 'Escape') PWA.more(false); });
-window.addEventListener('load', () => { PWA.offline(); PWA.register(); });
+window.addEventListener('load', () => { PWA.offline(); PWA.register(); setTimeout(() => PWA.paint(), 1500); });

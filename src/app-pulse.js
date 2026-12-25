@@ -75,9 +75,9 @@ function viewBrand(m) {
   }
   function iconBox() {
     const host = el('div', { style: 'margin-top:12px' });
-    const draw = () => host.replaceChildren(el('b', {}, 'Brand icon (square mark, optional)'), el('div', { class: 'logo-prev' }, B.brandIcon ? el('img', { src: B.brandIcon, alt: 'Brand icon' }) : el('span', { class: 'muted small' }, 'None')),
-      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B.brandIcon = await fileToDataURL(f, 500, true); draw(); persist(); toast('Brand icon updated', 's'); } catch (er) { toast(er.message, 'e'); } } }).click() }, B.brandIcon ? 'Replace icon' : 'Upload icon'),
-        B.brandIcon ? el('button', { class: 'btn sm ghost', onclick: () => { B.brandIcon = null; draw(); persist(); } }, 'Remove') : null));
+    const draw = () => host.replaceChildren(el('b', {}, 'Square logo (required)'), el('div', { class: 'logo-prev' }, B.brandIcon ? el('img', { src: B.brandIcon, alt: 'Square logo' }) : el('span', { class: 'muted small' }, 'Not added yet')),
+      el('p', { class: B.brandIcon ? 'muted small' : 'warnbox small', style: 'margin:6px 0' }, B.brandIcon ? 'Used on the Frontpage, graphics and your reader app.' : 'You need this before you can download graphics. Square, at least 300 × 300 (800 × 800 is best).'),
+      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { B.brandIcon = await readSquareLogo(f); draw(); persist(); toast('Square logo updated', 's'); } catch (er) { toast(er.message, 'e'); } } }).click() }, B.brandIcon ? 'Replace square logo' : 'Upload square logo')));
     draw(); return host;
   }
   function copyCard() {
@@ -152,11 +152,11 @@ function viewBrand(m) {
   m.append(el('div', { class: 'two brandgrid' }, el('div', {},
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Logos'), el('div', { class: 'cols2' }, logoBox('logoPrimary', 'Primary logo (for dark backgrounds)', false), logoBox('logoAlt', 'Alternative logo (optional)', true)),
       slider('Logo display size', B.logoScale, 50, 160, 1, v => { B.logoScale = v; persist(); }, v => v + '%'),
-      chk('useAltLogo', 'Use the alternative logo by default'), iconBox()),
+      chk('logoHasName', 'My logo already includes our name (don’t write it twice)'), chk('useAltLogo', 'Use the alternative logo by default'), iconBox()),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Watermark'),
       el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'Adds your mark on top of every new graphic. Each design can switch it off.'),
       sub('watermark', 'on', 'Show a watermark', 'checkbox'),
-      el('div', { class: 'cols2' }, sub('watermark', 'source', 'Watermark uses', [['logo', 'Logo'], ['icon', 'Brand icon'], ['text', 'Text']]), sub('watermark', 'position', 'Position', [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right'], ['center', 'Centre']])),
+      el('div', { class: 'cols2' }, sub('watermark', 'source', 'Watermark uses', [['logo', 'Logo'], ['icon', 'Square logo'], ['text', 'Text']]), sub('watermark', 'position', 'Position', [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right'], ['center', 'Centre']])),
       sub('watermark', 'text', 'Watermark text (when using text)', 'text', 'Left empty, your outlet’s name is used'),
       slider('Watermark size', B.watermark.size, 5, 40, 1, v => { B.watermark = Object.assign({}, B.watermark, { size: v }); persist(); }, v => v + '% of width'),
       slider('Watermark opacity', Math.round(B.watermark.opacity * 100), 10, 100, 5, v => { B.watermark = Object.assign({}, B.watermark, { opacity: v / 100 }); persist(); }, v => v + '%')),
@@ -164,7 +164,7 @@ function viewBrand(m) {
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand identity'), txt('outletName', 'Outlet name', 'shown in the default logo and graphic labels'), (B.logoPrimary || B.logoAlt) ? el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => findColours('logoPrimary') }, '🎨 Find colours in my logo')) : null, palHost, el('div', { class: 'colorrow' }, colorIn('primary', 'Primary'), colorIn('secondary', 'Secondary'), colorIn('accent', 'Accent'), colorIn('background', 'Background')),
       el('div', { class: 'cols2' }, selIn('fontHead', 'Headline font', FONT_CHOICES.head), selIn('headWeight', 'Headline weight', [[500, 'Medium 500'], [600, 'Semi-bold 600'], [700, 'Bold 700'], [800, 'Extra-bold 800']], true)),
       el('div', { class: 'cols2' }, selIn('fontBody', 'Body font', FONT_CHOICES.body), selIn('bodyWeight', 'Body weight', [[400, 'Regular 400'], [500, 'Medium 500'], [600, 'Semi-bold 600']], true)),
-      txt('tagline', 'Default tagline'), el('div', { class: 'cols3' }, txt('labelIndividual', 'News graphic label'), txt('mastheadText', 'Frontpage masthead'), txt('pulseLeadLabel', 'Pulse lead label')),
+      txt('tagline', 'Default tagline'), el('div', { class: 'cols3' }, txt('labelIndividual', 'News graphic label'), txt('mastheadText', 'Frontpage masthead'), txt('pulseLeadLabel', 'Frontpage lead label')),
       el('div', { class: 'cols2' }, txt('pulseSubLabel', 'Supporting label'), txt('moreUpdatesLabel', '“More updates” label'))),
     el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Brand Kit v2 · Graphic Studio'),
       el('p', { class: 'muted small', style: 'margin:-6px 0 12px' }, 'These feed every Studio template. Light and dark surfaces are used by the Light and Ink/Dark tones.'),

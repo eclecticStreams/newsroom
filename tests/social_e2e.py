@@ -14,7 +14,7 @@ def check(ok, name):
 def newpage(br, w=1400, h=900):
     ctx = br.new_context(viewport={'width': w, 'height': h}, accept_downloads=True); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
     ctx.route(re.compile(r'^https?://(?!localhost)'), lambda r: (outside.append(r.request.url) if 'fonts.g' not in r.request.url else None, r.abort()))
-    ctx.add_init_script("window.PP_CLOUD_TEST={url:'http://localhost:54321',key:'sb_publishable_test'}")
+    ctx.add_init_script('window.PP_SKIP_MARK=true;'); ctx.add_init_script("window.PP_CLOUD_TEST={url:'http://localhost:54321',key:'sb_publishable_test'}")
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); return ctx, pg
 def signup(pg):
     pg.goto(URL); pg.wait_for_selector('#gate'); pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada')

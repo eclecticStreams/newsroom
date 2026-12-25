@@ -26,7 +26,9 @@
     labelTag(d, 55, 162, cfg.label || defaultLabel(d), { h: 58, size: 34, slashes: true, maxW: 330 });
     // headline
     const hl = fitBlock(d, cfg.headline, { w: 495, h: 655, kind: 'head', weight: 700, start: 112, min: 50, lh: 0.93, upper: true, label: 'Headline' });
-    ctx.fillStyle = '#fff'; drawLines(ctx, hl, 26, 222, 'left');
+    ctx.fillStyle = '#fff';
+    const stack = !hl.truncated && hl.lines.length * hl.lh < 655 * 0.82 ? fillStack(d, cfg.headline, { w: 495, h: 655, cap: 200 }) : null;
+    if (stack && stack.h > hl.lines.length * hl.lh) drawStack(d, stack, 26, 222 + Math.max(0, (655 - stack.h) / 2), {}); else drawLines(ctx, hl, 26, 222, 'left');
     // photo with curved red border
     const px = 540, py = 192, pw = W - px, ph = 746;
     const path = () => rr(ctx, px, py, pw + 40, ph, [120, 0, 0, 0]);

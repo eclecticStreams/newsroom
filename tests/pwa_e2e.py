@@ -14,7 +14,7 @@ def check(ok, name):
     if not ok: fails.append(name)
 def page(br, cloud, **kw):
     ctx = br.new_context(**kw); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
-    ctx.add_init_script("window.PP_CLOUD_TEST=" + json.dumps({'url': 'http://localhost:54321', 'key': 'sb_publishable_test'} if cloud else {'url': '', 'key': ''}))
+    ctx.add_init_script('window.PP_SKIP_MARK=true;'); ctx.add_init_script("window.PP_CLOUD_TEST=" + json.dumps({'url': 'http://localhost:54321', 'key': 'sb_publishable_test'} if cloud else {'url': '', 'key': ''}))
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); return ctx, pg
 CACHED = "async()=>{const out=[];for(const k of await caches.keys())for(const r of await (await caches.open(k)).keys())out.push(r.url);return out}"
 def controlled(pg): pg.wait_for_function('navigator.serviceWorker.controller !== null', timeout=15000)

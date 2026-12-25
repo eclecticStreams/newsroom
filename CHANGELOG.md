@@ -1,4 +1,13 @@
 # Changelog
+## 1.36.0
+- Readers and staff are now asked to install, without looking through a menu.
+- **Square logo required** before graphics can be downloaded. New option: **My logo already includes our name**, so the name is not written twice.
+- Installed app opens from its saved copy and no longer waits for web fonts before the first screen.
+- News list fits phones. "Pulse" is now "Frontpage". The unused "Eligible for The Frontpage" switch is gone.
+- Classic news graphic: short headlines now fill their column; the footer message is no longer printed twice.
+- Sample greetings are signed with the outlet's name, not Mediary.
+- No database change.
+
 ## 1.35.0
 - Five new public-site styles (Broadsheet, Magazine, Wire, Night, Tabloid) beside Classic. Choose in **Brand Settings > Public site style**; **Preview** shows a style on the live site before choosing.
 - No database change.

@@ -10,7 +10,7 @@ const Guide = {
   steps() {
     const f = this.read(), cloud = Cloud.enabled() && Org.current && Org.current.id !== 'local', site = typeof hasOutletSite === 'function' && hasOutletSite() ? outletHomeUrl() : '';
     const list = [
-      { id: 'brand', title: 'Set up your brand', hint: 'Add your logo and colours once. Every graphic uses them.', href: '#brand', done: !!Brand.current.logoPrimary },
+      { id: 'brand', title: 'Set up your brand', hint: 'Add your square logo and colours once. Every graphic uses them.', href: '#brand', done: !!Brand.current.brandIcon },
       { id: 'story', title: 'Write your first story', hint: 'A headline, a photo and a few lines is enough to start.', href: '#news/edit/new', done: Stories.list.length > 0 },
       { id: 'graphic', title: 'Make a graphic', hint: 'Open the Graphic Studio and pick a template.', href: '#studio', done: Graphics.list.length > 0 },
       { id: 'publish', title: 'Publish a story', hint: 'Approve it, then Publish now, or schedule a time.', href: '#news', done: Stories.list.some(s => s.status === 'published') }];

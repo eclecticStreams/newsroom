@@ -154,12 +154,12 @@ function viewNews(m, args) {
   function paint() {
     const L = pg.apply(Stories.list.filter(s => (!f.q || (s.headline + ' ' + s.summary + ' ' + s.source + ' ' + s.body).toLowerCase().includes(f.q)) && (!f.status || s.status === f.status) && (!f.cat || s.category === f.cat) && (!f.who || (f.who === 'me' ? (!s.authorId || s.authorId === Perm.myId()) : s.authorName === f.who.slice(2))) && (!f.mp || (f.mp === 'yes') === !!s.includeInPulse)), paint, JSON.stringify(f));
     if (!L.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, Stories.list.length ? 'No stories match these filters' : 'No stories yet'), el('p', {}, Stories.list.length ? 'Try clearing the search or filters.' : 'Create your first story to get started.'))); return; }
-    pg.put(box, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Pulse') : null, el('th', {}, ''))),
+    pg.put(box, el('table', { class: 'newstable' }, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Story'), el('th', { class: 'hm' }, 'Date'), el('th', {}, 'Status'), Perm.canEdit() ? el('th', {}, 'Frontpage') : null, el('th', {}, ''))),
       el('tbody', {}, L.map(s => el('tr', { class: 'click', onclick: () => App.go('news/edit/' + s.id) },
         el('td', { style: 'width:78px' }, thumbImg(s.photo)),
         el('td', {}, el('b', {}, s.headline || '(untitled)'), el('div', { class: 'muted small' }, s.category + (s.authorName ? ' · by ' + s.authorName : '') + (s.source ? ' · ' + s.source : ''))),
         el('td', { class: 'hm muted' }, Dt.short(s.pubDate)), el('td', {}, statusChip(s.status, s)),
-        Perm.canEdit() ? el('td', {}, s.includeInPulse ? el('span', { class: 'chip mp' }, '✓ Included') : el('span', { class: 'muted small' }, '—')) : null,
+        Perm.canEdit() ? el('td', {}, s.includeInPulse ? el('span', { class: 'chip mp' }, '✓ On Frontpage') : el('span', { class: 'muted small' }, 'Not on Frontpage')) : null,
         el('td', { style: 'text-align:right;white-space:nowrap', onclick: e => e.stopPropagation() },
           el('button', { class: 'btn sm pri', onclick: () => App.go('editor/story/' + s.id) }, 'Generate Graphic'), ' ', Perm.canEdit() ? el('button', { class: 'btn sm', title: 'Open Graphic Studio with this story', onclick: () => App.go('studio/story/' + s.id) }, 'Studio') : null, ' ',
           publicStoryUrl(s) && s.rev === s.updatedAt ? el('a', { class: 'btn sm', href: publicStoryUrl(s), target: '_blank', rel: 'noopener', title: 'Open the story on your public site' }, 'View ↗') : null, ' ',
@@ -235,8 +235,7 @@ function viewStoryForm(m, id, asgId) {
       field('Planned publish date', el('input', { type: 'date', value: s.plannedDate || '', oninput: e => { s.plannedDate = e.target.value; } }), 'optional · shows on the Schedule'));
     if (s.reviewNote && ['draft', 'pending'].includes(orig.status)) c.append(el('div', { class: 'callout' }, el('b', {}, 'Editor’s note: '), s.reviewNote));
     if (Perm.canEdit()) {
-      c.append(field('Status', el('select', { onchange: e => { s.status = e.target.value; } }, Object.entries(STATUS).map(([v, l]) => okey(v, l)))), togMP,
-        el('div', { class: 'tog' + (s.frontpageEligible !== false ? ' on' : ''), role: 'switch', tabindex: 0, style: 'margin-top:10px', onclick: () => { s.frontpageEligible = s.frontpageEligible === false; draw(); } }, el('div', { class: 'sw' }), el('div', {}, el('b', { style: 'font-size:15.5px' }, 'Eligible for The Frontpage'), el('div', { class: 'muted small' }, 'Lets editors place this story in a newspaper edition.'))));
+      c.append(field('Status', el('select', { onchange: e => { s.status = e.target.value; } }, Object.entries(STATUS).map(([v, l]) => okey(v, l)))), togMP);
       if (!isNew) {
         const q = [];
         if (orig.status === 'pending') q.push(['Approve', 'approved', 'btn'], ['Request changes', 'draft', 'btn', true], ['Publish', 'published', 'btn pri']);
@@ -311,7 +310,7 @@ function viewEditor(m, args) {
     st = Stories.get(gr.storyId); cfg = clone(gr.cfg); ov = clone(gr.ov || {}); snapshot = gr.brand; useSnap = true;
   } else {
     st = Stories.get(id); if (!st) { m.append(el('div', { class: 'card empty' }, el('h3', {}, 'Story not found'), el('a', { class: 'btn', href: '#news' }, 'Back to News Manager'))); return; }
-    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || ((Brand.current.outletName || 'News') + ' update').toUpperCase(), dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: storyLink(st), byline: st.byline || '', showByline: !!st.byline };
+    cfg = { styleId: 0, headline: st.headline, summary: st.summary, label: Brand.current.labelIndividual || (((!Brand.current.logoHasName && Brand.current.outletName) || 'News') + ' update').toUpperCase(), dateISO: st.pubDate || todayISO(), photo: { src: st.photo || null, zoom: 1, x: 0, y: 0 }, url: storyLink(st), byline: st.byline || '', showByline: !!st.byline };
   }
   let dirty = !gr, savedOnce = false, busy = false, token = 0, lastWarn = [];
   const baseBrand = () => (useSnap && snapshot ? snapshot : Brand.current);

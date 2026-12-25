@@ -145,7 +145,7 @@ function studioEditor(m, o) {
     const b = baseBrand(), ov = cfg.brandOv || {};
     const set = (k, v) => { const o = Object.assign({}, cfg.brandOv); if (v === undefined) delete o[k]; else o[k] = v; cfg.brandOv = o; touch(); };
     const pick = (label, value, options, on) => field(label, el('select', { 'aria-label': label, onchange: e => on(e.target.value) }, options.map(([v, l]) => el('option', { value: v, selected: v === value }, l))));
-    const logos = [['', 'As in Brand Kit']].concat(b.logoPrimary ? [['primary', 'Primary logo']] : [], b.logoAlt ? [['alt', 'Alternative logo']] : [], b.brandIcon ? [['icon', 'Brand icon']] : []);
+    const logos = [['', 'As in Brand Kit']].concat(b.logoPrimary ? [['primary', 'Primary logo']] : [], b.logoAlt ? [['alt', 'Alternative logo']] : [], b.brandIcon ? [['icon', 'Square logo']] : []);
     const saved = Object.keys(PROFILE_NAMES).filter(k => (b.handles || {})[k]).map(k => [b.handles[k], `${PROFILE_NAMES[k]}: ${b.handles[k]}`]);
     const handleIn = el('input', { value: ov.handle || '', placeholder: b.handle || pretty(b.siteUrl) || 'e.g. @youroutlet', 'aria-label': 'Handle shown', oninput: e => set('handle', e.target.value || undefined) });
     const colour = (label, value, on) => field(label, el('input', { type: 'color', value, 'aria-label': label, oninput: e => on(e.target.value) }));

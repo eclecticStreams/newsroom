@@ -8,7 +8,7 @@ def get(path):
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server'])
-    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
+    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script('window.PP_SKIP_MARK=true;'); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto('http://localhost:8765/Mediary.html'); pg.wait_for_selector('#gate')
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada'); pg.locator('input[type=email]').fill('ada@pp.test'); pg.locator('input[type=password]').fill('password123'); pg.get_by_role('button',name='Create account').click()
@@ -30,7 +30,9 @@ try:
     q.goto(SITE+'/demogazette'); q.wait_for_function("navigator.serviceWorker.ready.then(()=>true)"); q.wait_for_function("!!navigator.serviceWorker.controller")
     ok(q.evaluate("navigator.serviceWorker.ready.then(r=>new URL(r.scope).pathname)")=='/demogazette','offline support is limited to this outlet')
     q.evaluate("(()=>{const e=new Event('beforeinstallprompt');e.prompt=()=>{window.asked=1};window.dispatchEvent(e)})()"); ok(q.locator('#getapp').is_visible(),'install button appears when the browser offers it')
-    q.locator('#getapp').click(); ok(q.evaluate("window.asked")==1,'the button opens the install prompt')
+    ok(q.locator('#installbar').is_visible() and 'Add Gazette' in q.inner_text('#installbar'),'readers are prompted to install, without opening any menu')
+    q.locator('#installbar').get_by_role('button',name='Install').click(); ok(q.evaluate("window.asked")==1 and q.locator('#installbar').count()==0,'the prompt installs and goes away')
+    q.evaluate("(()=>{const e=new Event('beforeinstallprompt');e.prompt=()=>{};window.dispatchEvent(e)})()"); ok(q.locator('#installbar').count()==0,'it is not asked again straight away')
     q.reload(); q.wait_for_selector('.mast'); pub.set_offline(True); site.terminate(); site.wait()
     q.goto(SITE+'/demogazette'); ok(q.locator('.mast').count()==1,'home page still opens offline')
     q.goto(SITE+'/demogazette/story/never-read'); ok('You are offline' in q.inner_text('body'),'unread page shows the offline note')

@@ -15,7 +15,7 @@ READY="!document.querySelector('#gate') && typeof Org!=='undefined' && Org.curre
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
-    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
+    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script('window.PP_SKIP_MARK=true;'); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     URL='http://localhost:8765/Mediary.html'; pg.goto(URL); pg.wait_for_selector('#gate')
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada Admin'); pg.locator('input[type=email]').fill('ada@pp.test'); pg.locator('input[type=password]').fill('password123'); pg.get_by_role('button',name='Create account').click()

@@ -11,7 +11,7 @@ ONLY=os.environ.get('ONLY_CASES');
 bad=[]; blank=[]
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server'])
-    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto('file://'+os.path.join(ROOT,'dist','Mediary.html')); pg.wait_for_selector('.nav')
     n=pg.evaluate("STUDIO.templates.length"); print('studio templates:',n,'| layouts:',pg.evaluate("Object.keys(STUDIO.layouts).length"),'| sizes:',pg.evaluate("STUDIO_SIZE_LIST.length"))

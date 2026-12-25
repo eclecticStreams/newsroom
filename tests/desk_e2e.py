@@ -12,7 +12,7 @@ def ok(c,m):
     print(('PASS ' if c else 'FAIL ')+m)
     if not c: fails.append(m)
 def newpage(b,name):
-    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
+    ctx=b.new_context(viewport={'width':1400,'height':900}); ctx.add_init_script('window.PP_SKIP_MARK=true;'); ctx.add_init_script(INIT); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg=ctx.new_page()
     pg.on('pageerror',lambda e:errs.append(name+' PAGEERR '+str(e))); return ctx,pg
 def signup(pg,email,name,pw='password123'):
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill(name)

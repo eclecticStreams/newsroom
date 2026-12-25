@@ -14,7 +14,7 @@ JS = """async ()=>{
  const icon=square('#00ff00'),logo=square('#ff0000');
  const wi=await run({brandIcon:icon,watermark:{on:true,source:'icon',position:'center',opacity:1,size:20}});
  r['icon watermark uses the icon']=wi.wm===icon&&wi.url!==plain.url;
- r['missing icon warns']=(await run({watermark:{on:true,source:'icon'}})).warn.some(w=>/No brand icon/.test(w));
+ r['missing icon warns']=(await run({watermark:{on:true,source:'icon'}})).warn.some(w=>/No square logo/.test(w));
  r['QR colour changes the code']=(await run({qrStyle:{color:'#5b10c0'}})).url!==plain.url;
  const pale=await run({qrStyle:{color:'#ffee88'}});
  r['pale QR colour falls back to black']=pale.url===plain.url&&pale.warn.some(w=>/too light/.test(w));
@@ -30,7 +30,7 @@ fails = []
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--no-proxy-server'])
     ctx = br.new_context(viewport={'width': 1360, 'height': 900}); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
-    pg = ctx.new_page(); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg = ctx.new_page(); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     def check(name, ok):
         print(('OK   ' if ok else 'FAIL ') + name)
         if not ok: fails.append(name)

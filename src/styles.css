@@ -224,3 +224,14 @@ body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],
 .styleopt .mini-wire{grid-template-columns:1fr 24px;grid-template-rows:5px repeat(3,1fr)}.mini-wire i:nth-child(1){background:var(--p)}.mini-wire i:nth-child(2){grid-column:1;background:#c9ccd4}.mini-wire i:nth-child(3){background:#888}
 .styleopt .mini-night{background:#101216;border-color:#101216}.mini-night i{background:#2b2f39}.mini-night i:nth-child(1){background:#000}
 .styleopt .mini-tabloid{grid-template-rows:14px 36px 1fr}.mini-tabloid i:nth-child(1){background:var(--p)}.mini-tabloid i:nth-child(2){background:var(--s)}.mini-tabloid i:nth-child(n+3){border-top:4px solid #111}
+
+/* News list on phones (1.36.0): one card per story instead of a six-column table */
+@media(max-width:760px){
+  .newstable,.newstable tbody{display:block;width:100%}.newstable thead{display:none}
+  .newstable tr{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .newstable td{display:block;padding:0;border:0;width:auto!important;text-align:left!important;white-space:normal!important;grid-column:2;min-width:0;overflow-wrap:anywhere}
+  .newstable td:first-child{grid-column:1;grid-row:1 / span 3}.newstable td:first-child img,.newstable td:first-child>*{max-width:64px}
+  .newstable td:nth-child(3){display:none}.newstable td:nth-child(n+4){margin-top:6px}
+  .newstable td:last-child{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .toolbar>*{flex:1 1 140px}.toolbar .grow{flex-basis:100%}.toolbar select,.toolbar input{width:100%;min-width:0}
+}

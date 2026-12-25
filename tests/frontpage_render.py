@@ -10,7 +10,7 @@ NS=[int(x) for x in os.environ.get('FP_N','3,6,10').split(',')]; TONES=os.enviro
 bad=[]; blank=[]; seen=0
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server'])
-    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto('file://'+os.path.join(ROOT,'dist','Mediary.html')); pg.wait_for_selector('.nav')
     print('styles:',pg.evaluate("FRONTPAGE_STYLES.length"),'| ids ok:',pg.evaluate("FRONTPAGE_STYLES.every((s,i)=>s&&s.id===i)"))

@@ -215,4 +215,8 @@ async function viewTeam(m) {
     } else invBox.remove();
   } catch (e) { box.replaceChildren(el('div', { class: 'empty' }, isNetErr(e) ? 'You are offline.' : e.message)); invBox.remove(); }
 }
-document.addEventListener('DOMContentLoaded', boot);
+document.addEventListener('DOMContentLoaded', () => {
+  // the "Opening Mediary…" cover goes as soon as there is something to use, and never stays longer than a few seconds
+  const done = () => { const s = document.getElementById('starting'); if (s) s.remove(); };
+  const t = setTimeout(done, 6000); boot().catch(e => console.error(e)).finally(() => { clearTimeout(t); done(); });
+});

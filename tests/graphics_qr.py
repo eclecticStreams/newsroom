@@ -15,7 +15,7 @@ fails = 0
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox','--no-proxy-server'])
     ctx = br.new_context(); ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
-    pg = ctx.new_page(); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg = ctx.new_page(); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(URL); pg.wait_for_selector('.nav')
     for s in range(6):
         a = img(pg.evaluate(JS, [s, True])); b = img(pg.evaluate(JS, [s, False]))

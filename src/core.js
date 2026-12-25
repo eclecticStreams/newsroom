@@ -5,7 +5,7 @@
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.35.0" };
+const PP = { VERSION: "1.36.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -87,7 +87,7 @@ const DEFAULT_BRAND = {
   showBell: true, showFooter: true, showQR: true, showSocials: false,
   exportWidthIndividual: 1024, exportWidthPulse: 1149, exportQuality: 2, exportFormat: 'png',
   /* Brand Kit v3 (1.23.0). Every default leaves existing graphics unchanged. */
-  brandIcon: null, handles: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
+  brandIcon: null, logoHasName: false, handles: { facebook: '', x: '', instagram: '', youtube: '', tiktok: '' },
   qrMode: 'custom', qrStyle: { color: '#000000' },
   /* 1.34.0: lets readers install the outlet's public site as an app. The icons are made in Brand Settings and uploaded like logos. */
   siteApp: { on: false, name: '', bg: 'brand', icon192: '', icon512: '' },
@@ -104,7 +104,7 @@ const SITE_STYLES = [
   ['tabloid', 'Tabloid', 'Bold colour and large capitals']
 ];
 /* What "copy from another outlet" takes: the look only. Names, contacts, handles and links stay with each outlet. */
-const BRAND_LOOK_KEYS = ['logoPrimary', 'logoAlt', 'useAltLogo', 'logoScale', 'brandIcon', 'colors', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'qrStyle', 'watermark', 'siteStyle'];
+const BRAND_LOOK_KEYS = ['logoPrimary', 'logoAlt', 'useAltLogo', 'logoScale', 'brandIcon', 'logoHasName', 'colors', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'qrStyle', 'watermark', 'siteStyle'];
 const PROFILE_NAMES = { facebook: 'Facebook', x: 'X / Twitter', instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok' };
 const FONT_CHOICES = {
   head: ['Barlow Condensed', 'Oswald', 'Bebas Neue', 'Anton', 'Archivo Narrow', 'Roboto Condensed', 'Playfair Display', 'Georgia', 'Impact', 'Arial Narrow'],
@@ -146,6 +146,29 @@ function loadImage(src) {
 /* Read a file, downscale so its long edge <= max, return a data URL. */
 /* opts.photo: story photographs for the public site are always re-encoded as JPEG (~80%) at <= max px on the long edge, to protect
    storage and bandwidth. A small JPEG that is already within the size limit is kept as it is. */
+/* 1.36.0: the square logo. Graphics, the Frontpage and the reader app all use it, so it must be square-ish and sharp. */
+async function readSquareLogo(file) {
+  const src = await fileToDataURL(file, 800, true), img = await loadImage(src), w = img && img.naturalWidth, h = img && img.naturalHeight;
+  if (!w || !h) throw new Error('That image could not be read.');
+  if (Math.max(w, h) / Math.min(w, h) > 1.25) throw new Error('That logo is not square. Use your mark or a square version of your logo.');
+  if (file.type !== 'image/svg+xml' && Math.max(w, h) < 300) throw new Error('That logo is too small to print clearly. Use at least 300 × 300, ideally 800 × 800.');
+  if (w === h) return src;
+  const c = document.createElement('canvas'); c.width = c.height = Math.max(w, h); c.getContext('2d').drawImage(img, (c.width - w) / 2, (c.height - h) / 2);
+  return c.toDataURL('image/png');
+}
+/* No graphic leaves without the square logo: editors are asked for it there and then. (PP_SKIP_MARK is set by automated tests.) */
+function requireSquareLogo() {
+  if (window.PP_SKIP_MARK || Brand.current.brandIcon) return Promise.resolve();
+  if (!Perm.canEdit()) return Promise.reject(new Error('Your newsroom needs its square logo first. Ask the owner or an editor to add it in Brand Settings.'));
+  return new Promise((resolve, reject) => {
+    const msg = el('p', { class: 'muted small', role: 'status' }), ov = el('div', { class: 'modal-ov', id: 'needmark' });
+    const pick = () => el('input', { type: 'file', accept: 'image/*', onchange: async e => { const f = e.target.files[0]; if (!f) return; try { Brand.current.brandIcon = await readSquareLogo(f); await Brand.save(); ov.remove(); toast('Square logo saved', 's'); resolve(); } catch (er) { msg.textContent = er.message; } } }).click();
+    ov.append(el('div', { class: 'modal' }, el('h3', {}, 'Add your square logo first'),
+      el('p', { class: 'muted' }, 'It keeps your graphics and Frontpage clear and professional. You only do this once. A square PNG, 800 × 800, works best.'), msg,
+      el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => { ov.remove(); reject(new Error('Add your square logo to download graphics.')); } }, 'Cancel'), el('button', { class: 'btn pri', id: 'needmark-up', onclick: pick }, 'Upload square logo'))));
+    document.body.append(ov);
+  });
+}
 function fileToDataURL(file, max, keepAlpha, opts) {
   return new Promise((res, rej) => {
     if (!file || !/^image\//.test(file.type)) return rej(new Error('That file is not an image.'));

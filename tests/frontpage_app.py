@@ -7,7 +7,7 @@ ok=True
 def chk(n,c):
     global ok; print(('PASS ' if c else 'FAIL ')+n); ok=ok and bool(c)
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server']); pg=b.new_page(viewport={'width':1500,'height':1000}); pg.route(re.compile(r'fonts\.'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    b=p.chromium.launch(args=['--no-sandbox','--no-proxy-server']); pg=b.new_page(viewport={'width':1500,'height':1000}); pg.route(re.compile(r'fonts\.'),lambda r:r.abort()); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto('file://'+ROOT+'/dist/Mediary.html'); pg.wait_for_selector('.nav')
     chk('nav says The Frontpage','The Frontpage' in pg.inner_text('[data-nav=pulse]'))

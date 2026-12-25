@@ -11,7 +11,7 @@ BRANDS={'default':{}, 'yellow':{'colors':{'primary':'#ffd400','secondary':'#0a13
 bad=[]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
-    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto('file://'+os.path.join(ROOT,'dist','Mediary.html')); pg.wait_for_selector('.nav')
     n=pg.evaluate("STYLES.length"); print('news styles:',n,'| pulse styles:',pg.evaluate("PULSE_STYLES.length"),'| templates:',pg.evaluate("Object.keys(TEMPLATES.individual).length"))
@@ -39,7 +39,7 @@ PCASES={
  'nolead':[None,PS('Fuel price falls by 12 percent in Lagos'),PS('Super Eagles name squad for Ghana friendly')]}
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--no-proxy-server'])
-    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
+    pg=b.new_page(); pg.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'),lambda r:r.abort()); pg.add_init_script('window.PP_SKIP_MARK=true;'); pg.add_init_script("window.PP_CLOUD_TEST={url:'',key:''}")
     errs2=[]; pg.on('pageerror',lambda e:errs2.append(str(e)))
     pg.goto('file://'+os.path.join(ROOT,'dist','Mediary.html')); pg.wait_for_selector('.nav')
     pn=pg.evaluate("Object.keys(TEMPLATES.pulse).length"); print('pulse templates:',pn)
