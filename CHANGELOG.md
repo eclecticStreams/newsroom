@@ -1,4 +1,11 @@
 # Changelog
+## 1.38.0
+- **Owner Console > Occasions:** schedule a temporary Mediary logo, a dashboard banner and a greeting with a start and end (Lagos time). It goes back to normal by itself.
+- Greetings can go to everyone's Notifications and email.
+- **Birthdays:** people add day and month under My Profile (or the owner adds them). Wishes go automatically on the day, or by button, with a dashboard banner and email.
+- New email choice: **greetings and announcements**.
+- **Database update:** run `supabase/migrate-1.37-to-1.38.sql`.
+
 ## 1.37.0
 - **Report this story** on every public story page. The reader picks a reason and can add details and a contact. No account and no scripts needed.
 - Editors and the owner of the outlet are notified (and emailed), and handle reports under **Reader reports**. Nothing is taken down automatically.

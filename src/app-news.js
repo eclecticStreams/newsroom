@@ -101,6 +101,7 @@ function route() {
   const need = PAGE_FEATURE[page], closed = need && Ent.off(need), notInPlan = !closed && (page === 'meme' || page === 'social') && !Ent.feature(page);
   if (closed || notInPlan) { main.append(el('div', { class: 'card empty', 'data-closed': need }, el('h3', {}, closed ? 'Not available at the moment' : 'Not included in your plan'), el('p', { class: 'muted' }, closed ? 'This feature is switched off. Your saved work is kept.' : storeText('Upgrade your plan to use this. Your saved work is kept.')), el('a', { class: 'btn', href: notInPlan && !ANDROID_APP ? '#plan' : '#dashboard' }, notInPlan && !ANDROID_APP ? 'See plans' : 'Back to dashboard'))); return; }
   try { (map[page] || viewDashboard)(main, parts.slice(1)); } catch (e) { console.error(e); main.append(el('div', { class: 'card' }, el('h3', {}, 'Something went wrong'), el('p', { class: 'muted' }, e.message))); }
+  if (page === 'dashboard') { Occasion.paint(); Occasion.load(); }
 }
 
 /* ---------- dashboard ---------- */

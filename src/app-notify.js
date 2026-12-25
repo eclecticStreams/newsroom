@@ -45,13 +45,16 @@ async function viewNotifications(m) {
     items.length ? el('div', {}, items.map(n => el('button', { class: 'notif-row' + (n.read_at ? '' : ' unread'), onclick: () => open(n) },
       el('span', { class: 'ndot' }), el('span', { class: 'nmain' }, el('b', {}, n.title), n.body ? el('span', { class: 'muted small' }, n.body) : null), el('span', { class: 'muted small nwhen' }, notifWhen(n.created_at)))))
       : el('p', { class: 'muted' }, 'Nothing yet. Payment receipts, renewal reminders and assignments will appear here.'));
+  const ann = el('input', { type: 'checkbox', checked: d.prefs.email_announcements !== false });
+  ann.onchange = async () => { try { await Rest.rpc('set_announcement_email', { on_off: ann.checked }); toast('Saved', 's'); } catch (e) { toast(e.message, 'e'); } };
   const rem = el('input', { type: 'checkbox', checked: d.prefs.email_reminders !== false }), act = el('input', { type: 'checkbox', checked: d.prefs.email_activity !== false });
   const save = async () => { try { await Rest.rpc('set_notification_prefs', { reminders: rem.checked, activity: act.checked }); toast('Saved', 's'); } catch (e) { toast(e.message, 'e'); } };
   rem.onchange = act.onchange = save;
   m.append(el('div', { class: 'card notif-prefs', style: 'margin-top:16px' }, el('h3', {}, 'Email settings'),
     el('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'Payment receipts are always emailed to you. You can switch the rest off; they still show here.'),
     el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, rem, 'Email me renewal and plan-ending reminders'),
-    el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, act, 'Email me about assignments')),
+    el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, act, 'Email me about assignments'),
+    d.prefs.email_announcements === undefined ? null : el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' }, ann, 'Email me greetings and announcements')),
     el('p', { class: 'muted small', style: 'margin-top:14px' }, 'Need help? ', el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener' }, 'Help and support ↗'), ' · ', el('a', { href: siteLink('/terms'), target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', el('a', { href: siteLink('/privacy'), target: '_blank', rel: 'noopener' }, 'Privacy'), ' · ', el('a', { href: siteLink('/refunds'), target: '_blank', rel: 'noopener' }, 'Refunds')));
 }
 

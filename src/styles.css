@@ -235,3 +235,12 @@ body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],
   .newstable td:last-child{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .toolbar>*{flex:1 1 140px}.toolbar .grow{flex-basis:100%}.toolbar select,.toolbar input{width:100%;min-width:0}
 }
+/* occasions (1.38.0) */
+.occ-wrap{display:grid;gap:10px;margin:0 0 16px}
+.occ{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);border-left:5px solid #8b5cf6;background:#1a1646;color:#fff}
+.occ-text{flex:1;min-width:0;overflow-wrap:anywhere}.occ b{font-size:17px}.occ p{margin:4px 0 0;opacity:.9;white-space:pre-wrap}
+.occ-x{background:none;border:0;color:inherit;cursor:pointer;font-size:14px;opacity:.7;padding:4px}
+.occ-christmas{background:#0f3a2b;border-left-color:#e0453f}.occ-newyear{background:#14163a;border-left-color:#f2c14e}.occ-birthday{background:#3a1540;border-left-color:#ff8ac4}.occ-notice{background:#111f4a;border-left-color:#6ea8fe}
+.occ-logo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px}.occ-logo img{max-height:52px;max-width:220px;background:#070c24;border:1px solid var(--line);border-radius:6px;padding:8px}
+.brandmark img{max-width:170px;object-fit:contain;object-position:left center}
+.occ-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}

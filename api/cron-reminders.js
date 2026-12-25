@@ -23,14 +23,15 @@ function makeHandler(deps) {
       let trials = { skipped: true }; try { trials = await core.rpc('trial_sweep', { secret: D.env.BILLING_DB_SECRET }, null); } catch (e) { trials = { error: e.message }; }   // trial ending reminders and ending
       let sched = { skipped: true }; try { sched = { published: Number(await D2.publishDue()) || 0 }; } catch (e) { sched = { error: e.message }; }   // scheduled stories (safety net: the site and app also do this)
       const sweep = await core.rpc('notifications_sweep', { secret: D.env.BILLING_DB_SECRET }, null);
+      let occasions = { skipped: true }; try { occasions = { sent: Number(await core.rpc('occasions_sweep', { secret: D.env.BILLING_DB_SECRET }, null)) || 0 }; } catch (e) { if (e.status !== 404) occasions = { error: e.message }; }   // greetings and birthdays due today
       let mailOut = { configured: core.mail.configured(), claimed: 0, sent: 0, failed: 0 };
-      if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 60 });
-      const fails = []; [['automatic renewals', renew], ['founding sweep', founding], ['trial sweep', trials], ['scheduled publishing', sched]].forEach(x => { if (x[1] && x[1].error) fails.push({ job: x[0], error: x[1].error }); });
+      if (mailOut.configured) mailOut = await core.mail.flush(core.rpc, { max: 90 });
+      const fails = []; [['automatic renewals', renew], ['founding sweep', founding], ['trial sweep', trials], ['scheduled publishing', sched], ['greetings and birthdays', occasions]].forEach(x => { if (x[1] && x[1].error) fails.push({ job: x[0], error: x[1].error }); });
       if (mailOut.failed > 0) fails.push({ job: 'email sending', error: mailOut.failed + ' email(s) could not be sent' });
       if (renew && renew.errors > 0) fails.push({ job: 'automatic renewals', error: renew.errors + ' renewal(s) hit a system error' });
       let health = null; try { health = await core.rpc('ops_digest', { secret: D.env.BILLING_DB_SECRET }, null); } catch (e) { fails.push({ job: 'health summary', error: e.message }); }
       const alert = await core.alerts.digest(fails, health);
-      return out(200, { alert, renewals: renew, founding, trials, scheduled: sched, reminders_created: sweep && sweep.created, email: mailOut });
+      return out(200, { alert, renewals: renew, founding, trials, scheduled: sched, occasions, reminders_created: sweep && sweep.created, email: mailOut });
     } catch (e) { return out(500, { message: e.message || 'Server error' }); }
   };
 }

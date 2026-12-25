@@ -17,7 +17,7 @@ function makeHandler(deps) {
       if (req.method !== 'POST') return out(405, { message: 'Method not allowed' });
       const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return out(401, { message: 'Sign in first' });
       const jwt = m[1];
-      const LIMITS = { checkout: [10, 600], verify: [30, 600], cards_sync: [10, 600] };   // per person, per 10 minutes
+      const LIMITS = { checkout: [10, 600], verify: [30, 600], cards_sync: [10, 600], mail_flush: [20, 600] };   // per person, per 10 minutes
       if (LIMITS[body.op] && !await core.allow('billing_' + body.op, LIMITS[body.op][0], LIMITS[body.op][1], jwt)) return out(429, { message: 'Too many attempts. Please wait a few minutes and try again.' });
       if (body.op === 'checkout') {
         const args = { plan: String(body.plan || ''), cyc: String(body.cycle || ''), auto_renew: body.auto_renew === true };
@@ -40,6 +40,8 @@ function makeHandler(deps) {
         return out(200, { status: r.status, receipt_no: r.receipt_no || null, period_end: r.period_end || null, plan_id: r.plan_id || null });
       }
       if (body.op === 'cards_sync') { const n = await core.retireCards(); return out(200, { retired: n }); }   // after "remove card": tell Paystack now instead of waiting for the daily job
+      if (body.op === 'mail_flush') { await rpc('platform_email_status', {}, jwt);   // the database refuses anyone but the platform owner
+        return out(200, await core.flushEmail(30)); }
       return out(400, { message: 'Unknown request' });
     } catch (e) { if (!e.status || e.status >= 500 && e.status !== 503) await core.alerts.report('billing error', (req.body && req.body.op || 'request') + ': ' + (e.message || 'unknown'));
       return out(e.status === 401 || e.status === 403 || e.status === 503 ? e.status : e.status === 400 || e.status === 409 ? 400 : 500, { message: e.message || 'Server error' }); }

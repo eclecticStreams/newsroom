@@ -291,6 +291,11 @@ with checks(area, what, ok) as (
   select '1.37.0', 'story reports are locked and reached only by functions', (select relrowsecurity from pg_class where oid = to_regclass('public.story_reports')) and not has_table_privilege('anon', 'public.story_reports', 'select') and not has_table_privilege('authenticated', 'public.story_reports', 'select')
   union all
   select '1.37.0', 'readers can report, only signed-in people can read reports', has_function_privilege('anon', 'public.report_story(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.story_reports_list(uuid)', 'execute')
+  -- 1.38.0 occasions and birthdays
+  union all
+  select '1.38.0', 'occasion and birthday tables are locked', (select count(*) = 3 and bool_and(c.relrowsecurity) and not bool_or(has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select')) from pg_class c where c.oid in (to_regclass('public.platform_occasions'), to_regclass('public.birthdays'), to_regclass('public.birthday_wishes')))
+  union all
+  select '1.38.0', 'only the server and the app can send greetings', not has_function_privilege('authenticated', 'public.announce(uuid,text,text,text,text,boolean)', 'execute') and not has_function_privilege('authenticated', 'public.birthday_give(uuid,text,text,boolean)', 'execute') and not has_function_privilege('anon', 'public.platform_occasion_save(jsonb)', 'execute') and (select prosrc like '%assert_platform_admin%' from pg_proc where oid = to_regprocedure('public.platform_occasion_save(jsonb)'))
   -- indexes and photo storage
   union all
   select 'indexes', 'index ' || i, to_regclass('public.' || i) is not null from unnest(array['stories_org_status_date','stories_public_category','stories_public_slug']) i

@@ -4,7 +4,7 @@ const OPTS = { migrated: 'cloudMigrated' };
 const MT_MARK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7h6"/></svg>';
 /* Real Mediary logo (from the brand guide) — reversed (white wordmark) for the dark interface. */
 function mtBrandmark(big) {
-  return el('div', { class: 'brandmark' + (big ? ' big' : '') }, el('img', { src: MEDIARY_ASSETS.logoReversed, alt: 'Mediary', style: `height:${big ? 52 : 30}px;width:auto;display:block` }));
+  return el('div', { class: 'brandmark' + (big ? ' big' : '') }, el('img', { src: (typeof Occasion !== 'undefined' && Occasion.logo()) || MEDIARY_ASSETS.logoReversed, alt: 'Mediary', style: `height:${big ? 52 : 30}px;width:auto;display:block` }));
 }
 
 function renderSyncBadge() {
@@ -158,6 +158,7 @@ async function openOutlet(org, legacyToCopy, keepHash) {
   if (Cloud.enabled() && Auth.session) Rest.rpc('touch_seen', {}).catch(() => { });
   if (typeof Bill !== 'undefined') Bill.handleReturn();
   if (typeof Notif !== 'undefined') Notif.start();
+  Occasion.load(true);
 }
 async function startApp() {
   renderShell();
@@ -216,6 +217,7 @@ async function viewTeam(m) {
   } catch (e) { box.replaceChildren(el('div', { class: 'empty' }, isNetErr(e) ? 'You are offline.' : e.message)); invBox.remove(); }
 }
 document.addEventListener('DOMContentLoaded', () => {
+  Occasion.load();   // a temporary logo also shows on the sign-in screen
   // the "Opening Mediary…" cover goes as soon as there is something to use, and never stays longer than a few seconds
   const done = () => { const s = document.getElementById('starting'); if (s) s.remove(); };
   const t = setTimeout(done, 6000); boot().catch(e => console.error(e)).finally(() => { clearTimeout(t); done(); });
