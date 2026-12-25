@@ -134,6 +134,27 @@ function viewBrand(m) {
       el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Your public site changes a few minutes after syncing.')); };
     draw(); return host;
   }
+  /* notices readers see under the bell on the public site (v1.39.0) */
+  function readerNotices() {
+    const host = el('div', { class: 'card', style: 'margin-bottom:16px', id: 'notices' });
+    const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+    const draw = () => {
+      const list = Array.isArray(B.siteNotices) ? B.siteNotices : [];
+      const title = el('input', { maxlength: 100, placeholder: 'e.g. Election results: live updates from 8 pm', 'data-n': 'title' }), text = el('textarea', { rows: 2, maxlength: 300, 'data-n': 'text' });
+      const link = el('input', { type: 'url', maxlength: 300, placeholder: 'https://…', 'data-n': 'link' }), until = el('input', { type: 'date', min: today(), 'data-n': 'until' });
+      const add = el('button', { type: 'button', class: 'btn pri' }, 'Post notice');
+      add.onclick = () => {
+        if (!title.value.trim()) { toast('Write a title for the notice.', 'w'); return; }
+        const l = link.value.trim(); if (l && !/^https:\/\//i.test(l)) { toast('The link must start with https://', 'w'); return; }
+        B.siteNotices = [{ id: Date.now().toString(36), at: Date.now(), title: title.value.trim(), text: text.value.trim(), link: l, until: until.value }, ...list].slice(0, 5); persist(); draw(); toast('Notice posted', 's');
+      };
+      host.replaceChildren(el('h3', {}, 'Reader notifications'), el('p', { class: 'muted small' }, 'Readers see a bell on your public site. New stories appear there by themselves; post a notice for anything else. Up to 5, newest first. It shows inside the site; it is not a phone push alert.'),
+        ...list.map(n => el('div', { class: 'occ-row', 'data-notice': '1' }, el('div', {}, el('b', {}, n.title), el('div', { class: 'muted small' }, n.until ? (n.until < today() ? 'Ended ' : 'Until ') + n.until : 'Until you remove it')),
+          el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { B.siteNotices = list.filter(x => x !== n); persist(); draw(); } }, 'Remove'))),
+        field('Title', title), field('Message', text, 'optional'), el('div', { class: 'cols2' }, field('Link', link, 'optional'), field('Show until', until, 'optional')), add);
+    };
+    draw(); return host;
+  }
   function readerApp() {
     if (!hasOutletSite()) return null;
     const host = el('div', { class: 'card', style: 'margin-bottom:16px', id: 'readerapp' });
@@ -177,7 +198,7 @@ function viewBrand(m) {
       el('h4', { style: 'margin:6px 0 8px' }, 'Social usernames'),
       el('div', { class: 'cols3' }, Object.keys(PROFILE_NAMES).map(k => sub('handles', k, PROFILE_NAMES[k], 'text', '', '@username'))),
       chk('showSocials', 'Show social links in the graphic footer')),
-    siteStyles(), readerApp(), el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
+    siteStyles(), readerNotices(), readerApp(), el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
       el('div', { class: 'cols2' }, txt('qrDefault', 'Default QR code destination', 'for stories with no link'), sub('qrStyle', 'color', 'QR code colour', 'color', 'keep it dark')),
       txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),

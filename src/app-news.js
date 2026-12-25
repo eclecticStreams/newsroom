@@ -40,7 +40,7 @@ const App = {
 function renderShell() {
   const nav = el('nav', { class: 'nav' }, navItems().map(([id, label]) => el('a', { href: '#' + id, 'data-nav': id, html: ICONS[id] + '<span>' + label + '</span>' })));
   $('#side').replaceChildren(
-    mtBrandmark(false), el('div', { id: 'outletbox' }),
+    ...[mtBrandmark(false), typeof Notif !== 'undefined' ? Notif.bell() : null, el('div', { id: 'outletbox' })].filter(Boolean),
     nav, el('div', { class: 'sidefoot' }, el('div', { id: 'syncbox' }), el('button', { class: 'btn sm', 'data-install': '1', style: 'margin-top:8px', onclick: () => PWA.install() }, 'Install app'), el('div', { style: 'margin-top:8px' }, el('a', { href: siteLink('/help'), target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Help & support'), ' · '),
  el('div', { style: 'margin-top:4px' }, 'v' + PP.VERSION + ' · ' + (DB.persistent ? 'Saved in this browser' : 'Temporary session only'))));
   PWA.tabs(); PWA.paint();

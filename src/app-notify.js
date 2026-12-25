@@ -7,21 +7,48 @@ const Notif = {
     if (this.off || !Cloud.enabled() || !Auth.session) return null;
     try { this.data = await Rest.rpc('my_notifications', { lim: 40 }); }
     catch (e) { if (e.status === 404) { this.off = true; this.data = null; } else if (!isNetErr(e)) console.error('Notif.load', e); }
-    this.badge(); return this.data;
+    this.badge(); this.announceNew(); return this.data;
   },
   unread() { return this.data ? +this.data.unread || 0 : 0; },
+  /* say so when something arrives while the app is open (not for what was already waiting at sign-in) */
+  announceNew() {
+    const items = (this.data && this.data.items) || [], ids = items.filter(n => !n.read_at).map(n => n.id);
+    if (this.seen) { const n = items.filter(x => !x.read_at && !this.seen.has(x.id)); if (n.length) toast(n.length === 1 ? '🔔 ' + n[0].title : '🔔 ' + n.length + ' new notifications'); }
+    this.seen = new Set(ids);
+  },
+  bell() {
+    if (!Cloud.enabled() || !Auth.session) return null;
+    return el('button', { class: 'bellbtn', id: 'bell', type: 'button', title: 'Notifications', 'aria-label': 'Notifications', html: ICONS.notifications, onclick: e => { e.stopPropagation(); this.toggle(); } });
+  },
+  toggle() {
+    const open = document.getElementById('bellpanel'); if (open) { open.remove(); return; }
+    const panel = el('div', { id: 'bellpanel', role: 'dialog', 'aria-label': 'Notifications' });
+    const close = () => { panel.remove(); document.removeEventListener('click', outside); window.removeEventListener('hashchange', close); };
+    const outside = e => { if (!panel.contains(e.target)) close(); };
+    const paint = () => {
+      const items = ((this.data && this.data.items) || []).slice(0, 6);
+      panel.replaceChildren(el('div', { class: 'bp-head' }, el('b', {}, 'Notifications'), this.unread() ? el('button', { type: 'button', class: 'btn sm ghost', onclick: async e => { e.stopPropagation(); try { await Rest.rpc('mark_notifications_read', { ids: null }); await this.load(); paint(); } catch (er) { toast(er.message, 'e'); } } }, 'Mark all read') : ''),
+        ...(items.length ? items.map(n => el('button', { type: 'button', class: 'notif-row' + (n.read_at ? '' : ' unread'), onclick: async () => { close(); if (!n.read_at) { try { await Rest.rpc('mark_notifications_read', { ids: [n.id] }); this.load(); } catch (e) { } } if (n.link && /^#[a-z]/.test(n.link)) App.go(n.link.slice(1)); else App.go('notifications'); } },
+          el('span', { class: 'ndot' }), el('span', { class: 'nmain' }, el('b', {}, n.title), el('span', { class: 'muted small' }, notifWhen(n.created_at))))) : [el('p', { class: 'muted', style: 'padding:12px 14px;margin:0' }, 'Nothing yet.')]),
+        el('a', { class: 'bp-all', href: '#notifications' }, 'See all and email settings'));
+    };
+    paint(); document.body.append(panel); setTimeout(() => { document.addEventListener('click', outside); window.addEventListener('hashchange', close); });
+    this.load().then(() => { if (panel.isConnected) paint(); });
+  },
   badge() {
+    const b = document.getElementById('bell');
+    if (b) { b.querySelector('.nbadge') && b.querySelector('.nbadge').remove(); if (this.unread() > 0) b.append(el('b', { class: 'nbadge', title: this.unread() + ' unread' }, this.unread() > 9 ? '9+' : String(this.unread()))); }
     const a = document.querySelector('[data-nav="notifications"]'); if (!a) return;
     a.querySelector('.nbadge') && a.querySelector('.nbadge').remove();
     if (this.unread() > 0) a.append(el('b', { class: 'nbadge', title: this.unread() + ' unread' }, this.unread() > 9 ? '9+' : String(this.unread())));
   },
   start() {
-    clearInterval(this.timer); this.off = false; this.data = null;
+    clearInterval(this.timer); this.off = false; this.data = null; this.seen = null;
     if (!Cloud.enabled() || !Auth.session) return;
     this.load();
     this.timer = setInterval(() => { if (!document.hidden && Auth.session && !this.off) this.load().then(() => { if (location.hash === '#notifications' && !document.querySelector('.notif-prefs :focus')) route(); }); }, 90000);
   },
-  stop() { clearInterval(this.timer); this.data = null; }
+  stop() { clearInterval(this.timer); this.data = null; this.seen = null; const p = document.getElementById('bellpanel'); if (p) p.remove(); }
 };
 const Site = {
   cfg: null,

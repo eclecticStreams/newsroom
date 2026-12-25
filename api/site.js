@@ -23,8 +23,8 @@ function send(res, code, html, cache, extra, forms) {
   res.setHeader('Cache-Control', cache);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // the pages contain no scripts, so scripts are switched off outright. The one exception: a reader app needs our own /outlet-app.js (1.34.0).
-  const app = html.includes('<link rel="manifest" href="/') ? "; script-src 'self'; manifest-src 'self'; worker-src 'self'" : '';
+  // scripts are switched off outright, except our own two files: /outlet-app.js (reader app) and /outlet-bell.js (the notification count). Nothing inline ever runs.
+  const app = html.includes('<link rel="manifest" href="/') ? "; script-src 'self'; manifest-src 'self'; worker-src 'self'" : html.includes('<script src="/outlet-bell.js"') ? "; script-src 'self'" : '';
   res.setHeader('Content-Security-Policy', `default-src 'none'; img-src https: data:${devOrigin}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action ${forms ? "'self'" : "'none'"}; frame-ancestors 'self'${app}`);
   Object.entries(extra || {}).forEach(([k, v]) => res.setHeader(k, v));
   res.end(html);
@@ -98,6 +98,7 @@ module.exports = async function handler(req, res) {
     const outlet = await D.getOutlet(outletSlug);
     if (!outlet) return send(res, 404, R.notFound(null, 'We could not find that newsroom.'), CACHE_404);
     const cats = await D.getCategories(outlet.id), ctx = await context(req, outlet, cats);
+    if (route === 'home' || route === 'category' || route === 'story') try { ctx.latest = (await D.getStories(outlet.id, { page: 1 })).stories.slice(0, 6); } catch (e) { /* the bell just lists notices */ }
 
     if (route === 'outletmanifest') return ctx.theme.app ? sendText(res, 200, R.manifest(ctx), 'application/manifest+json', 'public, max-age=300, s-maxage=300') : send(res, 404, R.notFound(ctx), CACHE_404);
     if (route === 'outletsitemap') return sendText(res, 200, R.sitemapXml(ctx, await D.sitemapStories(outlet.id), cats), 'application/xml', CACHE_OK);

@@ -244,3 +244,13 @@ body.off-schedule [data-nav="schedule"],body.off-schedule [data-tab="schedule"],
 .occ-logo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px}.occ-logo img{max-height:52px;max-width:220px;background:#070c24;border:1px solid var(--line);border-radius:6px;padding:8px}
 .brandmark img{max-width:170px;object-fit:contain;object-position:left center}
 .occ-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+/* notification bell (1.39.0) */
+#side{position:relative}@media(min-width:861px){#side{position:sticky}}
+.bellbtn{position:absolute;top:18px;right:14px;width:36px;height:36px;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:8px;color:#fff;cursor:pointer}
+.bellbtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bellbtn .nbadge{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
+#bellpanel{position:fixed;top:62px;left:14px;width:min(340px,calc(100vw - 28px));max-height:70vh;overflow:auto;z-index:60;background:#111c44;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.bp-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}#bellpanel .notif-row{width:100%;text-align:left}.bp-all{display:block;padding:11px 14px;font-size:13px;color:#c5b0ff}
+@media(max-width:860px){.bellbtn{position:static;margin-left:auto;margin-right:8px}#side{flex-wrap:nowrap}#side.open{flex-wrap:wrap}#bellpanel{top:calc(64px + env(safe-area-inset-top));left:auto;right:14px}}
+@media(max-width:860px){#side .brandmark,#outletbox{min-width:0}#side .brandmark img{max-width:112px}#outletbox{flex:0 1 auto;max-width:55%}#outletbox *{max-width:100%;overflow:hidden;text-overflow:ellipsis}.bellbtn{flex:none}}
+@media(max-width:860px){#bellpanel{top:calc(112px + env(safe-area-inset-top))}}

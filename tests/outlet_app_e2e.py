@@ -13,7 +13,7 @@ try:
     pg.goto('http://localhost:8765/Mediary.html'); pg.wait_for_selector('#gate')
     pg.get_by_text('New here? Create account').click(); pg.locator('input[placeholder="Your name"]').fill('Ada'); pg.locator('input[type=email]').fill('ada@pp.test'); pg.locator('input[type=password]').fill('password123'); pg.get_by_role('button',name='Create account').click()
     pg.wait_for_selector('text=Create a new outlet'); pg.locator('input[placeholder="e.g. The Daily Courier"]').fill('Demo Gazette'); pg.locator('input[placeholder="daily-courier"]').fill('demogazette'); pg.get_by_role('button',name='Create outlet').click(); pg.wait_for_function(READY)
-    s,h,t=get('/demogazette'); ok(s==200 and 'manifest' not in t and 'outlet-app.js' not in t and 'script-src' not in h.get('content-security-policy',h.get('Content-Security-Policy','')),'off by default: plain page, no script')
+    s,h,t=get('/demogazette'); ok(s==200 and 'manifest' not in t and 'outlet-app.js' not in t and 'worker-src' not in h.get('content-security-policy',h.get('Content-Security-Policy','')),'off by default: plain page, no script')
     ok(get('/demogazette/manifest.webmanifest')[0]==404,'off by default: no manifest')
     pg.evaluate("location.hash='brand'"); pg.wait_for_selector('#readerapp'); pg.locator('#siteapp-on').check(); pg.wait_for_selector('#readerapp img')
     pg.locator('#siteapp-name').fill('Gazette'); saved={}

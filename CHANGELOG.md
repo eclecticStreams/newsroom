@@ -1,4 +1,11 @@
 # Changelog
+## 1.39.0
+- A notification bell on every Mediary screen, with a list and a pop-up when something new arrives.
+- A bell on every outlet's public site: editors' notices and the latest stories, with a count of what is new. Editors post notices under **Brand Settings > Reader notifications**.
+- These show inside the app and site. They are not phone push alerts.
+- Fixed: on unframed videos the logo could cover the title.
+- No database change.
+
 ## 1.38.0
 - **Owner Console > Occasions:** schedule a temporary Mediary logo, a dashboard banner and a greeting with a start and end (Lagos time). It goes back to normal by itself.
 - Greetings can go to everyone's Notifications and email.

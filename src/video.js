@@ -51,7 +51,7 @@ function videoDrawStatic(ctx, s, brand, imgs, W, H) {
   const u = Math.min(W, H) / 1080, box = videoBoxPx(s, W, H), framed = s.frame !== 'none';
   const head = `"${brand.fontHead}", ${HEAD_FALLBACK}`, body = `"${brand.fontBody}", ${BODY_FALLBACK}`;
   const bg = videoColour(s, brand), ink = framed ? (contrastRatio(bg, '#ffffff') >= 3 ? '#ffffff' : '#111318') : '#ffffff';
-  let drew = false, problem = '';
+  let drew = false, problem = '', titleEnd = 0;
   if (framed) { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); ctx.clearRect(box.x, box.y, box.w, box.h); drew = true; }
   const logo = s.showLogo ? imgs.get(logoSource(brand)) : null, name = s.showLogo && !logo ? brand.outletName : '';
   const title = s.title.trim(), handle = s.showHandle ? [brand.handle, pretty(brand.siteUrl)].filter(Boolean)[0] || '' : '';
@@ -64,7 +64,7 @@ function videoDrawStatic(ctx, s, brand, imgs, W, H) {
     const h = lines.length * size * 1.18;
     /* a border frame has no top band, so the title sits on a plate over the video */
     const y = s.frame === 'band' ? (bandTop - h) / 2 : (framed ? box.y + 24 * u : 40 * u);
-    if (s.frame !== 'band') { ctx.fillStyle = 'rgba(8,10,18,.72)'; ctx.fillRect(box.x + 24 * u, y - 14 * u, box.w - 48 * u, h + 28 * u); }
+    if (s.frame !== 'band') { ctx.fillStyle = 'rgba(8,10,18,.72)'; ctx.fillRect(box.x + 24 * u, y - 14 * u, box.w - 48 * u, h + 28 * u); titleEnd = y + h + 14 * u; }
     ctx.fillStyle = s.frame === 'band' ? ink : '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     lines.forEach((l, i) => ctx.fillText(l, W / 2, y + size * 1.18 * (i + 0.5), maxW)); drew = true;
   }
@@ -74,6 +74,7 @@ function videoDrawStatic(ctx, s, brand, imgs, W, H) {
     if (logo) { const k = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight); w = logo.naturalWidth * k; h = logo.naturalHeight * k; }
     else { ctx.font = `700 ${34 * u}px ${head}`; w = Math.min(ctx.measureText(name).width, W * 0.45); h = 40 * u; }
     const at = inBand ? { x: 40 * u, y: H - bandBottom / 2 - h / 2 } : videoCorner(s.logoPos, W, H, w, h, 40 * u, box);
+    if (!inBand && s.logoPos[0] === 't' && titleEnd) at.y = Math.max(at.y, titleEnd + 24 * u);   // never on top of the title
     if (!logo) plate(at.x - 14 * u, at.y - 10 * u, w + 28 * u, h + 20 * u);
     if (logo) ctx.drawImage(logo, at.x, at.y, w, h); else { ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(name, at.x, at.y + h / 2, w); }
     drew = true;

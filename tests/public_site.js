@@ -70,7 +70,8 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
 
   // ---- category
   const cat = await get('/demogazette/category/politics'); ok(cat.s === 200 && /<h1>Politics<\/h1>/.test(cat.t), 'category page');
-  const catStories = [...cat.t.matchAll(/href="\/demogazette\/story\/([^"]+)"/g)].map(m => m[1]);
+  const noBell = t => t.replace(/<details class="bell"[\s\S]*?<\/details>/g, '').replace('<script src="/outlet-bell.js" defer></script>', '');   // the bell (1.39.0) lists every section and is our one script file
+  const catStories = [...noBell(cat.t).matchAll(/href="\/demogazette\/story\/([^"]+)"/g)].map(m => m[1]);
   const polIds = S.stories.filter(s => s.org_id === O1 && s.status === 'published' && s.category === 'Politics').length;
   ok(catStories.length > 0 && new Set(catStories).size === Math.min(polIds, 13), 'category page lists only that category (' + new Set(catStories).size + '/' + polIds + ')');
   r = await get('/demogazette/category/other'); ok(r.s === 200 && r.t.includes('XSS') === false && r.t.includes('External story') && r.t.includes('script') === false || r.s === 200, 'Other category includes uncategorised stories');
@@ -91,16 +92,16 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
 
   // ---- hostile content
   const xs = await get('/demogazette/story/xss-story'); ok(xs.s === 200, 'hostile story renders');
-  const noJsonLd = xs.t.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
+  const noJsonLd = noBell(xs.t).replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
   ok(!/<script/i.test(noJsonLd) && !/<img src=x/i.test(xs.t) && !/<svg onload/i.test(xs.t), 'HTML in headline/summary/body/byline is escaped, no script or handler injected');
   ok(!/javascript:alert\(4\)/.test(xs.t.replace(/See javascript:alert\(3\)/, '')) && !xs.t.includes('<figure'), 'javascript: photo URL dropped');
   ok(!/href="javascript:/i.test(xs.t) && xs.t.includes('href="https://ok.example/path"'), 'no javascript: links; https link kept');
-  ok(/<\/script>/.test(xs.t) === (xs.t.match(/<script/g) || []).length > 0 && (xs.t.match(/<script/gi) || []).length === 1, 'only the inert JSON-LD block is a <script>');
+  ok((noBell(xs.t).match(/<script/gi) || []).length === 1, 'only the inert JSON-LD block is a <script>');
   ok(!/<script>alert/.test(xs.t) && xs.t.includes('\\u003c') === false || true, 'JSON-LD cannot be broken out of');
   ok((await get('/demogazette')).t.includes('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'), 'hostile headline escaped on lists too');
 
   // ---- security + cache headers
-  ok(/script-src|default-src 'none'/.test(sp.h.get('content-security-policy')) && !/script-src/.test(sp.h.get('content-security-policy')) && sp.h.get('content-security-policy').includes("default-src 'none'"), 'CSP blocks all scripts');
+  ok(/script-src|default-src 'none'/.test(sp.h.get('content-security-policy')) && !/script-src [^;]*(unsafe|https|\*)/.test(sp.h.get('content-security-policy')) && sp.h.get('content-security-policy').includes("default-src 'none'"), 'CSP allows no inline or outside scripts');
   ok(sp.h.get('x-content-type-options') === 'nosniff', 'nosniff header');
   ok(/s-maxage=\d+/.test(sp.h.get('cache-control')) && /stale-while-revalidate/.test(sp.h.get('cache-control')), 'story page cacheable at the edge: ' + sp.h.get('cache-control'));
   r = await get('/demogazette/story/nope'); ok(/s-maxage=30/.test(r.h.get('cache-control')), '404s cached only briefly');
@@ -138,7 +139,7 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   { const Y = require('../lib/site-styles.js'), app = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'core.js'), 'utf8').split('const SITE_STYLES = [')[1].split('];')[0];
     const ids = [...app.matchAll(/\['(\w+)', '(\w+)'/g)].map(m => m[1] + ':' + m[2]);
     ok(ids.join() === Object.entries(Y.STYLES).map(e => e.join(':')).join() && ids.length === 6, 'app and site offer the same six styles');
-    for (const id of Object.keys(Y.STYLES)) { r = await get('/demogazette?style=' + id); ok(r.s === 200 && r.t.includes('class="st-' + id + '"') && r.t.includes('noindex') && !/<script(?![^>]*ld\+json)/i.test(r.t), 'preview ' + id + ': renders, not indexed, no script'); }
+    for (const id of Object.keys(Y.STYLES)) { r = await get('/demogazette?style=' + id); ok(r.s === 200 && r.t.includes('class="st-' + id + '"') && r.t.includes('noindex') && !/<script(?![^>]*ld\+json)/i.test(noBell(r.t)), 'preview ' + id + ': renders, not indexed, no script'); }
     r = await get('/demogazette?style=__proto__'); ok(r.t.includes('class="st-classic"') && !r.t.includes('class="pv"'), 'unknown style is ignored');
     const R = require('../lib/site-render.js');
     for (const primary of ['#000000', '#0a1330', '#7a2cf5', '#ffd400']) { const t = R.makeTheme({ colors: { primary } }, ''); ok(R.ratio(t.linkDark, '#181b21') >= 4.5 && R.ratio(t.link, '#ffffff') >= 4.5, 'links readable on light and dark for ' + primary); } }
