@@ -1,4 +1,8 @@
 # Changelog
+## 1.35.0
+- Five new public-site styles (Broadsheet, Magazine, Wire, Night, Tabloid) beside Classic. Choose in **Brand Settings > Public site style**; **Preview** shows a style on the live site before choosing.
+- No database change.
+
 ## 1.34.0
 - Outlets can offer their public site as an installable app: **Brand Settings > Reader app**. Own app name, icon from the outlet logo, "Get the app" button (with iPhone instructions) and recently opened stories offline.
 - Off by default. No database change.

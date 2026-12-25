@@ -5,7 +5,7 @@
      kv       : brand settings, Frontpage working draft, misc
    See README notes in the UI (Brand Settings > Storage) for persistence limits. */
 
-const PP = { VERSION: "1.34.0" };
+const PP = { VERSION: "1.35.0" };
 
 /* ---------- tiny helpers ---------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -91,10 +91,20 @@ const DEFAULT_BRAND = {
   qrMode: 'custom', qrStyle: { color: '#000000' },
   /* 1.34.0: lets readers install the outlet's public site as an app. The icons are made in Brand Settings and uploaded like logos. */
   siteApp: { on: false, name: '', bg: 'brand', icon192: '', icon512: '' },
-  watermark: { on: false, source: 'logo', text: '', position: 'tr', opacity: 0.5, size: 14 }
+  watermark: { on: false, source: 'logo', text: '', position: 'tr', opacity: 0.5, size: 14 },
+  siteStyle: 'classic'
 };
+/* Looks for the public site (1.35.0); the stylesheets are in lib/site-styles.js. */
+const SITE_STYLES = [
+  ['classic', 'Classic', 'Lead story and three columns'],
+  ['broadsheet', 'Broadsheet', 'Printed front page, serif, ruled columns'],
+  ['magazine', 'Magazine', 'Big cover picture, two columns'],
+  ['wire', 'Wire', 'Fast one-column news feed'],
+  ['night', 'Night', 'Dark, easy on the eyes'],
+  ['tabloid', 'Tabloid', 'Bold colour and large capitals']
+];
 /* What "copy from another outlet" takes: the look only. Names, contacts, handles and links stay with each outlet. */
-const BRAND_LOOK_KEYS = ['logoPrimary', 'logoAlt', 'useAltLogo', 'logoScale', 'brandIcon', 'colors', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'qrStyle', 'watermark'];
+const BRAND_LOOK_KEYS = ['logoPrimary', 'logoAlt', 'useAltLogo', 'logoScale', 'brandIcon', 'colors', 'fontHead', 'fontBody', 'headWeight', 'bodyWeight', 'cornerStyle', 'qrStyle', 'watermark', 'siteStyle'];
 const PROFILE_NAMES = { facebook: 'Facebook', x: 'X / Twitter', instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok' };
 const FONT_CHOICES = {
   head: ['Barlow Condensed', 'Oswald', 'Bebas Neue', 'Anton', 'Archivo Narrow', 'Roboto Condensed', 'Playfair Display', 'Georgia', 'Impact', 'Arial Narrow'],

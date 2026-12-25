@@ -120,6 +120,20 @@ function viewBrand(m) {
       return cv.toDataURL('image/png'); };
     B.siteApp = Object.assign({}, B.siteApp, { icon192: draw(192), icon512: draw(512) });
   }
+  function siteStyles() {
+    if (!hasOutletSite()) return null;
+    const host = el('div', { class: 'card', style: 'margin-bottom:16px', id: 'sitestyle' });
+    const draw = () => { const cur = B.siteStyle || 'classic', home = outletHomeUrl(); host.replaceChildren(
+      el('h3', {}, 'Public site style'),
+      el('p', { class: 'muted small' }, 'How your public site looks to readers. It uses your logo and colours.'),
+      el('div', { class: 'stylepick' }, SITE_STYLES.map(([id, name, note]) => el('div', { class: 'styleopt' + (cur === id ? ' on' : '') },
+        el('label', {}, el('input', { type: 'radio', name: 'sitestyle', value: id, checked: cur === id, onchange: () => { B.siteStyle = id; persist(); draw(); } }),
+          el('span', { class: 'mini mini-' + id, 'aria-hidden': 'true', style: `--p:${B.colors.primary};--s:${B.colors.secondary}` }, el('i'), el('i'), el('i'), el('i'), el('i'), el('i')),
+          el('b', {}, name), el('small', { class: 'muted' }, note)),
+        home ? el('a', { class: 'small', href: home + '?style=' + id, target: '_blank', rel: 'noopener' }, 'Preview ↗') : null))),
+      el('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Your public site changes a few minutes after syncing.')); };
+    draw(); return host;
+  }
   function readerApp() {
     if (!hasOutletSite()) return null;
     const host = el('div', { class: 'card', style: 'margin-bottom:16px', id: 'readerapp' });
@@ -163,7 +177,7 @@ function viewBrand(m) {
       el('h4', { style: 'margin:6px 0 8px' }, 'Social usernames'),
       el('div', { class: 'cols3' }, Object.keys(PROFILE_NAMES).map(k => sub('handles', k, PROFILE_NAMES[k], 'text', '', '@username'))),
       chk('showSocials', 'Show social links in the graphic footer')),
-    readerApp(), el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
+    siteStyles(), readerApp(), el('div', { class: 'card', style: 'margin-bottom:16px' }, el('h3', {}, 'Graphic settings'), el('div', { class: 'cols2' }, txt('readMoreLabel', 'Default Read More label'), selIn('qrMode', 'QR code opens', [['custom', 'The address below'], ['site', 'Our public website']].concat(Object.keys(PROFILE_NAMES).map(k => [k, PROFILE_NAMES[k] + ' profile link'])))),
       el('div', { class: 'cols2' }, txt('qrDefault', 'Default QR code destination', 'for stories with no link'), sub('qrStyle', 'color', 'QR code colour', 'color', 'keep it dark')),
       txt('siteUrl', 'Public site address', hasOutletSite() ? 'Optional. Leave empty to use the Mediary address. Own domain? e.g. https://yourdomain.com — your newsroom is then at yourdomain.com/' + Org.current.slug : 'e.g. https://yourdomain.com — used for “our site” article links'),
       chk('showBell', 'Show notification (bell) icon'), chk('showFooter', 'Show footer'), chk('showQR', 'Show QR code (news graphics)'),

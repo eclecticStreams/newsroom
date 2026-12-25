@@ -134,6 +134,15 @@ const SECRET = 'SECRET-verification-note-do-not-publish', SECRET2 = 'SECRET-revi
   r = await get('/beta-news/story/story-number-1'); ok(r.s === 404, "one outlet's story is not reachable under another outlet");
   ok(r.t.includes('Beta News') && r.t.includes('--p:#7a2cf5'), 'outlet without brand setting still renders with defaults');
 
+  // ---- site styles (1.35.0)
+  { const Y = require('../lib/site-styles.js'), app = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'core.js'), 'utf8').split('const SITE_STYLES = [')[1].split('];')[0];
+    const ids = [...app.matchAll(/\['(\w+)', '(\w+)'/g)].map(m => m[1] + ':' + m[2]);
+    ok(ids.join() === Object.entries(Y.STYLES).map(e => e.join(':')).join() && ids.length === 6, 'app and site offer the same six styles');
+    for (const id of Object.keys(Y.STYLES)) { r = await get('/demogazette?style=' + id); ok(r.s === 200 && r.t.includes('class="st-' + id + '"') && r.t.includes('noindex') && !/<script(?![^>]*ld\+json)/i.test(r.t), 'preview ' + id + ': renders, not indexed, no script'); }
+    r = await get('/demogazette?style=__proto__'); ok(r.t.includes('class="st-classic"') && !r.t.includes('class="pv"'), 'unknown style is ignored');
+    const R = require('../lib/site-render.js');
+    for (const primary of ['#000000', '#0a1330', '#7a2cf5', '#ffd400']) { const t = R.makeTheme({ colors: { primary } }, ''); ok(R.ratio(t.linkDark, '#181b21') >= 4.5 && R.ratio(t.link, '#ffffff') >= 4.5, 'links readable on light and dark for ' + primary); } }
+
   // ---- outage
   mock.close(); r = await get('/demogazette/story/story-number-1'); ok(r.s === 503 && /no-store/.test(r.h.get('cache-control')), 'Supabase down: friendly 503, not cached');
   srv.close(); console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED'); process.exit(fails ? 1 : 0);

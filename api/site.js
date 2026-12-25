@@ -10,6 +10,7 @@
 const D = require('../lib/site-data');
 const R = require('../lib/site-render');
 const P = require('../lib/site-pages');
+const Y = require('../lib/site-styles');
 
 const CACHE_OK = 'public, max-age=0, s-maxage=120, stale-while-revalidate=900';
 const CACHE_404 = 'public, max-age=0, s-maxage=30';
@@ -40,6 +41,9 @@ function origin(req) {
 async function context(req, outlet, categories) {
   const dev = /^https:/.test(D.cfg().url) ? '' : new URL(D.cfg().url).origin, base = origin(req);
   const theme = R.makeTheme(outlet.brand, dev), bySlug = new Map(categories.map(c => [c.name, c.slug]));
+  // ?style=… shows one of our looks without saving it (1.35.0); anything else is ignored
+  const look = Y.pick(String(one((req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams)).style) || ''));
+  if (look) theme.style = theme.preview = look;
   const name = (outlet.brand && String(outlet.brand.outletName || '').trim()) || outlet.name;
   return {
     outlet: { id: outlet.id, slug: outlet.slug, name: name.slice(0, 80) }, theme, dev, nav: categories.slice(0, 12), categories,
